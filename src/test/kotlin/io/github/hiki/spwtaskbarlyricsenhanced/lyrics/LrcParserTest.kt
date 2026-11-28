@@ -1,0 +1,239 @@
+package io.github.hiki.spwtaskbarlyricsenhanced.lyrics
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class LrcParserTest {
+
+    @Test
+    fun `parses basic lines and fills end time from the next line`() {
+        val lines = LrcParser.parse("[00:01.00]第一句\n[00:02.50]第二句")
+        assertEquals(2, lines.size)
+        assertEquals(1000L, lines[0].startMs)
+        assertEquals(2500L, lines[0].endMs)
+        assertEquals("第一句", lines[0].text)
+        assertEquals(2500L, lines[1].startMs)
+        // 最后一行用固定时长兜底
+        assertEquals(7500L, lines[1].endMs)
+        assertTrue(lines[0].cells.isNotEmpty())
+    }
+
+    @Test
+    fun `expands multiple time tags on one line`() {
+        val lines = LrcParser.parse("[00:01.00][00:03.00]副歌")
+        assertEquals(2, lines.size)
+        assertEquals(listOf(1000L, 3000L), lines.map { it.startMs })
+        assertEquals(listOf("副歌", "副歌"), lines.map { it.text })
+    }
+
+    @Test
+    fun `accepts long fraction digits`() {
+        // 压制工具会写 5~6 位毫秒；以前整行会被丢掉
+        val lines = LrcParser.parse("[01:47.490005]长毫秒")
+        assertEquals(1, lines.size)
+        assertEquals(107_490L, lines[0].startMs)
+    }
+
+    @Test
+    fun `applies offset tag`() {
+        val lines = LrcParser.parse("[offset:+500]\n[00:01.00]偏移")
+        assertEquals(1, lines.size)
+        assertEquals(1500L, lines[0].startMs)
+    }
+
+    @Test
+    fun `pairs original and translation at the same timestamp`() {
+        val raw = """
+            [00:01.00]Hello
+            [00:01.00]你好
+            [00:02.00]World
+            [00:02.00]世界
+        """.trimIndent()
+        val lines = LrcParser.parse(raw)
+        assertEquals(2, lines.size)
+        assertEquals("Hello", lines[0].text)
+        assertEquals("你好", lines[0].translation)
+        assertEquals("World", lines[1].text)
+        assertEquals("世界", lines[1].translation)
+    }
+
+    @Test
+    fun `treats placeholder as no translation`() {
+        val raw = """
+            [00:01.00]Hello
+            [00:01.00]//
+            [00:02.00]World
+            [00:02.00]世界
+        """.trimIndent()
+        val lines = LrcParser.parse(raw)
+        assertEquals(2, lines.size)
+        assertNull(lines[0].translation)
+        assertEquals("世界", lines[1].translation)
+    }
+
+    @Test
+    fun `joins same-timestamp credits when the track is not bilingual`() {
+        val raw = """
+            [00:01.00]第一句
+            [00:02.00]第二句
+            [00:03.00]第三句
+            [00:04.00]作曲：某人
+            [00:04.00]编曲：某人
+        """.trimIndent()
+        val lines = LrcParser.parse(raw)
+        // 4 个区块里只有 1 个是双行 -> 0.25 < 0.5，不当双语
+        assertEquals(4, lines.size)
+        assertEquals("作曲：某人 编曲：某人", lines[3].text)
+        assertNull(lines[3].translation)
+    }
+
+    @Test
+    fun `enhanced lrc angle word tags are stripped from display text`() {
+        val lines = LrcParser.parse("[00:01.000]<00:01.500>你<00:02.000>好")
+        assertEquals(1, lines.size)
+        assertEquals("你好", lines[0].text)
+        assertFalse(lines[0].text.contains("<"))
+        assertEquals(1000L, lines[0].startMs)
+        // 逐字时间取自 <..> 标签：你 1500 起、好 2000 起
+        assertEquals(1500L, lines[0].cells.first { it.text == "你" }.startMs)
+        assertEquals(2000L, lines[0].cells.first { it.text == "好" }.startMs)
+    }
+
+    @Test
+    fun `spl inline word timestamps and trailing end timestamp`() {
+        val lines = LrcParser.parse("[00:01.000]你[00:02.000]好[00:03.000]")
+        assertEquals(1, lines.size)
+        assertEquals("你好", lines[0].text)
+        assertEquals(1000L, lines[0].startMs)
+        // 行尾时间戳 = SPL 显式行结尾
+        assertEquals(3000L, lines[0].endMs)
+        assertEquals(1000L, lines[0].cells.first { it.text == "你" }.startMs)
+        assertEquals(2000L, lines[0].cells.first { it.text == "好" }.startMs)
+    }
+
+    @Test
+    fun `keeps lyrics that carry a trailing end timestamp`() {
+        val raw = "[00:01.000]第一句[00:02.500]\n[00:03.000]第二句[00:04.000]\n[00:05.000]尾句"
+        val lines = LrcParser.parse(raw)
+        assertEquals(listOf(1000L, 3000L, 5000L), lines.map { it.startMs })
+        assertEquals(listOf("第一句", "第二句", "尾句"), lines.map { it.text })
+        assertEquals(listOf(2500L, 4000L, 10000L), lines.map { it.endMs })
+    }
+
+    @Test
+    fun `strips inline timestamps between words`() {
+        val lines = LrcParser.parse("[00:01.000]第一[00:01.500]句[00:02.000]")
+        assertEquals(1, lines.size)
+        assertEquals("第一句", lines[0].text)
+        assertEquals(1000L, lines[0].cells.first { it.text == "第" }.startMs)
+        assertEquals(1500L, lines[0].cells.first { it.text == "句" }.startMs)
+    }
+
+    @Test
+    fun `delayed first word tag starts cells later than the line`() {
+        val lines = LrcParser.parse("[00:01.000]<00:02.000>你好")
+        assertEquals(1000L, lines[0].startMs)
+        assertEquals("你好", lines[0].text)
+        assertEquals(2000L, lines[0].cells.first().startMs)
+    }
+
+    @Test
+    fun `repeated line with word tags shifts cells per instance`() {
+        val lines = LrcParser.parse("[00:01.000][00:03.000]副歌[00:04.000]")
+        assertEquals(listOf(1000L, 3000L), lines.map { it.startMs })
+        assertEquals(listOf("副歌", "副歌"), lines.map { it.text })
+        assertEquals(listOf(4000L, 4000L), lines.map { it.endMs })
+        // 第二个实例的逐字时间整体平移 +2000
+        assertEquals(3000L, lines[1].cells.first().startMs)
+    }
+
+    @Test
+    fun `bilingual enhanced lrc keeps pairing without timestamps in text`() {
+        val raw = "[00:01.000]<00:01.500>Hello\n[00:01.000]<00:01.500>你好\n" +
+            "[00:02.000]<00:02.500>World\n[00:02.000]<00:02.500>世界"
+        val lines = LrcParser.parse(raw)
+        assertEquals(2, lines.size)
+        assertEquals("Hello", lines[0].text)
+        assertEquals("你好", lines[0].translation)
+        assertEquals("World", lines[1].text)
+        assertEquals("世界", lines[1].translation)
+    }
+
+    @Test
+    fun `no timestamp survives in any displayed text`() {
+        val raw = "[00:01.000]<00:01.500>第一句[00:02.000]\n" +
+            "[00:03.000]第二[00:03.500]句<00:04.000>[00:04.500]\n" +
+            "[00:05.000]第三句"
+        val lines = LrcParser.parse(raw)
+        assertEquals(listOf("第一句", "第二句", "第三句"), lines.map { it.text })
+        for (line in lines) {
+            assertFalse(line.text.contains("["))
+            assertFalse(line.text.contains("<"))
+            assertFalse(line.text.contains("]"))
+            assertFalse(line.text.contains(">"))
+        }
+    }
+    @Test
+    fun `strips every metadata tag after a timestamp`() {
+        val lines = LrcParser.parse("[00:01.00][ar:X][al:Y][by:Z]歌词")
+        assertEquals(listOf("歌词"), lines.map { it.text })
+    }
+
+    @Test
+    fun `strips metadata after the lyric text`() {
+        val lines = LrcParser.parse("[00:01.00]歌词[ar:X]")
+        assertEquals(listOf("歌词"), lines.map { it.text })
+    }
+
+    @Test
+    fun `comma fraction timestamps are parsed not displayed`() {
+        val lines = LrcParser.parse("[00:01.000]第一句[00:02,500]")
+        assertEquals(listOf("第一句"), lines.map { it.text })
+        assertEquals(2500L, lines[0].endMs)
+    }
+
+    @Test
+    fun `fullwidth colon timestamps are parsed not displayed`() {
+        val lines = LrcParser.parse("[00:01：50]歌词")
+        assertEquals(listOf("歌词"), lines.map { it.text })
+        assertEquals(1500L, lines[0].startMs)
+    }
+    @Test
+    fun `tagless line right after a lyric line becomes its translation`() {
+        val raw = "[00:01.00]你好椒盐音乐\nHello Salt Player\n[00:02.00]第二句"
+        val lines = LrcParser.parse(raw)
+        assertEquals(2, lines.size)
+        assertEquals("你好椒盐音乐", lines[0].text)
+        assertEquals("Hello Salt Player", lines[0].translation)
+        assertEquals("第二句", lines[1].text)
+        assertNull(lines[1].translation)
+    }
+
+    @Test
+    fun `tagless translation must directly follow its lyric line`() {
+        val raw = "[00:01.00]第一句\n\n孤立的翻译\n[00:02.00]第二句"
+        val lines = LrcParser.parse(raw)
+        assertEquals(2, lines.size)
+        assertNull(lines[0].translation, "隔了空行的无标签行不是翻译")
+        assertNull(lines[1].translation)
+    }
+
+    @Test
+    fun `placeholder tagless line is not a translation`() {
+        val raw = "[00:01.00]第一句\n//\n[00:02.00]第二句"
+        val lines = LrcParser.parse(raw)
+        assertEquals(2, lines.size)
+        assertNull(lines[0].translation)
+    }
+
+    @Test
+    fun `metadata line does not break translation adjacency`() {
+        val raw = "[00:01.00]你好\n[by:someone]\nHello\n[00:02.00]第二句"
+        val lines = LrcParser.parse(raw)
+        assertEquals(2, lines.size)
+        assertEquals("Hello", lines[0].translation)
+    }
+}

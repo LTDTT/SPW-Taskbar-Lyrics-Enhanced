@@ -1,0 +1,12 @@
+[versions]
+# 官方 dev22 / JDK 25；宿主 SPW 1.19.x（实测 1.19.2）。
+# 插件使用 1.19 的 onLyricsLinesUpdated / getCurrentMediaItem，并声明 LIBRARY_READ。
+spw-workshop-api = "0.1.0-dev22"
+kotlin = "2.4.20"
+
+[libraries]
+spw-workshop-api = { group = "com.github.Moriafly", name = "spw-workshop-api", version.ref = "spw-workshop-api" }
+
+[plugins]
+jetbrains-kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+jetbrains-kotlin-kapt = { id = "org.jetbrains.kotlin.kapt", version.ref = "kotlin" }
