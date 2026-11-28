@@ -6,6 +6,10 @@
 
 逐字歌词支持 · 内嵌歌词与封面 · 丝滑切换动画 · 副屏支持(beta) · 完全免费开源
 
+基于社区原作 [wen125dukhvuidh/spw-taskbar-lyrics](https://github.com/wen125dukhvuidh/spw-taskbar-lyrics)（MIT）修改
+
+在此感谢原作者https://github.com/wen125dukhvuidh
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
 [![Release](https://img.shields.io/badge/release-v1.0.0-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
@@ -116,7 +120,7 @@ tools/probe/     44 个渲染探针，用于逐像素机械校验
 
 本项目采用 **MIT** 许可证（见 [LICENSE](LICENSE)），第三方版权说明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。更新记录见 [RELEASE-NOTES.md](RELEASE-NOTES.md)。
 
-- 基于社区原作 [wen125dukhvuidh/spw-taskbar-lyrics](https://github.com/wen125dukhvuidh/spw-taskbar-lyrics)（MIT）持续增强，特此致谢原作者
+- 基于社区原作 [wen125dukhvuidh/spw-taskbar-lyrics](https://github.com/wen125dukhvuidh/spw-taskbar-lyrics)（MIT）修改，特此致谢原作者
 - 任务栏嵌入方案、设置体系与歌词视觉参数参考/复刻自 [ANYNC/TaskbarLyrics](https://github.com/ANYNC/TaskbarLyrics)（MIT）
 - 感谢 [Salt Player](https://saltplayer.com) 与 [SPW Workshop API](https://github.com/Moriafly/spw-workshop-api)（Xuncorp / Moriafly）
 
