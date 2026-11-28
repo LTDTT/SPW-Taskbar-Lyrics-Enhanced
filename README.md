@@ -4,7 +4,7 @@
 
 **把歌词显示到 Windows 任务栏上的 Salt Player for Windows 插件**
 
-逐字歌词支持 · 内嵌歌词与封面 · 丝滑切换动画 · 副屏支持 · 完全免费开源
+逐字歌词支持 · 内嵌歌词与封面 · 丝滑切换动画 · 副屏支持(beta) · 完全免费开源
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
@@ -35,7 +35,7 @@
 - 每个数值滑块旁可直接输入精确数值；一键重置所有设置
 - 文字颜色跟随系统明暗主题，或自定义；字体、加粗、笔画补偿可调
 
-**副屏与多显示器**
+**副屏与多显示器(beta)**
 - 副屏任务栏显示开关；显示位置可跟随主屏或独立设置（左/中/右）
 - 副屏独立水平/垂直微调，多屏各得其所
 
@@ -110,7 +110,6 @@ tools/probe/     44 个渲染探针，用于逐像素机械校验
 ## 已知限制
 
 - 只处理**屏幕底部**的任务栏（顶部/侧边未适配）；副屏任务栏已支持
-- 没有音频频谱（需 WASAPI 回环捕获，Java 侧无对应能力）
 - 逐字高亮在无字级时间时为合成效果，快节奏段落略有偏差
 
 ## 许可证与致谢
