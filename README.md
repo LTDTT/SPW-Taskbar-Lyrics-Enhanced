@@ -1,3 +1,5 @@
+**简体中文** | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [日本語](README.ja.md)
+
 <div align="center">
 
 # 任务栏歌词 · 增强版
@@ -97,10 +99,10 @@ $env:JAVA_HOME = "你的JDK路径"
 
 打包由官方 `com.xuncorp.spw.workshop` Gradle 插件完成；首次构建走腾讯云/阿里云镜像，国内网络可直接跑通。
 
-`
+```
 src/             插件源码（kotlin/java）与单元测试
 docs/DESIGN.md   设计方案与实测数据（渲染规范、标定记录）
-`
+```
 
 欢迎提 [Issue / PR](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/issues)。
 
