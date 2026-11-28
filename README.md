@@ -56,7 +56,7 @@
 ## 安装
 
 **方式一 · Steam 创意工坊（推荐）**
-在 [Salt Player 创意工坊](https://steamcommunity.com/app/3009140/workshop/) 订阅本插件 → 播放器 **创意工坊 → 模组管理** 启用。
+在 [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3847201260) 订阅本插件 → 播放器 **创意工坊 → 模组管理** 启用。
 
 **方式二 · 本地导入**
 从 [Releases](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases) 下载 `.spmod` → 播放器 **设置 → 创意工坊 → 模组管理 → 导入模组** → 启用。
