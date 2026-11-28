@@ -4,14 +4,14 @@
 
 **把歌词显示到 Windows 任务栏上的 Salt Player for Windows 插件**
 
-逐字歌词支持· 内嵌歌词与封面切换动画 · 副屏支持 · 完全免费开源
+逐字歌词支持 · 内嵌歌词与封面 · 丝滑切换动画 · 副屏支持 · 完全免费开源
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
 [![Release](https://img.shields.io/badge/release-v1.0.0-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
 [![Tests](https://img.shields.io/badge/tests-108%20passed-success.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced)
 
-[下载安装](#安装) · [配置说明](#配置说明) · [常见问题](#常见问题) · [English Summary](#english-summary)
+[下载安装](#安装) · [配置说明](#配置说明) · [构建](#构建) · [常见问题](#常见问题)
 
 </div>
 
@@ -22,7 +22,7 @@
 ## 功能特性
 
 **歌词与动画**
-- 逐字歌词支持：修复了原版在显示逐字歌词时会将时间戳也一同显示的bug，加上了真正的逐字歌词支持；歌词自带字 级时间直接渲染；没有字级数据时按字数与字重合成，90ms 平滑追赶
+- 逐字歌词支持：修复了原版逐字歌词会把时间戳一起显示的 bug，支持真正的逐字渲染——歌词自带字级时间直接渲染；没有字级数据时按字数与字重合成，90ms 平滑追赶
 - 切换动画更加丝滑流畅：歌词换行滚动、显隐淡入淡出、封面换图交叉淡化，动画曲线逐项对齐原版
 
 **歌词与封面来源**
@@ -31,7 +31,7 @@
 - 内嵌封面提取：多级降采样 + 轻锐化、圆角烘焙、异步解码不卡换歌
 
 **个性化**
-- 六组配置：通用 / 副屏 / 显示 / 排版 / 外观 / 封面，共 30+ 选项
+- 六组配置：通用 / 副屏 / 显示 / 排版 / 外观 / 封面，共 **56 项**（17 个滑块均配精确数值输入框）
 - 每个数值滑块旁可直接输入精确数值；一键重置所有设置
 - 文字颜色跟随系统明暗主题，或自定义；字体、加粗、笔画补偿可调
 
@@ -89,7 +89,15 @@ $env:JAVA_HOME = "你的JDK路径"
 .\gradlew.bat test      # 单元测试（108 个用例）
 ```
 
-打包由官方 `com.xuncorp.spw.workshop` Gradle 插件完成；首次构建走腾讯云/阿里云镜像，国内网络可直接跑通。内部设计与实测记录见 [docs/DESIGN.md](docs/DESIGN.md)，欢迎提 [Issue / PR](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/issues)。
+打包由官方 `com.xuncorp.spw.workshop` Gradle 插件完成；首次构建走腾讯云/阿里云镜像，国内网络可直接跑通。
+
+`
+src/             插件源码（kotlin/java）与单元测试
+docs/DESIGN.md   设计方案与实测数据（渲染规范、标定记录）
+tools/probe/     44 个渲染探针，用于逐像素机械校验
+`
+
+欢迎提 [Issue / PR](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/issues)。
 
 ## 常见问题
 
