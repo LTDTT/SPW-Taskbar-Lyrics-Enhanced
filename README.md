@@ -4,7 +4,7 @@
 
 **把歌词显示到 Windows 任务栏上的 Salt Player for Windows 插件**
 
-逐字高亮 · 双语翻译 · 内嵌歌词与封面 · 副屏支持 · 三语界面 · 完全免费开源
+逐字歌词支持· 内嵌歌词与封面切换动画 · 副屏支持 · 完全免费开源
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
@@ -22,9 +22,8 @@
 ## 功能特性
 
 **歌词与动画**
-- 逐字高亮：歌词自带字级时间直接渲染；没有字级数据时按字数与字重合成，90ms 平滑追赶
-- 双语歌词：原文与译文自动配对，第二行支持「翻译 / 下一句 / 自动」三档
-- 换行滚动、显隐淡入淡出、封面换图交叉淡化，动画曲线逐项对齐原版
+- 逐字歌词支持：修复了原版在显示逐字歌词时会将时间戳也一同显示的bug，加上了真正的逐字歌词支持；歌词自带字 级时间直接渲染；没有字级数据时按字数与字重合成，90ms 平滑追赶
+- 切换动画更加丝滑流畅：歌词换行滚动、显隐淡入淡出、封面换图交叉淡化，动画曲线逐项对齐原版
 
 **歌词与封面来源**
 - 内嵌标签歌词（FLAC / MP3 / MP4）→ 同目录 `.lrc` → 播放器行回调累加，三级兜底
@@ -44,7 +43,7 @@
 - 简体中文 / 繁體中文 / English / 跟随系统，提示、状态与「无歌词」提示全部跟随
 
 **修复与优化**
-- 修复显示器刷新率检测失效（动画帧率真正跟随屏幕，高刷屏受益）
+- 修复显示器刷新率检测失效（动画帧率真正跟随屏幕刷新率）
 - 修复固定宽度被任务栏空闲区钳制（现在最多可铺满整条任务栏）
 - 修复歌词时间戳残留；多窗格缓存共享、逐帧零结构体分配，占用更低
 
@@ -115,20 +114,3 @@ $env:JAVA_HOME = "你的JDK路径"
 - 感谢 [Salt Player](https://saltplayer.com) 与 [SPW Workshop API](https://github.com/Moriafly/spw-workshop-api)（Xuncorp / Moriafly）
 
 使用本项目时请保留上述版权声明与许可证文本。
-
----
-
-## English Summary
-
-**Taskbar Lyrics Enhanced** — a [Salt Player for Windows](https://saltplayer.com) plugin that renders synchronized lyrics directly in the Windows taskbar. No external programs required.
-
-**Highlights**
-- Word-by-word highlight, bilingual lyrics (original + translation), embedded lyrics & cover art
-- Multi-monitor: show on secondary taskbars with independent position & offsets
-- GBK-encoded lyrics support, "No lyrics" hint for instrumentals
-- UI language: Simplified Chinese / Traditional Chinese / English / follow system
-- Precise numeric input next to every slider; one-click reset of all settings
-
-**Install**: subscribe on [Steam Workshop](https://steamcommunity.com/app/3009140/workshop/), or download the `.spmod` from [Releases](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases) and import it in *Settings → Workshop → Mod Manager*. Requires Salt Player for Windows 1.19.x.
-
-**License**: MIT. Based on community works credited above — see [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
