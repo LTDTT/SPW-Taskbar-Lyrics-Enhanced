@@ -100,7 +100,6 @@ $env:JAVA_HOME = "你的JDK路径"
 `
 src/             插件源码（kotlin/java）与单元测试
 docs/DESIGN.md   设计方案与实测数据（渲染规范、标定记录）
-tools/probe/     44 个渲染探针，用于逐像素机械校验
 `
 
 欢迎提 [Issue / PR](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/issues)。
