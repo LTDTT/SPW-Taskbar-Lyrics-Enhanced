@@ -8,7 +8,7 @@
 
 基于社区原作 [wen125dukhvuidh/spw-taskbar-lyrics](https://github.com/wen125dukhvuidh/spw-taskbar-lyrics)（MIT）修改
 
-在此感谢原作者https://github.com/wen125dukhvuidh
+在此感谢原作者 [wen125dukhvuidh](https://github.com/wen125dukhvuidh)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
