@@ -102,8 +102,15 @@
                                             },
                                             {
                                                 "type":  "button",
+                                                "title":  "搜索设置",
+                                                "summary":  "按关键词查找设置项在哪一组（弹出搜索窗）",
+                                                "arrow_type":  "none",
+                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.ui.SettingsSearchDialog.open"
+                                            },
+                                            {
+                                                "type":  "button",
                                                 "title":  "重置所有设置",
-                                                "summary":  "把全部六组设置写回默认值，立即生效、不可撤销；重置后请关闭本页再打开（本页继续调整会把旧值写回）",
+                                                "summary":  "把全部七组设置写回默认值，立即生效、不可撤销；重置后请关闭本页再打开（本页继续调整会把旧值写回）",
                                                 "arrow_type":  "none",
                                                 "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.resetToDefaults"
                                             }
@@ -491,29 +498,11 @@
                                                 "default_value":  true
                                             },
                                             {
-                                                "Count":  5,
-                                                "IsReadOnly":  false,
-                                                "Keys":  [
-                                                             "type",
-                                                             "key",
-                                                             "title",
-                                                             "summary",
-                                                             "default_value"
-                                                         ],
-                                                "Values":  [
-                                                               "switch",
-                                                               "viz.glow",
-                                                               "辉光效果",
-                                                               "每根频谱柱带柔光（灵动岛默认无）",
-                                                               false
-                                                           ],
-                                                "IsFixedSize":  false,
-                                                "SyncRoot":  {
-
-                                                             },
-                                                "IsSynchronized":  false,
+                                                "type":  "switch",
+                                                "key":  "viz.glow",
                                                 "title":  "辉光效果",
-                                                "summary":  "每根频谱柱带柔光（灵动岛默认无）"
+                                                "summary":  "每根频谱柱带柔光（灵动岛默认无）",
+                                                "default_value":  false
                                             },
                                             {
                                                 "type":  "list",

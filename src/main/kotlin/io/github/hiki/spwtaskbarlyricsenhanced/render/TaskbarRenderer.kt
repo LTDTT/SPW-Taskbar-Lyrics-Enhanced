@@ -823,10 +823,12 @@ private class TaskbarPane(
                 val height = taskbar.height()
                 // 显示位置 = 窗口在空闲区里的贴靠方向。只有一块空闲区时
                 // 「选槽」没有区分度，必须靠贴靠方向区分左/中/右（修：三档无效）
+                // 显示位置语义：左/右贴空闲区两端；**居中 = 整条任务栏水平居中**
+                // （空闲区通常偏居中一侧，按空闲区居中会和右侧几乎重合——修）
                 val x = when (s.anchor) {
                     TaskbarAnchor.LEFT -> slot.start
                     TaskbarAnchor.RIGHT -> slot.start + slot.width - width
-                    TaskbarAnchor.CENTER -> slot.start + (slot.width - width) / 2
+                    TaskbarAnchor.CENTER -> taskbar.left + (taskbar.width() - width) / 2
                 } + (s.xOffset * scale).toInt()
                 val y = taskbar.top + (s.yOffset * scale).toInt()
                 return Geometry(x, y, width, height, slot)

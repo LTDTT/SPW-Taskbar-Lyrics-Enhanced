@@ -189,11 +189,11 @@ namespace SpwTaskbarLyricsEnhanced
             for (int i = 0; i < 4; i++) _bands[i] = blur[i];
             for (int i = 0; i < 4; i++)
             {
-                float v = (float)Math.Pow(acc[i] * 6f, 0.55f);
+                float v = (float)Math.Pow(acc[i] * 9f, 0.5f);
                 if (v > _peak[i]) _peak[i] = v; else _peak[i] *= 0.995f;   // 慢速 AGC
-                float norm = _peak[i] < 0.0001f ? 0f : v / (_peak[i] * 1.6f);
-                if (norm < _bands[i]) _bands[i] += (norm - _bands[i]) * 0.10f;  // 释放缓
-                else _bands[i] += (norm - _bands[i]) * 0.32f;                    // 起音也缓
+                float norm = _peak[i] < 0.0001f ? 0f : v / (_peak[i] * 1.2f);
+                if (norm < _bands[i]) _bands[i] += (norm - _bands[i]) * 0.13f;  // 释放缓
+                else _bands[i] += (norm - _bands[i]) * 0.50f;                    // 起音快（有活力）
                 if (_bands[i] < 0.02f) _bands[i] = 0.02f;
                 if (_bands[i] > 1f) _bands[i] = 1f;
             }

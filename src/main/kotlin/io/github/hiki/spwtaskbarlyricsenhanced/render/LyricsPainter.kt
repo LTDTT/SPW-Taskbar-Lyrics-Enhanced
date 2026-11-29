@@ -787,21 +787,22 @@ class LyricsPainter {
         val cy = row.baseline - row.font.size2D * 0.32
         val old = g.composite
         val oldClip = g.clip
-        // 缩放后的内容会越出单元矩形，裁剪框相应放大
-        val margin = (row.font.size2D * 0.30 * amp).toInt() + 2
-        val x0 = row.emphasisX0.toInt() - margin
-        val width = (row.emphasisX1 - row.emphasisX0).toInt() + margin * 2
-        g.clip = java.awt.Rectangle(x0, 0, width.coerceAtLeast(1), h)
+        // 裁剪**严丝合缝**在单元区间：绝不外扩，邻字的边缘才不会被殃及
+        val x0 = row.emphasisX0.toInt()
+        val width = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
+        g.clip = java.awt.Rectangle(x0, 0, width, h)
         val lift = sungLift(row) + amp * 1.6
 
-        // 1) 辉光：放大的低透明度底（AMLL 的 glow 近似）
-        g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (0.20f * amp))
-        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.22 * amp), offsetY - lift)
-        // 2) 主体：微放大 + 增亮，长音字「顶」出来
+        // 1) 辉光：低透明度的轻微放大层（被裁剪限制在本字内，不外溢）
+        g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (0.13f * amp))
+        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.10 * amp), offsetY - lift)
+        // 2) 主体：放大层用**接近不透明**的亮度盖住底层同字轮廓，
+        //    半透明叠加才是重影的根源；放大后字形严格盖住原字，无双重边缘
         g.composite = AlphaComposite.getInstance(
-            AlphaComposite.SRC_OVER, (base * EMPHASIS_ALPHA * amp).toFloat().coerceIn(0f, 1f)
+            AlphaComposite.SRC_OVER,
+            (0.90f * amp + 0.10f * (base * EMPHASIS_ALPHA).toFloat()).coerceIn(0f, 1f)
         )
-        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.085 * amp), offsetY - lift)
+        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.075 * amp), offsetY - lift)
         g.clip = oldClip
         g.composite = old
     }

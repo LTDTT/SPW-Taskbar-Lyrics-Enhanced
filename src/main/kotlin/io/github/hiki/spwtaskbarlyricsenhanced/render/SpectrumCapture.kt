@@ -124,7 +124,7 @@ internal class RealSpectrumSource : VizSource {
             val fresh = nowMs - receivedAt < 400
             val dt = if (smoothAt == 0L) 16L else (nowMs - smoothAt).coerceIn(0L, 120L)
             smoothAt = nowMs
-            val k = (1.0 - kotlin.math.exp(-dt / 90.0)).toFloat()
+            val k = (1.0 - kotlin.math.exp(-dt / 55.0)).toFloat()
             for (i in 0..3) {
                 val target = if (playing && fresh) sample[i] else 0f
                 smooth[i] += (target - smooth[i]) * k

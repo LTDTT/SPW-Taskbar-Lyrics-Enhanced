@@ -73,6 +73,9 @@ enum class Str(val zhCN: String, val zhTW: String, val en: String) {
     STATUS_THREAD_ERROR("渲染线程异常：", "繪圖執行緒異常：", "Render thread error: "),
     STATUS_JOIN("；", "；", "; "),
 
+    SEARCH_TITLE("搜索设置", "搜尋設定", "Search settings"),
+    SEARCH_HINT("输入关键词过滤…", "輸入關鍵字過濾…", "Type to filter..."),
+
 
     PANE_PRIMARY("主屏：", "主顯示器：", "Main: "),
     PANE_SECONDARY("副屏{0}：", "副顯示器{0}：", "Display {0}: "),
