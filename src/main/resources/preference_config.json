@@ -433,13 +433,15 @@
                                                 "title":  "封面大小（% 背景高度）",
                                                 "default_value":  80,
                                                 "min":  30,
-                                                "max":  100
+                                                "max":  100,
+                                                "summary":  "封面边长占背景高度的百分比"
                                             },
                                             {
                                                 "type":  "edittext",
                                                 "key":  "cover.size",
                                                 "title":  "封面大小（% 背景高度）：手动输入数值",
-                                                "default_value":  "80"
+                                                "default_value":  "80",
+                                                "summary":  "封面边长占背景高度的百分比"
                                             },
                                             {
                                                 "type":  "seekbar",
@@ -447,13 +449,15 @@
                                                 "title":  "封面与歌词间距（像素）",
                                                 "default_value":  8,
                                                 "min":  0,
-                                                "max":  240
+                                                "max":  240,
+                                                "summary":  "封面与歌词文字之间的间距"
                                             },
                                             {
                                                 "type":  "edittext",
                                                 "key":  "cover.gap",
                                                 "title":  "封面与歌词间距（像素）：手动输入数值",
-                                                "default_value":  "8"
+                                                "default_value":  "8",
+                                                "summary":  "封面与歌词文字之间的间距"
                                             },
                                             {
                                                 "type":  "seekbar",
@@ -461,13 +465,15 @@
                                                 "title":  "封面圆角（半径像素）",
                                                 "default_value":  18,
                                                 "min":  0,
-                                                "max":  50
+                                                "max":  50,
+                                                "summary":  "封面圆角；0 = 直角"
                                             },
                                             {
                                                 "type":  "edittext",
                                                 "key":  "cover.cornerRadius",
                                                 "title":  "封面圆角（半径像素）：手动输入数值",
-                                                "default_value":  "18"
+                                                "default_value":  "18",
+                                                "summary":  "封面圆角；0 = 直角"
                                             },
                                             {
                                                 "type":  "list",
