@@ -135,6 +135,8 @@ Issue / PR を歓迎します：[Issue / PR](https://github.com/LTDTT/SPW-Taskba
 
 - コミュニティ製の [wen125dukhvuidh/spw-taskbar-lyrics](https://github.com/wen125dukhvuidh/spw-taskbar-lyrics)（MIT）をベースに改良。原作者に感謝
 - タスクバー埋め込み方式、設定体系、歌詞の視覚パラメータは [ANYNC/TaskbarLyrics](https://github.com/ANYNC/TaskbarLyrics)（MIT）を参考 / 再現
+- スペクトラムのスタイル、単語モーション、ロングノート強調の設計は [GaBoron/SPW-island](https://github.com/GaBoron/SPW-island)（GPL-3.0）と [AMLL / applemusic-like-lyrics](https://github.com/Steve-xmh/applemusic-like-lyrics) を参考にしています——スタイルとアルゴリズムの参考のみで、コードはすべて独立実装です
+- モネ色抽出は Material You ダイナミックカラー（Google）の発想を参考にしています
 - [Salt Player](https://saltplayer.com) と [SPW Workshop API](https://github.com/Moriafly/spw-workshop-api)（Xuncorp / Moriafly）に感謝
 
 本プロジェクトを利用する際は、上記の著作権表記とライセンス文を保持してください。

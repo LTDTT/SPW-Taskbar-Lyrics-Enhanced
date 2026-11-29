@@ -135,6 +135,8 @@ This project is released under the **MIT** license (see [LICENSE](LICENSE)). Thi
 
 - Based on the community original [wen125dukhvuidh/spw-taskbar-lyrics](https://github.com/wen125dukhvuidh/spw-taskbar-lyrics) (MIT), modified — special thanks to the original author
 - The taskbar embedding approach, settings system and lyric visual parameters reference / reproduce [ANYNC/TaskbarLyrics](https://github.com/ANYNC/TaskbarLyrics) (MIT)
+- Spectrum styling, per-word motion and long-note emphasis are designed after [GaBoron/SPW-island](https://github.com/GaBoron/SPW-island) (GPL-3.0) and [AMLL / applemusic-like-lyrics](https://github.com/Steve-xmh/applemusic-like-lyrics) — design/algorithm reference only; all code is independently implemented
+- Monet color extraction follows the idea of Material You dynamic color (Google)
 - Thanks to [Salt Player](https://saltplayer.com) and the [SPW Workshop API](https://github.com/Moriafly/spw-workshop-api) (Xuncorp / Moriafly)
 
 When using this project, please keep the copyright notices and license texts above.

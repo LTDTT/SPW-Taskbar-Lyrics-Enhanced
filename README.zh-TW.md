@@ -135,6 +135,8 @@ docs/DESIGN.md   設計方案與實測資料（渲染規範、標定記錄）
 
 - 基於社群原作 [wen125dukhvuidh/spw-taskbar-lyrics](https://github.com/wen125dukhvuidh/spw-taskbar-lyrics)（MIT）修改，特此致謝原作者
 - 工作列嵌入方案、設定體系與歌詞視覺參數參考/復刻自 [ANYNC/TaskbarLyrics](https://github.com/ANYNC/TaskbarLyrics)（MIT）
+- 頻譜樣式、逐字動效與長音強調的設計思路參考 [GaBoron/SPW-island（靈動詞島）](https://github.com/GaBoron/SPW-island)（GPL-3.0）與 [AMLL / applemusic-like-lyrics](https://github.com/Steve-xmh/applemusic-like-lyrics)——僅作風格與演算法思路參考，程式碼均為獨立實現
+- 莫奈取色思路參考 Material You 動態配色（Google）
 - 感謝 [Salt Player](https://saltplayer.com) 與 [SPW Workshop API](https://github.com/Moriafly/spw-workshop-api)（Xuncorp / Moriafly）
 
 使用本專案時請保留上述版權聲明與授權文本。

@@ -45,3 +45,16 @@ SOFTWARE.
 - 项目：https://github.com/Moriafly/spw-workshop-api
 - 用途：插件宿主 API（`com.xuncorp.spw.workshop.api`），由播放器在运行时提供，不随插件分发。
 - 许可证：以宿主项目声明为准。
+
+## 设计参考致谢（不含代码复制）
+
+以下项目仅作为**风格、动效与算法思路**的参考，本项目的相关代码均为独立实现，
+未复制其源码；在此一并致谢：
+
+- **GaBoron/SPW-island（灵动词岛）**（GPL-3.0）— 频谱条样式与几何、封面取色策略、
+  外部采集进程架构的思路参考。<https://github.com/GaBoron/SPW-island>
+- **AMLL / applemusic-like-lyrics**（AGPL-3.0，Steve-xmh 等贡献者）— Apple Music 式
+  逐字动效（上浮、长音强调）的曲线设计参考。<https://github.com/Steve-xmh/applemusic-like-lyrics>
+- **Material You 动态配色**（Google）— 封面「莫奈取色」的色相派生思路参考。
+
+上述项目的许可证（GPL-3.0 / AGPL-3.0）适用于其自身代码；本项目整体仍以 MIT 许可证发布。
