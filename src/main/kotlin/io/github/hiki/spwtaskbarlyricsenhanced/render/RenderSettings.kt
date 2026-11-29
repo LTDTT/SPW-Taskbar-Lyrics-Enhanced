@@ -239,7 +239,10 @@ data class RenderSettings(
     val vizColor: String = "#4CC2FF",
 
     /** 背景随歌词长度收缩（内容装得下就用小盒）。 */
-    val bgShrink: Boolean = true
+    val bgShrink: Boolean = true,
+
+    /** 实时音频频谱（WASAPI 回环助手）；不可用时自动回落模拟律动。 */
+    val vizLive: Boolean = true
 ) {
     /** 只覆盖字体族名，供探针做字体对照。 */
     fun withFontFamily(family: String): RenderSettings = copy(fontFamily = family)

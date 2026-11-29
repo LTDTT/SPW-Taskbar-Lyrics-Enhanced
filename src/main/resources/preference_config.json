@@ -189,6 +189,13 @@
                                                 "default_value":  false
                                             },
                                             {
+                                                "type":  "switch",
+                                                "key":  "viz.live",
+                                                "title":  "实时音频频谱",
+                                                "summary":  "用系统音频回环做真实频谱（首次使用自动编译小助手）；不可用时自动回落模拟律动",
+                                                "default_value":  true
+                                            },
+                                            {
                                                 "type":  "list",
                                                 "key":  "viz.position",
                                                 "title":  "放置位置",

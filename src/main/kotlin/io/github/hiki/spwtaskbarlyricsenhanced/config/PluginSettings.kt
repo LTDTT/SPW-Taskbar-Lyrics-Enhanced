@@ -171,6 +171,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         secondaryXOffset = int(secondary, KEY_SECONDARY_X, 0, MIN_X_OFFSET..MAX_X_OFFSET),
         secondaryYOffset = int(secondary, KEY_SECONDARY_Y, 0, MIN_Y_OFFSET..MAX_Y_OFFSET),
         bgShrink = general.get(KEY_BG_SHRINK, true),
+        vizLive = viz.get(KEY_VIZ_LIVE, true),
 
         // 音频可视化小组件（模拟律动，见 VizSource 的说明）
         vizEnabled = viz.get(KEY_VIZ_ENABLED, false),
@@ -410,6 +411,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             ),
             viz to listOf(
                 KEY_VIZ_ENABLED to d.vizEnabled,
+                KEY_VIZ_LIVE to d.vizLive,
                 KEY_VIZ_POSITION to d.vizSlot.name.lowercase().replace('_', '-'),
                 KEY_VIZ_SENSITIVITY to d.vizSensitivity,
                 KEY_VIZ_SIZE to d.vizSizePercent,
@@ -632,6 +634,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_SECONDARY_Y = "secondary.yOffset"
 
         private const val KEY_VIZ_ENABLED = "viz.enabled"
+        private const val KEY_VIZ_LIVE = "viz.live"
         private const val KEY_VIZ_POSITION = "viz.position"
         private const val KEY_VIZ_SENSITIVITY = "viz.sensitivity"
         private const val KEY_VIZ_SIZE = "viz.size"

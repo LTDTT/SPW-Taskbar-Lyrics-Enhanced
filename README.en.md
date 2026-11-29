@@ -54,7 +54,7 @@ Lyrics are drawn directly into the free area of the taskbar: per-pixel transpare
 - Simplified Chinese / Traditional Chinese / English / follow system — toasts, status texts and the "No lyrics" hint all follow
 
 **Audio visualization widget**
-- 4 mini animated spectrum bars embedded in the taskbar lyrics window (simulated motion), placeable **between cover and lyrics / far left / far right**
+- **Real-time audio spectrum** via WASAPI loopback (self-contained .NET helper), 4 mini bars embedded in the taskbar lyrics window (geometry & style modeled after SPW-island), placeable **between cover and lyrics / far left / far right**
 - Adjustable sensitivity and size; colors follow the theme / gradient / **cover colors** / custom, with a soft glow on the bars
 
 **Fixes & optimizations**
@@ -127,7 +127,7 @@ Issues and PRs are welcome: [Issue / PR](https://github.com/LTDTT/SPW-Taskbar-Ly
 - Only handles the taskbar at the **bottom of the screen** (top/side not supported); secondary taskbars are supported
 - Word-by-word highlight is synthesized when no word-level timing exists; fast passages may drift slightly
 - Dragging sliders shows floating-point values — a host limitation; close and reopen the settings page to see values rounded to one decimal
-- The audio visualizer uses **simulated motion**: real spectrum data would require WASAPI loopback capture, which is not available on the Java side
+- The spectrum uses **real capture** (WASAPI loopback; a small .NET helper is compiled automatically on first use); requires .NET Framework 4 (bundled with Win10/11) and falls back to simulated motion when unavailable
 
 ## License & credits
 

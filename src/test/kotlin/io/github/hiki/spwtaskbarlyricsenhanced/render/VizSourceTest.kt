@@ -59,15 +59,26 @@ class VizSourceTest {
     @Test
     fun defaultIsFourBarsAndSharedSourceMatches() {
         assertEquals(4, SimulatedVizSource().levels(0, true, 1f).size)
-        assertEquals(4, VizLevels.levels(1f).size)
+        assertEquals(4, VizLevels.levels(RenderSettings(vizLive = false)).size)
     }
 
     @Test
     fun vizBarsWidthScalesAndClamps() {
-        assertEquals(26.0, VizBars.width(1.0, 100))
-        assertEquals(52.0, VizBars.width(2.0, 100))
-        assertEquals(10.0, VizBars.width(0.1, 10), 0.001)
-        assertEquals(160.0, VizBars.width(4.0, 200), 0.001)
+        // 灵动岛几何：32px 基准下整组宽 21（3:6 柱宽间距）
+        assertEquals(21.0, VizBars.width(32.0, 100), 0.001)
+        assertEquals(42.0, VizBars.width(64.0, 100), 0.001)
+        assertEquals(12.0, VizBars.width(1.0, 10), 0.001)
+        assertEquals(200.0, VizBars.width(400.0, 200), 0.001)
+    }
+
+    @Test
+    fun realSpectrumLineParsing() {
+        assertEquals(listOf(0.1f, 0.2f, 0.3f, 0.4f).toFloatArray().toList(),
+            RealSpectrumSource.parseLevels("0.1,0.2,0.3,0.4")!!.toList())
+        assertNull(RealSpectrumSource.parseLevels("READY"))
+        assertNull(RealSpectrumSource.parseLevels("error:Init"))
+        assertNull(RealSpectrumSource.parseLevels("1,2,3"))
+        assertNull(RealSpectrumSource.parseLevels("1,2,3,NaN"))
     }
 
     @Test

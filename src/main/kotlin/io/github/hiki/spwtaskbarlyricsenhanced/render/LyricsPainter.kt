@@ -240,7 +240,7 @@ class LyricsPainter {
                 val coverW =
                     if (s.showCover && frame.cover != null) LyricsLayout.coverSizePx(s, layout, boxH) + s.coverGap * layout else 0.0
                 val edgeVizW =
-                    if (s.vizEnabled && s.vizSlot != VizSlot.COVER_TEXT) VizBars.width(layout, s.vizSizePercent) + 6.0 * layout else 0.0
+                    if (s.vizEnabled && s.vizSlot != VizSlot.COVER_TEXT) VizBars.width(boxH, s.vizSizePercent) + 6.0 * layout else 0.0
                 val inset = (LyricsLayout.HOST_HORIZONTAL_PADDING + LyricsLayout.PANE_LEFT_PADDING) * layout
                 val needed = textW + coverW + edgeVizW + inset * 2 + 8.0
                 if (needed < boxW) {
@@ -268,7 +268,7 @@ class LyricsPainter {
             // 与封面同一套布局规则：先占位再给文字让位，绝不与歌词重叠。
             val vizOn = s.vizEnabled
             val vizGap = 6.0 * layout
-            val vizW = VizBars.width(layout, s.vizSizePercent)
+            val vizW = VizBars.width(boxH, s.vizSizePercent)
             var vizX = 0.0
             if (vizOn && s.vizSlot == VizSlot.LEFT_EDGE) {
                 vizX = textLeft
@@ -338,7 +338,7 @@ class LyricsPainter {
             if (vizOn) {
                 VizBars.paint(
                     g, vizX, boxTop, vizW, boxH,
-                    VizLevels.levels(s.vizSensitivity / 100f), s, coverAccent(frame.cover),
+                    VizLevels.levels(s), s, coverAccent(frame.cover),
                     accentTones
                 )
             }

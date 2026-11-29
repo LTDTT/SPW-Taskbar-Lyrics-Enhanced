@@ -1,0 +1,147 @@
+package io.github.hiki.spwtaskbarlyricsenhanced.render
+
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.util.concurrent.TimeUnit
+
+/**
+ * 实时频谱采集助手的编译管理。
+ *
+ * 助手源码随插件分发（resources/native/spectrum-helper.cs，独立实现、MIT），
+ * 首次使用时用 **系统自带** 的 csc.exe（.NET Framework 4 的一部分，Win10/11
+ * 都有）编译到临时目录，随后作为外部进程运行——与灵动词岛同架构（外部
+ * WASAPI 回环进程），但代码与协议均为本项目自研。
+ */
+internal object SpectrumCapture {
+
+    @Volatile private var helperPath: Path? = null
+    @Volatile private var compileTried = false
+
+    /** 编译（一次性）；成功返回 exe 路径，失败返回 null（调用方回落模拟律动）。 */
+    @Synchronized
+    fun helper(): Path? {
+        helperPath?.let { return it }
+        if (compileTried) return null
+        compileTried = true
+        return try {
+            val dir = Files.createTempDirectory("spw-tblyrics-spec")
+            val cs = dir.resolve("spectrum-helper.cs")
+            val input = SpectrumCapture::class.java.getResourceAsStream("/native/spectrum-helper.cs")
+                ?: return null
+            input.use { Files.copy(it, cs, StandardCopyOption.REPLACE_EXISTING) }
+            val exe = dir.resolve("spectrum-helper.exe")
+            val windir = System.getenv("WINDIR") ?: return null
+            val csc = listOf(
+                "$windir\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe",
+                "$windir\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe"
+            ).firstOrNull { Files.exists(Path.of(it)) } ?: return null
+            val p = ProcessBuilder(csc, "/nologo", "/optimize", "/out:$exe", cs.toString())
+                .redirectErrorStream(true)
+                .start()
+            p.inputStream.readBytes()   // 吸掉编译输出，避免阻塞
+            if (!p.waitFor(20, TimeUnit.SECONDS) || p.exitValue() != 0) return null
+            helperPath = exe
+            exe
+        } catch (_: Throwable) {
+            null
+        }
+    }
+}
+
+/**
+ * 真实音频源（WASAPI 回环）：外部助手进程 stdout 输出 `l0,l1,l2,l3`（0..1）。
+ * 不可用时 [available] 变 false，[VizLevels] 回落 [SimulatedVizSource]。
+ */
+internal class RealSpectrumSource : VizSource {
+
+    private val lock = Any()
+    private val sample = FloatArray(4)
+    private var receivedAt = 0L
+    private var process: Process? = null
+    private var started = false
+
+    @Volatile
+    var available = true
+        private set
+
+    private fun ensureStarted() {
+        synchronized(lock) {
+            if (started || !available) return
+            started = true
+            val exe = SpectrumCapture.helper() ?: run {
+                available = false
+                return
+            }
+            try {
+                val p = ProcessBuilder(exe.toString(), ProcessHandle.current().pid().toString()).start()
+                process = p
+                val t = Thread({ readLoop(p) }, "spw-tblyrics-spectrum")
+                t.isDaemon = true
+                t.start()
+            } catch (_: Throwable) {
+                available = false
+            }
+        }
+    }
+
+    private fun readLoop(p: Process) {
+        try {
+            p.inputStream.bufferedReader().useLines { lines ->
+                lines.forEach { line ->
+                    val v = parseLevels(line)
+                    if (v != null) {
+                        synchronized(lock) {
+                            System.arraycopy(v, 0, sample, 0, 4)
+                            receivedAt = System.currentTimeMillis()
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            // 读流失败按不可用处理
+        }
+        synchronized(lock) {
+            if (process === p) {
+                process = null
+                available = false
+            }
+        }
+    }
+
+    override fun levels(nowMs: Long, playing: Boolean, sensitivity: Float): FloatArray {
+        ensureStarted()
+        val out = FloatArray(4)
+        if (!available) return out
+        synchronized(lock) {
+            val fresh = nowMs - receivedAt < 400
+            for (i in 0..3) {
+                val target = if (playing && fresh) sample[i] else 0f
+                out[i] = (target * sensitivity).coerceIn(0f, 1f)
+            }
+        }
+        return out
+    }
+
+    fun stop() {
+        synchronized(lock) {
+            process?.destroy()
+            process = null
+        }
+    }
+
+    companion object {
+        /** 解析 `l0,l1,l2,l3` 行；READY/错误行等返回 null。 */
+        fun parseLevels(line: String): FloatArray? {
+            if (line.isBlank() || !line.contains(',')) return null
+            val parts = line.split(',')
+            if (parts.size != 4) return null
+            val out = FloatArray(4)
+            for (i in 0..3) {
+                val v = parts[i].trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+                out[i] = v.coerceIn(0f, 1f)
+            }
+            return out
+        }
+    }
+}
