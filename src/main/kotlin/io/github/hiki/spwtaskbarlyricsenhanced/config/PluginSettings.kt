@@ -12,8 +12,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondaryAnchorMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondLineMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.TaskbarAnchor
 import io.github.hiki.spwtaskbarlyricsenhanced.render.VizColorMode
-import io.github.hiki.spwtaskbarlyricsenhanced.render.VizPosition
-import io.github.hiki.spwtaskbarlyricsenhanced.render.VizStyle
+import io.github.hiki.spwtaskbarlyricsenhanced.render.VizSlot
 import io.github.hiki.spwtaskbarlyricsenhanced.render.TextAlign
 import com.xuncorp.spw.workshop.api.UnstableSpwWorkshopApi
 import com.xuncorp.spw.workshop.api.WorkshopApi
@@ -174,10 +173,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
 
         // 音频可视化小组件（模拟律动，见 VizSource 的说明）
         vizEnabled = viz.get(KEY_VIZ_ENABLED, false),
-        vizStyle = enumOf(viz.get(KEY_VIZ_STYLE, "bars"), VizStyle.BARS),
-        vizPosition = enumOf(
-            viz.get(KEY_VIZ_POSITION, "bottom-right").replace('-', '_'),
-            VizPosition.BOTTOM_RIGHT
+        vizSlot = enumOf(
+            viz.get(KEY_VIZ_POSITION, "cover-text").replace('-', '_'),
+            VizSlot.COVER_TEXT
         ),
         vizSensitivity = int(viz, KEY_VIZ_SENSITIVITY, 100, MIN_VIZ..MAX_VIZ),
         vizSizePercent = int(viz, KEY_VIZ_SIZE, 100, MIN_VIZ..MAX_VIZ),
@@ -410,8 +408,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             ),
             viz to listOf(
                 KEY_VIZ_ENABLED to d.vizEnabled,
-                KEY_VIZ_STYLE to d.vizStyle.name.lowercase(),
-                KEY_VIZ_POSITION to d.vizPosition.name.lowercase().replace('_', '-'),
+                KEY_VIZ_POSITION to d.vizSlot.name.lowercase().replace('_', '-'),
                 KEY_VIZ_SENSITIVITY to d.vizSensitivity,
                 KEY_VIZ_SIZE to d.vizSizePercent,
                 KEY_VIZ_COLOR_MODE to d.vizColorMode.name.lowercase(),
@@ -632,7 +629,6 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_SECONDARY_Y = "secondary.yOffset"
 
         private const val KEY_VIZ_ENABLED = "viz.enabled"
-        private const val KEY_VIZ_STYLE = "viz.style"
         private const val KEY_VIZ_POSITION = "viz.position"
         private const val KEY_VIZ_SENSITIVITY = "viz.sensitivity"
         private const val KEY_VIZ_SIZE = "viz.size"

@@ -10,11 +10,11 @@ class VizSourceTest {
 
     @Test
     fun levelsStayBounded() {
-        val src = SimulatedVizSource(bars = 24)
+        val src = SimulatedVizSource(bars = 4)
         var now = 0L
         repeat(600) {
             val ls = src.levels(now, playing = true, sensitivity = 1.5f)
-            assertEquals(24, ls.size)
+            assertEquals(4, ls.size)
             for (v in ls) assertTrue(v in 0f..1f, "越界值 $v")
             now += 16
         }
@@ -56,20 +56,23 @@ class VizSourceTest {
     }
 
     @Test
-    fun cornerPositions() {
-        val screen = ScreenRect(0, 0, 2560, 1440)
-        val (x, y) = VizWidget.cornerPosition(VizPosition.BOTTOM_RIGHT, screen, 1392, 240, 56, 24)
-        assertEquals(2560 - 240 - 24, x)
-        assertEquals(1392 - 56 - 24, y)
-        val (x2, y2) = VizWidget.cornerPosition(VizPosition.TOP_LEFT, screen, 1392, 240, 56, 24)
-        assertEquals(24, x2)
-        assertEquals(24, y2)
+    fun defaultIsFourBarsAndSharedSourceMatches() {
+        assertEquals(4, SimulatedVizSource().levels(0, true, 1f).size)
+        assertEquals(4, VizLevels.levels(1f).size)
+    }
+
+    @Test
+    fun vizBarsWidthScalesAndClamps() {
+        assertEquals(26.0, VizBars.width(1.0, 100))
+        assertEquals(52.0, VizBars.width(2.0, 100))
+        assertEquals(10.0, VizBars.width(0.1, 10), 0.001)
+        assertEquals(160.0, VizBars.width(4.0, 200), 0.001)
     }
 
     @Test
     fun colorParsing() {
-        assertEquals(Color(0x4C, 0xC2, 0xFF), VizWidget.parseColor("#4CC2FF"))
-        assertNull(VizWidget.parseColor("nope"))
-        assertNull(VizWidget.parseColor("#12345"))
+        assertEquals(Color(0x4C, 0xC2, 0xFF), VizBars.parseColor("#4CC2FF"))
+        assertNull(VizBars.parseColor("nope"))
+        assertNull(VizBars.parseColor("#12345"))
     }
 }

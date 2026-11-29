@@ -216,18 +216,15 @@ data class RenderSettings(
 
     // ── 音频可视化小组件 ─────────────────────────────────────────────
     /**
-     * 是否显示音频可视化小组件。
+     * 是否在任务栏歌词里显示 4 根迷你频谱条。
      *
      * 数据源为**模拟律动**（真实频谱需 WASAPI 回环捕获，Java 侧不可用），
      * 见 [SimulatedVizSource]；渲染与配置已为真实音频源预留接口。
      */
     val vizEnabled: Boolean = false,
 
-    /** 组件样式：频谱条 / 波形。 */
-    val vizStyle: VizStyle = VizStyle.BARS,
-
-    /** 组件在屏幕上的锚点位置（底部两角贴任务栏上沿之上）。 */
-    val vizPosition: VizPosition = VizPosition.BOTTOM_RIGHT,
+    /** 频谱条在歌词窗口里的位置：封面与歌词中间 / 最左端 / 最右端。 */
+    val vizSlot: VizSlot = VizSlot.COVER_TEXT,
 
     /** 灵敏度百分比，50..200。 */
     val vizSensitivity: Int = 100,
@@ -415,8 +412,6 @@ enum class SecondaryAnchorMode {
     RIGHT
 }
 
-enum class VizStyle { BARS, WAVE }
-
-enum class VizPosition { BOTTOM_RIGHT, BOTTOM_LEFT, TOP_RIGHT, TOP_LEFT }
+enum class VizSlot { COVER_TEXT, LEFT_EDGE, RIGHT_EDGE }
 
 enum class VizColorMode { THEME, GRADIENT, CUSTOM }

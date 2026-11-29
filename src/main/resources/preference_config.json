@@ -177,42 +177,25 @@
                                             {
                                                 "type":  "switch",
                                                 "key":  "viz.enabled",
-                                                "title":  "启用音频可视化小组件",
-                                                "summary":  "模拟律动频谱/波形小组件，播放时淡入、暂停淡出（真实频谱需系统音频捕获，暂不支持）",
+                                                "title":  "在任务栏显示迷你频谱条",
+                                                "summary":  "4 根律动频谱条嵌入歌词窗口（模拟律动，真实频谱需系统音频捕获，暂不支持）",
                                                 "default_value":  false
                                             },
                                             {
                                                 "type":  "list",
-                                                "key":  "viz.style",
-                                                "title":  "样式",
-                                                "entries":  [
-                                                                "频谱条",
-                                                                "波形"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "bars",
-                                                                     "wave"
-                                                                 ],
-                                                "default_value":  "bars"
-                                            },
-                                            {
-                                                "type":  "list",
                                                 "key":  "viz.position",
-                                                "title":  "位置",
-                                                "summary":  "底部两角贴任务栏上沿之上",
+                                                "title":  "放置位置",
                                                 "entries":  [
-                                                                "右下角",
-                                                                "左下角",
-                                                                "右上角",
-                                                                "左上角"
+                                                                "封面与歌词中间",
+                                                                "最左端",
+                                                                "最右端"
                                                             ],
                                                 "entry_values":  [
-                                                                     "bottom-right",
-                                                                     "bottom-left",
-                                                                     "top-right",
-                                                                     "top-left"
+                                                                     "cover-text",
+                                                                     "left-edge",
+                                                                     "right-edge"
                                                                  ],
-                                                "default_value":  "bottom-right"
+                                                "default_value":  "cover-text"
                                             },
                                             {
                                                 "type":  "seekbar",
@@ -233,6 +216,7 @@
                                                 "type":  "seekbar",
                                                 "key":  "viz.size",
                                                 "title":  "大小（%）",
+                                                "summary":  "频谱条的宽度与高度",
                                                 "default_value":  100,
                                                 "min":  50,
                                                 "max":  200

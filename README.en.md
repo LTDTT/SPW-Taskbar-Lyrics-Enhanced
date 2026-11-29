@@ -51,8 +51,8 @@ Lyrics are drawn directly into the free area of the taskbar: per-pixel transpare
 - Simplified Chinese / Traditional Chinese / English / follow system — toasts, status texts and the "No lyrics" hint all follow
 
 **Audio visualization widget**
-- A desktop always-on-top widget with spectrum bars / wave styles (simulated motion); fades in on play, fades out on pause
-- Corner positioning, adjustable sensitivity and size; colors follow the theme / gradient / custom
+- 4 mini animated spectrum bars embedded in the taskbar lyrics window (simulated motion), placeable **between cover and lyrics / far left / far right**
+- Adjustable sensitivity and size; colors follow the theme / gradient / custom
 
 **Fixes & optimizations**
 - Fixed display refresh-rate detection (animation frame rate now truly follows the screen refresh rate)
@@ -77,7 +77,7 @@ Download the `.spmod` from [Releases](https://github.com/LTDTT/SPW-Taskbar-Lyric
 | --- | --- |
 | General | **Language**, display position, hide when idle, no-lyrics hint, horizontal/vertical fine-tuning |
 | Secondary | Secondary taskbar toggle, position (follow main or custom), independent fine-tuning |
-| Visualizer | Widget toggle, style (bars/wave), position, sensitivity, size, color |
+| Visualizer | Bars toggle, placement (cover-text / far left / far right), sensitivity, size, color |
 | Display | Width %, fixed width, overall scaling, second line (translation/next/auto) |
 | Typography | Font, size, bold, stroke compensation, text alignment, word scanning, lyric offset |
 | Appearance | Text color (system/light/dark/custom), background, border, shadow, corner radius |

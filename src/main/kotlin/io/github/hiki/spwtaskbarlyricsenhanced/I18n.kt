@@ -73,10 +73,6 @@ enum class Str(val zhCN: String, val zhTW: String, val en: String) {
     STATUS_THREAD_ERROR("渲染线程异常：", "繪圖執行緒異常：", "Render thread error: "),
     STATUS_JOIN("；", "；", "; "),
 
-    VIZ_LABEL("可视化：", "視覺化：", "Viz: "),
-    VIZ_SHOWING("显示中", "顯示中", "Active"),
-    VIZ_HIDDEN("已隐藏", "已隱藏", "Hidden"),
-    VIZ_DISABLED("未启用", "未啟用", "Disabled"),
 
     PANE_PRIMARY("主屏：", "主顯示器：", "Main: "),
     PANE_SECONDARY("副屏{0}：", "副顯示器{0}：", "Display {0}: "),

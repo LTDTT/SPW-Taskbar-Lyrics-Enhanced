@@ -202,6 +202,21 @@ class LyricsPainter {
             val paneInset = (LyricsLayout.HOST_HORIZONTAL_PADDING + LyricsLayout.PANE_LEFT_PADDING) * layout
             textLeft = maxOf(textLeft, boxLeft + paneInset)
             textRight = minOf(textRight, boxLeft + boxW - paneInset)
+
+            // ── 迷你频谱条占位（4 根，模拟律动）──────────────────────────
+            // 与封面同一套布局规则：先占位再给文字让位，绝不与歌词重叠。
+            val vizOn = s.vizEnabled
+            val vizGap = 6.0 * layout
+            val vizW = VizBars.width(layout, s.vizSizePercent)
+            var vizX = 0.0
+            if (vizOn && s.vizSlot == VizSlot.LEFT_EDGE) {
+                vizX = textLeft
+                textLeft += vizW + vizGap
+            } else if (vizOn && s.vizSlot == VizSlot.RIGHT_EDGE) {
+                textRight -= vizW + vizGap
+                vizX = textRight + vizGap
+            }
+
             val cover = if (s.showCover) frame.cover else null
             val fade = coverCrossfade.layers(cover, nowNanos)
             if (fade.current != null || fade.previous != null) {
@@ -211,11 +226,21 @@ class LyricsPainter {
                 val cx = if (s.coverSide == CoverSide.LEFT) {
                     textLeft.toInt().also { textLeft = it + size + gap }
                 } else {
-                    (textRight - size).toInt().also { textRight = it - size - gap }
+                    (textRight - size).toInt().also { textRight = it - gap }
                 }
                 // 封面不参与换行滚动：换图用旧出新入的交叉淡化，别硬切
                 fade.previous?.let { drawCover(g, it, cx, cy, size, 1f - fade.mix) }
                 fade.current?.let { drawCover(g, it, cx, cy, size, fade.mix) }
+            }
+            if (vizOn && s.vizSlot == VizSlot.COVER_TEXT && textRight - textLeft > vizW + vizGap * 2) {
+                // 插在封面与歌词之间；封面在右或没有封面时落到文字右端
+                if (s.coverSide == CoverSide.LEFT && (fade.current != null || fade.previous != null)) {
+                    vizX = textLeft
+                    textLeft += vizW + vizGap
+                } else {
+                    textRight -= vizW + vizGap
+                    vizX = textRight + vizGap
+                }
             }
             if (textRight - textLeft < 16) {
                 return
@@ -246,6 +271,14 @@ class LyricsPainter {
                 }
             } finally {
                 g.clip = oldClip
+            }
+
+            // ── 迷你频谱条绘制 ──────────────────────────────────────────
+            if (vizOn) {
+                VizBars.paint(
+                    g, vizX, boxTop, vizW, boxH,
+                    VizLevels.levels(s.vizSensitivity / 100f), s
+                )
             }
         } finally {
             g.dispose()
