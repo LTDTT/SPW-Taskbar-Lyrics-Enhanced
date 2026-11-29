@@ -19,7 +19,7 @@
 
 [インストール](#インストール) · [設定](#設定) · [ビルド](#ビルド) · [FAQ](#faq)
 
-<img src="docs/banner.png" width="100%" alt="タスクバー歌詞 拡張版">
+<img src="docs/banner-v1.1.0.png" width="100%" alt="タスクバー歌詞 拡張版">
 
 </div>
 

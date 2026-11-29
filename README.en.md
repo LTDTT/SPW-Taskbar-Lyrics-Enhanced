@@ -19,7 +19,7 @@ Thanks to the original author [wen125dukhvuidh](https://github.com/wen125dukhvui
 
 [Install](#install) · [Configuration](#configuration) · [Build](#build) · [FAQ](#faq)
 
-<img src="docs/banner.png" width="100%" alt="Taskbar Lyrics Enhanced">
+<img src="docs/banner-v1.1.0.png" width="100%" alt="Taskbar Lyrics Enhanced">
 
 </div>
 

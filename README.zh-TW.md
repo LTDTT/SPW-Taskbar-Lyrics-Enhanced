@@ -19,7 +19,7 @@
 
 [下載安裝](#安裝) · [設定說明](#設定說明) · [建置](#建置) · [常見問題](#常見問題)
 
-<img src="docs/banner.png" width="100%" alt="工作列歌詞 · 增強版">
+<img src="docs/banner-v1.1.0.png" width="100%" alt="工作列歌詞 · 增強版">
 
 </div>
 
