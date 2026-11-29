@@ -14,7 +14,7 @@ Thanks to the original author [wen125dukhvuidh](https://github.com/wen125dukhvui
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
-[![Release](https://img.shields.io/badge/release-v1.0.0-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.0-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
 [![Tests](https://img.shields.io/badge/tests-108%20passed-success.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced)
 
 [Install](#install) · [Configuration](#configuration) · [Build](#build) · [FAQ](#faq)
@@ -42,7 +42,7 @@ Lyrics are drawn directly into the free area of the taskbar: per-pixel transpare
 - Embedded cover extraction: multi-stage downsampling + light sharpening, baked rounded corners, async decoding with no song-switch stutter
 
 **Personalization**
-- Seven settings groups (General / Display / Typography / Appearance / Cover / Visualizer / Secondary) — **67 items**, each documented (all sliders come with a precise numeric input box)
+- Seven settings groups (General / Display / Typography / Appearance / Cover / Visualizer / Secondary) — **68 items**, each documented (all sliders come with a precise numeric input box)
 - Type exact values next to every slider; one-click reset of all settings
 - Text color follows the system light/dark theme or custom; font, bold, stroke compensation adjustable
 

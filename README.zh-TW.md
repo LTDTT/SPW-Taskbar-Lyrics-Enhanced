@@ -14,7 +14,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
-[![Release](https://img.shields.io/badge/release-v1.0.0-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.0-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
 [![Tests](https://img.shields.io/badge/tests-108%20passed-success.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced)
 
 [下載安裝](#安裝) · [設定說明](#設定說明) · [建置](#建置) · [常見問題](#常見問題)
@@ -42,7 +42,7 @@
 - 內嵌封面擷取：多級降採樣 + 輕銳化、圓角處理、非同步解碼不卡換歌
 
 **個人化**
-- 七組設定：通用（位置與行為）/ 顯示（尺寸）/ 排版（字體）/ 外觀（背景與顏色）/ 封面 / 視覺化 / 副螢幕，共 **67 項**，逐項帶說明（滑桿均配有精確數值輸入框）
+- 七組設定：通用（位置與行為）/ 顯示（尺寸）/ 排版（字體）/ 外觀（背景與顏色）/ 封面 / 視覺化 / 副螢幕，共 **68 項**，逐項帶說明（滑桿均配有精確數值輸入框）
 - 每個數值滑桿旁可直接輸入精確數值；一鍵重設所有設定
 - 文字顏色跟隨系統明暗主題，或自訂；字型、粗體、筆畫補償可調
 

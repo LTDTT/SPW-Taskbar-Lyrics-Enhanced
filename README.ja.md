@@ -14,7 +14,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
-[![Release](https://img.shields.io/badge/release-v1.0.0-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.0-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
 [![Tests](https://img.shields.io/badge/tests-108%20passed-success.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced)
 
 [インストール](#インストール) · [設定](#設定) · [ビルド](#ビルド) · [FAQ](#faq)
@@ -42,7 +42,7 @@
 - 埋め込みカバー抽出：多段ダウンサンプリング + 軽いシャープニング、角丸ベイク、非同期デコードで曲切替もブロックしない
 
 **カスタマイズ**
-- 7 つの設定グループ（一般 / 表示 / タイポグラフィ / 外観 / カバー / 可視化 / 副画面）、計 **67 項目**、すべて説明付き（スライダーには正確な数値入力欄も併設）
+- 7 つの設定グループ（一般 / 表示 / タイポグラフィ / 外観 / カバー / 可視化 / 副画面）、計 **68 項目**、すべて説明付き（スライダーには正確な数値入力欄も併設）
 - すべてのスライダーで正確な数値を直接入力可能。全設定をワンクリックでリセット
 - 文字色はシステムのライト/ダークに追従またはカスタム。フォント、太字、ストローク補償を調整可能
 
