@@ -625,7 +625,8 @@ class LyricsPainter {
         val x0 = fm.stringWidth(frame.mainText.substring(0, offset))
         val x1 = x0 + fm.stringWidth(cell.text)
         val u = (pos - cell.startMs).toDouble() / duration
-        val amp = (sin(PI * u) * EMPHASIS_ALPHA).toFloat()
+        // 弧线 0..1：进拍升起、长音中段到顶、收尾回落（AMLL 式）
+        val amp = sin(PI * u).toFloat()
         return floatArrayOf((geo.left + x0).toFloat(), (geo.left + x1).toFloat(), amp)
     }
 
@@ -780,18 +781,39 @@ class LyricsPainter {
         g: Graphics2D, w: Int, h: Int, mask: BufferedImage, row: Row, offsetY: Double
     ) {
         val base = row.overlayAlpha ?: return
-        val alpha = (base * row.emphasisAmp).toFloat().coerceIn(0f, 1f)
-        if (alpha <= 0.01f) return
+        val amp = row.emphasisAmp.coerceIn(0f, 1f)
+        if (amp <= 0.02f) return
+        val cx = (row.emphasisX0 + row.emphasisX1) / 2.0
+        val cy = row.baseline - row.font.size2D * 0.32
         val old = g.composite
         val oldClip = g.clip
-        val x0 = row.emphasisX0.toInt()
-        val width = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
-        // 裁剪矩形留在未变换坐标系（与扫描层同一规则）
-        g.clip = java.awt.Rectangle(x0, 0, width, h)
-        g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha)
-        blit(g, mask, row.transform, offsetY - sungLift(row))
+        // 缩放后的内容会越出单元矩形，裁剪框相应放大
+        val margin = (row.font.size2D * 0.30 * amp).toInt() + 2
+        val x0 = row.emphasisX0.toInt() - margin
+        val width = (row.emphasisX1 - row.emphasisX0).toInt() + margin * 2
+        g.clip = java.awt.Rectangle(x0, 0, width.coerceAtLeast(1), h)
+        val lift = sungLift(row) + amp * 1.6
+
+        // 1) 辉光：放大的低透明度底（AMLL 的 glow 近似）
+        g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (0.20f * amp))
+        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.22 * amp), offsetY - lift)
+        // 2) 主体：微放大 + 增亮，长音字「顶」出来
+        g.composite = AlphaComposite.getInstance(
+            AlphaComposite.SRC_OVER, (base * EMPHASIS_ALPHA * amp).toFloat().coerceIn(0f, 1f)
+        )
+        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.085 * amp), offsetY - lift)
         g.clip = oldClip
         g.composite = old
+    }
+
+    /** 行变换 ∘ 单元缩放（以 (cx, cy) 为中心）。 */
+    private fun scaled(row: Row, cx: Double, cy: Double, k: Double): AffineTransform {
+        val at = AffineTransform()
+        at.translate(cx, cy)
+        at.scale(k, k)
+        at.translate(-cx, -cy)
+        if (row.transform != null) at.concatenate(row.transform)
+        return at
     }
 
     /**
@@ -1355,8 +1377,8 @@ class LyricsPainter {
         /** 长音强调：逐字单元时长超过它（毫秒）才触发呼吸增亮。 */
         const val LONG_NOTE_MS = 1300L
 
-        /** 长音强调的增亮上限（叠加在已唱层之上，0..1）。 */
-        const val EMPHASIS_ALPHA = 0.30
+        /** 长音强调的增亮上限（叠加在已唱层之上的比例，0..1）。 */
+        const val EMPHASIS_ALPHA = 0.55
 
         /** 翻译行：0.70 × 1.0 */
         const val TRANSLATION_LINE_ALPHA = 0.70

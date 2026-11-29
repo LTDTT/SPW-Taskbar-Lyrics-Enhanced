@@ -178,13 +178,22 @@ namespace SpwTaskbarLyricsEnhanced
                 int band = freq < 120 ? 0 : freq < 600 ? 1 : freq < 3000 ? 2 : 3;
                 acc[band] += mag;
             }
+            // 频段间 3 点模糊：相邻柱子联动，观感更像流体频谱
+            float[] blur = new float[4];
+            for (int i = 0; i < 4; i++)
+            {
+                float l = _bands[i > 0 ? i - 1 : 0];
+                float r = _bands[i < 3 ? i + 1 : 3];
+                blur[i] = (l + 2f * _bands[i] + r) / 4f;
+            }
+            for (int i = 0; i < 4; i++) _bands[i] = blur[i];
             for (int i = 0; i < 4; i++)
             {
                 float v = (float)Math.Pow(acc[i] * 6f, 0.55f);
                 if (v > _peak[i]) _peak[i] = v; else _peak[i] *= 0.995f;   // 慢速 AGC
                 float norm = _peak[i] < 0.0001f ? 0f : v / (_peak[i] * 1.6f);
-                if (norm < _bands[i]) _bands[i] += (norm - _bands[i]) * 0.35f;  // 释放
-                else _bands[i] += (norm - _bands[i]) * 0.75f;                    // 起音
+                if (norm < _bands[i]) _bands[i] += (norm - _bands[i]) * 0.10f;  // 释放缓
+                else _bands[i] += (norm - _bands[i]) * 0.32f;                    // 起音也缓
                 if (_bands[i] < 0.02f) _bands[i] = 0.02f;
                 if (_bands[i] > 1f) _bands[i] = 1f;
             }

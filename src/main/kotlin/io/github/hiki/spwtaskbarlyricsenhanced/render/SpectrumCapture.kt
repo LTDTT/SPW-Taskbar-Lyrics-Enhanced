@@ -57,6 +57,8 @@ internal class RealSpectrumSource : VizSource {
 
     private val lock = Any()
     private val sample = FloatArray(4)
+    private val smooth = FloatArray(4)
+    private var smoothAt = 0L
     private var receivedAt = 0L
     private var process: Process? = null
     private var started = false
@@ -109,15 +111,24 @@ internal class RealSpectrumSource : VizSource {
         }
     }
 
+    /**
+     * 平滑取值：助手约 21Hz 的输出**不直接上屏**，而是作为目标值，
+     * 每个渲染帧按时间常数（约 90ms）指数逼近——采样间的跳变被插值抹平，
+     * 观感顺滑不抽搐。
+     */
     override fun levels(nowMs: Long, playing: Boolean, sensitivity: Float): FloatArray {
         ensureStarted()
         val out = FloatArray(4)
         if (!available) return out
         synchronized(lock) {
             val fresh = nowMs - receivedAt < 400
+            val dt = if (smoothAt == 0L) 16L else (nowMs - smoothAt).coerceIn(0L, 120L)
+            smoothAt = nowMs
+            val k = (1.0 - kotlin.math.exp(-dt / 90.0)).toFloat()
             for (i in 0..3) {
                 val target = if (playing && fresh) sample[i] else 0f
-                out[i] = (target * sensitivity).coerceIn(0f, 1f)
+                smooth[i] += (target - smooth[i]) * k
+                out[i] = (smooth[i] * sensitivity).coerceIn(0f, 1f)
             }
         }
         return out

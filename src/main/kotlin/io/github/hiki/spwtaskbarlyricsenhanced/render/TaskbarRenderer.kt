@@ -821,7 +821,13 @@ private class TaskbarPane(
                 // 最多铺满整条任务栏），否则按空闲区百分比。见 LyricsLayout.windowWidthPx
                 val width = LyricsLayout.windowWidthPx(s, scale, slot.width, taskbar.width())
                 val height = taskbar.height()
-                val x = slot.start + (slot.width - width) / 2 + (s.xOffset * scale).toInt()
+                // 显示位置 = 窗口在空闲区里的贴靠方向。只有一块空闲区时
+                // 「选槽」没有区分度，必须靠贴靠方向区分左/中/右（修：三档无效）
+                val x = when (s.anchor) {
+                    TaskbarAnchor.LEFT -> slot.start
+                    TaskbarAnchor.RIGHT -> slot.start + slot.width - width
+                    TaskbarAnchor.CENTER -> slot.start + (slot.width - width) / 2
+                } + (s.xOffset * scale).toInt()
                 val y = taskbar.top + (s.yOffset * scale).toInt()
                 return Geometry(x, y, width, height, slot)
             }
