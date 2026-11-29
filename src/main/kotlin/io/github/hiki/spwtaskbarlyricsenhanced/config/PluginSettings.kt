@@ -11,6 +11,9 @@ import io.github.hiki.spwtaskbarlyricsenhanced.render.RenderSettings
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondaryAnchorMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondLineMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.TaskbarAnchor
+import io.github.hiki.spwtaskbarlyricsenhanced.render.VizColorMode
+import io.github.hiki.spwtaskbarlyricsenhanced.render.VizPosition
+import io.github.hiki.spwtaskbarlyricsenhanced.render.VizStyle
 import io.github.hiki.spwtaskbarlyricsenhanced.render.TextAlign
 import com.xuncorp.spw.workshop.api.UnstableSpwWorkshopApi
 import com.xuncorp.spw.workshop.api.WorkshopApi
@@ -37,6 +40,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
     private val appearance: ConfigHelper = manager.getConfig(FILE_APPEARANCE)
     private val cover: ConfigHelper = manager.getConfig(FILE_COVER)
     private val secondary: ConfigHelper = manager.getConfig(FILE_SECONDARY)
+    private val viz: ConfigHelper = manager.getConfig(FILE_VIZ)
 
     /**
      * 所有数值设置的取值范围，与 `preference_config.json` 的 min/max **逐项一致**。
@@ -64,7 +68,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             NumberKey(cover, KEY_COVER_GAP, 0..MAX_COVER_GAP),
             NumberKey(cover, KEY_COVER_CORNER, 0..MAX_COVER_CORNER),
             NumberKey(secondary, KEY_SECONDARY_X, MIN_X_OFFSET..MAX_X_OFFSET),
-            NumberKey(secondary, KEY_SECONDARY_Y, MIN_Y_OFFSET..MAX_Y_OFFSET)
+            NumberKey(secondary, KEY_SECONDARY_Y, MIN_Y_OFFSET..MAX_Y_OFFSET),
+            NumberKey(viz, KEY_VIZ_SENSITIVITY, MIN_VIZ..MAX_VIZ),
+            NumberKey(viz, KEY_VIZ_SIZE, MIN_VIZ..MAX_VIZ)
         )
     }
 
@@ -164,7 +170,19 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         secondaryEnabled = secondary.get(KEY_SECONDARY_ENABLED, true),
         secondaryAnchor = enumOf(secondary.get(KEY_SECONDARY_ANCHOR, "follow"), SecondaryAnchorMode.FOLLOW),
         secondaryXOffset = int(secondary, KEY_SECONDARY_X, 0, MIN_X_OFFSET..MAX_X_OFFSET),
-        secondaryYOffset = int(secondary, KEY_SECONDARY_Y, 0, MIN_Y_OFFSET..MAX_Y_OFFSET)
+        secondaryYOffset = int(secondary, KEY_SECONDARY_Y, 0, MIN_Y_OFFSET..MAX_Y_OFFSET),
+
+        // 音频可视化小组件（模拟律动，见 VizSource 的说明）
+        vizEnabled = viz.get(KEY_VIZ_ENABLED, false),
+        vizStyle = enumOf(viz.get(KEY_VIZ_STYLE, "bars"), VizStyle.BARS),
+        vizPosition = enumOf(
+            viz.get(KEY_VIZ_POSITION, "bottom-right").replace('-', '_'),
+            VizPosition.BOTTOM_RIGHT
+        ),
+        vizSensitivity = int(viz, KEY_VIZ_SENSITIVITY, 100, MIN_VIZ..MAX_VIZ),
+        vizSizePercent = int(viz, KEY_VIZ_SIZE, 100, MIN_VIZ..MAX_VIZ),
+        vizColorMode = enumOf(viz.get(KEY_VIZ_COLOR_MODE, "theme"), VizColorMode.THEME),
+        vizColor = viz.get(KEY_VIZ_COLOR, "#4CC2FF")
     )
 
     /**
@@ -389,6 +407,15 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_SECONDARY_ANCHOR to d.secondaryAnchor.name.lowercase(),
                 KEY_SECONDARY_X to d.secondaryXOffset,
                 KEY_SECONDARY_Y to d.secondaryYOffset
+            ),
+            viz to listOf(
+                KEY_VIZ_ENABLED to d.vizEnabled,
+                KEY_VIZ_STYLE to d.vizStyle.name.lowercase(),
+                KEY_VIZ_POSITION to d.vizPosition.name.lowercase().replace('_', '-'),
+                KEY_VIZ_SENSITIVITY to d.vizSensitivity,
+                KEY_VIZ_SIZE to d.vizSizePercent,
+                KEY_VIZ_COLOR_MODE to d.vizColorMode.name.lowercase(),
+                KEY_VIZ_COLOR to d.vizColor
             )
         )
         var ok = true
@@ -433,7 +460,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
      */
     fun reloadIfFilesChanged(): Boolean {
         var reloaded = false
-        for (helper in listOf(general, display, typography, appearance, cover, secondary)) {
+        for (helper in listOf(general, display, typography, appearance, cover, secondary, viz)) {
             val path = helper.getConfigPath()
             val mtime = try {
                 java.nio.file.Files.getLastModifiedTime(path).toMillis()
@@ -482,7 +509,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
      * 否则每次插件启停都会重复注册。
      */
     fun observe(onChange: () -> Unit): List<Consumer<ConfigHelper>> {
-        val files = listOf(FILE_GENERAL, FILE_DISPLAY, FILE_TYPOGRAPHY, FILE_APPEARANCE, FILE_COVER, FILE_SECONDARY)
+        val files = listOf(FILE_GENERAL, FILE_DISPLAY, FILE_TYPOGRAPHY, FILE_APPEARANCE, FILE_COVER, FILE_SECONDARY, FILE_VIZ)
         return files.map { file ->
             // 每个文件一个独立实例：removeConfigChangeListener 按实例匹配
             val listener = Consumer<ConfigHelper> { onChange() }
@@ -598,10 +625,19 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_COVER_SIDE = "cover.position"
 
         const val FILE_SECONDARY = "secondary.json"
+        const val FILE_VIZ = "viz.json"
         private const val KEY_SECONDARY_ENABLED = "secondary.enabled"
         private const val KEY_SECONDARY_ANCHOR = "secondary.anchor"
         private const val KEY_SECONDARY_X = "secondary.xOffset"
         private const val KEY_SECONDARY_Y = "secondary.yOffset"
+
+        private const val KEY_VIZ_ENABLED = "viz.enabled"
+        private const val KEY_VIZ_STYLE = "viz.style"
+        private const val KEY_VIZ_POSITION = "viz.position"
+        private const val KEY_VIZ_SENSITIVITY = "viz.sensitivity"
+        private const val KEY_VIZ_SIZE = "viz.size"
+        private const val KEY_VIZ_COLOR_MODE = "viz.colorMode"
+        private const val KEY_VIZ_COLOR = "viz.color"
 
         // 取值范围必须与 preference_config.json 的 min/max 一致：
         // 界面夹到哪，这里就得夹到哪，否则会出现"拖到底又被拉回来"的错位
@@ -628,6 +664,8 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val MAX_COVER_SIZE = 100
         private const val MAX_COVER_GAP = 240
         private const val MAX_COVER_CORNER = 50
+        private const val MIN_VIZ = 50
+        private const val MAX_VIZ = 200
 
         /** 判定"已经收好"的容差：保留一位小数，半格以内视为无需写回。 */
         // 只有"本来就是一位小数"才算干净：容差按浮点误差取，不能按半个步长取，

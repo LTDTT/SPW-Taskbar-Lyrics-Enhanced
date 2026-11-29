@@ -36,7 +36,8 @@ class PluginSettingsBoldReloadTest {
                     PluginSettings.FILE_TYPOGRAPHY to typography,
                     PluginSettings.FILE_APPEARANCE to FakeHelper(dir.resolve("appearance.json"), emptyMap()),
                     PluginSettings.FILE_COVER to FakeHelper(dir.resolve("cover.json"), emptyMap()),
-                    PluginSettings.FILE_SECONDARY to FakeHelper(dir.resolve("secondary.json"), emptyMap())
+                    PluginSettings.FILE_SECONDARY to FakeHelper(dir.resolve("secondary.json"), emptyMap()),
+                    PluginSettings.FILE_VIZ to FakeHelper(dir.resolve("viz.json"), emptyMap())
                 )
             )
 

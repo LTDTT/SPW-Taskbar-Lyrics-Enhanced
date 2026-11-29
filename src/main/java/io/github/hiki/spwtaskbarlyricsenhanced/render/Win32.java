@@ -85,6 +85,9 @@ public final class Win32 {
 
         Pointer GetParent(Pointer hwnd);
 
+        /** 取桌面窗口句柄，用于整屏矩形。 */
+        Pointer GetDesktopWindow();
+
         /** 取主显示器的当前显示模式，用来拿刷新率（`DEVMODEW.dmDisplayFrequency`）。 */
         boolean EnumDisplaySettingsW(String deviceName, int modeNum, Pointer devMode);
     }
@@ -461,6 +464,19 @@ public final class Win32 {
     public static RECT rectOf(Pointer hwnd) {
         RECT r = new RECT();
         return U.GetWindowRect(hwnd, r) ? r : null;
+    }
+
+    /** 主屏整屏矩形（含任务栏）。取不到时给 1920x1080 兜底。 */
+    public static RECT screenRect() {
+        RECT r = new RECT();
+        if (U != null && U.GetWindowRect(U.GetDesktopWindow(), r)) {
+            return r;
+        }
+        r.left = 0;
+        r.top = 0;
+        r.right = 1920;
+        r.bottom = 1080;
+        return r;
     }
 
     /** 枚举任务栏（主 + 所有副屏）。 */

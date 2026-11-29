@@ -993,9 +993,13 @@ class TaskbarRenderer(private val settingsProvider: () -> RenderSettings) {
     private val panes: List<TaskbarPane> =
         (0 until MAX_PANES).map { TaskbarPane(settingsProvider, it) }
 
+    /** 音频可视化小组件（模拟律动，独立小窗）。 */
+    private val vizWidget = VizWidget(settingsProvider)
+
     @Synchronized
     fun start() {
         panes.forEach { it.start() }
+        vizWidget.start()
     }
 
     @Synchronized
@@ -1005,6 +1009,7 @@ class TaskbarRenderer(private val settingsProvider: () -> RenderSettings) {
         for (pane in panes) {
             pane.stop(deadline - System.currentTimeMillis())
         }
+        vizWidget.stop(deadline - System.currentTimeMillis())
     }
 
     fun restart() {
@@ -1020,7 +1025,7 @@ class TaskbarRenderer(private val settingsProvider: () -> RenderSettings) {
     /** 各窗格状态汇总；没有窗格报出内容时显示「未启动」。 */
     fun status(): String {
         val parts = panes.map { it.status() }
-            .filter { it.isNotBlank() }
+            .filter { it.isNotBlank() } + listOfNotNull(vizWidget.status().takeIf { it.isNotBlank() })
         return if (parts.isEmpty()) I18n.t(Str.STATUS_NOT_STARTED) else parts.joinToString(I18n.t(Str.STATUS_JOIN))
     }
 

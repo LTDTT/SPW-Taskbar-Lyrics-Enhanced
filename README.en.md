@@ -50,6 +50,10 @@ Lyrics are drawn directly into the free area of the taskbar: per-pixel transpare
 **Language**
 - Simplified Chinese / Traditional Chinese / English / follow system — toasts, status texts and the "No lyrics" hint all follow
 
+**Audio visualization widget**
+- A desktop always-on-top widget with spectrum bars / wave styles (simulated motion); fades in on play, fades out on pause
+- Corner positioning, adjustable sensitivity and size; colors follow the theme / gradient / custom
+
 **Fixes & optimizations**
 - Fixed display refresh-rate detection (animation frame rate now truly follows the screen refresh rate)
 - Fixed fixed width being clamped by the free taskbar area (it can now span the whole taskbar)
@@ -73,6 +77,7 @@ Download the `.spmod` from [Releases](https://github.com/LTDTT/SPW-Taskbar-Lyric
 | --- | --- |
 | General | **Language**, display position, hide when idle, no-lyrics hint, horizontal/vertical fine-tuning |
 | Secondary | Secondary taskbar toggle, position (follow main or custom), independent fine-tuning |
+| Visualizer | Widget toggle, style (bars/wave), position, sensitivity, size, color |
 | Display | Width %, fixed width, overall scaling, second line (translation/next/auto) |
 | Typography | Font, size, bold, stroke compensation, text alignment, word scanning, lyric offset |
 | Appearance | Text color (system/light/dark/custom), background, border, shadow, corner radius |
@@ -119,6 +124,7 @@ Issues and PRs are welcome: [Issue / PR](https://github.com/LTDTT/SPW-Taskbar-Ly
 - Only handles the taskbar at the **bottom of the screen** (top/side not supported); secondary taskbars are supported
 - Word-by-word highlight is synthesized when no word-level timing exists; fast passages may drift slightly
 - Dragging sliders shows floating-point values — a host limitation; close and reopen the settings page to see values rounded to one decimal
+- The audio visualizer uses **simulated motion**: real spectrum data would require WASAPI loopback capture, which is not available on the Java side
 
 ## License & credits
 

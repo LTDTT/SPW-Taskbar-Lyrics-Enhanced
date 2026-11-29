@@ -212,7 +212,34 @@ data class RenderSettings(
     val secondaryYOffset: Int = 0,
 
     /** 插件文本语言（提示/状态/无歌词提示等）。不影响渲染。 */
-    val language: AppLanguage = AppLanguage.SYSTEM
+    val language: AppLanguage = AppLanguage.SYSTEM,
+
+    // ── 音频可视化小组件 ─────────────────────────────────────────────
+    /**
+     * 是否显示音频可视化小组件。
+     *
+     * 数据源为**模拟律动**（真实频谱需 WASAPI 回环捕获，Java 侧不可用），
+     * 见 [SimulatedVizSource]；渲染与配置已为真实音频源预留接口。
+     */
+    val vizEnabled: Boolean = false,
+
+    /** 组件样式：频谱条 / 波形。 */
+    val vizStyle: VizStyle = VizStyle.BARS,
+
+    /** 组件在屏幕上的锚点位置（底部两角贴任务栏上沿之上）。 */
+    val vizPosition: VizPosition = VizPosition.BOTTOM_RIGHT,
+
+    /** 灵敏度百分比，50..200。 */
+    val vizSensitivity: Int = 100,
+
+    /** 组件整体缩放百分比，50..200。 */
+    val vizSizePercent: Int = 100,
+
+    /** 配色模式：跟随主题 / 渐变 / 自定义。 */
+    val vizColorMode: VizColorMode = VizColorMode.THEME,
+
+    /** 自定义颜色 #RRGGBB / #AARRGGBB，仅 [VizColorMode.CUSTOM] 生效。 */
+    val vizColor: String = "#4CC2FF"
 ) {
     /** 只覆盖字体族名，供探针做字体对照。 */
     fun withFontFamily(family: String): RenderSettings = copy(fontFamily = family)
@@ -387,3 +414,9 @@ enum class SecondaryAnchorMode {
 
     RIGHT
 }
+
+enum class VizStyle { BARS, WAVE }
+
+enum class VizPosition { BOTTOM_RIGHT, BOTTOM_LEFT, TOP_RIGHT, TOP_LEFT }
+
+enum class VizColorMode { THEME, GRADIENT, CUSTOM }

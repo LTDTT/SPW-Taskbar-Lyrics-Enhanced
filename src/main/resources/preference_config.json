@@ -4,16 +4,26 @@
                         "title":  "通用",
                         "config":  "general.json",
                         "preferences":  [
-    
                                             {
                                                 "type":  "list",
                                                 "key":  "general.language",
                                                 "title":  "语言 / 語言 / Language",
                                                 "summary":  "插件提示与状态文本的语言 / 插件提示與狀態文字的語言 / Language of plugin toasts and status texts（配置界面文字由播放器渲染，不随此设置切换）",
-                                                "entries":  ["跟随系统", "简体中文", "繁體中文", "English"],
-                                                "entry_values":  ["system", "zh-cn", "zh-tw", "en"],
+                                                "entries":  [
+                                                                "跟随系统",
+                                                                "简体中文",
+                                                                "繁體中文",
+                                                                "English"
+                                                            ],
+                                                "entry_values":  [
+                                                                     "system",
+                                                                     "zh-cn",
+                                                                     "zh-tw",
+                                                                     "en"
+                                                                 ],
                                                 "default_value":  "system"
-                                            },                                        {
+                                            },
+                                            {
                                                 "type":  "list",
                                                 "key":  "general.anchor",
                                                 "title":  "显示位置",
@@ -157,6 +167,105 @@
                                                 "title":  "副屏垂直微调：手动输入数值（像素）",
                                                 "summary":  "与上方滑块是同一设置；输入后自动取整并限制在滑块范围内",
                                                 "default_value":  "0"
+                                            }
+                                        ]
+                    },
+                    {
+                        "title":  "可视化",
+                        "config":  "viz.json",
+                        "preferences":  [
+                                            {
+                                                "type":  "switch",
+                                                "key":  "viz.enabled",
+                                                "title":  "启用音频可视化小组件",
+                                                "summary":  "模拟律动频谱/波形小组件，播放时淡入、暂停淡出（真实频谱需系统音频捕获，暂不支持）",
+                                                "default_value":  false
+                                            },
+                                            {
+                                                "type":  "list",
+                                                "key":  "viz.style",
+                                                "title":  "样式",
+                                                "entries":  [
+                                                                "频谱条",
+                                                                "波形"
+                                                            ],
+                                                "entry_values":  [
+                                                                     "bars",
+                                                                     "wave"
+                                                                 ],
+                                                "default_value":  "bars"
+                                            },
+                                            {
+                                                "type":  "list",
+                                                "key":  "viz.position",
+                                                "title":  "位置",
+                                                "summary":  "底部两角贴任务栏上沿之上",
+                                                "entries":  [
+                                                                "右下角",
+                                                                "左下角",
+                                                                "右上角",
+                                                                "左上角"
+                                                            ],
+                                                "entry_values":  [
+                                                                     "bottom-right",
+                                                                     "bottom-left",
+                                                                     "top-right",
+                                                                     "top-left"
+                                                                 ],
+                                                "default_value":  "bottom-right"
+                                            },
+                                            {
+                                                "type":  "seekbar",
+                                                "key":  "viz.sensitivity",
+                                                "title":  "灵敏度（%）",
+                                                "default_value":  100,
+                                                "min":  50,
+                                                "max":  200
+                                            },
+                                            {
+                                                "type":  "edittext",
+                                                "key":  "viz.sensitivity",
+                                                "title":  "灵敏度：手动输入数值（%）",
+                                                "summary":  "与上方滑块是同一设置；输入后自动取整并限制在滑块范围内",
+                                                "default_value":  "100"
+                                            },
+                                            {
+                                                "type":  "seekbar",
+                                                "key":  "viz.size",
+                                                "title":  "大小（%）",
+                                                "default_value":  100,
+                                                "min":  50,
+                                                "max":  200
+                                            },
+                                            {
+                                                "type":  "edittext",
+                                                "key":  "viz.size",
+                                                "title":  "大小：手动输入数值（%）",
+                                                "summary":  "与上方滑块是同一设置；输入后自动取整并限制在滑块范围内",
+                                                "default_value":  "100"
+                                            },
+                                            {
+                                                "type":  "list",
+                                                "key":  "viz.colorMode",
+                                                "title":  "配色",
+                                                "entries":  [
+                                                                "跟随主题",
+                                                                "渐变",
+                                                                "自定义"
+                                                            ],
+                                                "entry_values":  [
+                                                                     "theme",
+                                                                     "gradient",
+                                                                     "custom"
+                                                                 ],
+                                                "default_value":  "theme"
+                                            },
+                                            {
+                                                "type":  "edittext",
+                                                "key":  "viz.color",
+                                                "title":  "自定义颜色",
+                                                "summary":  "仅配色=自定义时生效；#RRGGBB 或 #AARRGGBB",
+                                                "default_value":  "#4CC2FF"
                                             }
                                         ]
                     },
