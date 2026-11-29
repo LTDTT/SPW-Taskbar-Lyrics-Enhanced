@@ -791,18 +791,20 @@ class LyricsPainter {
         val x0 = row.emphasisX0.toInt()
         val width = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
         g.clip = java.awt.Rectangle(x0, 0, width, h)
-        val lift = sungLift(row) + amp * 1.6
+        // 与扫描层**同高**（只用行自身的 sungLift）：强调层不做额外位移。
+        // 多出来的位移会让同一只字出现两个错位轮廓——重影的真正根源。
+        val lift = sungLift(row)
 
-        // 1) 辉光：低透明度的轻微放大层（被裁剪限制在本字内，不外溢）
-        g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (0.13f * amp))
-        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.10 * amp), offsetY - lift)
-        // 2) 主体：放大层用**接近不透明**的亮度盖住底层同字轮廓，
-        //    半透明叠加才是重影的根源；放大后字形严格盖住原字，无双重边缘
+        // 1) 辉光：柔和光晕（裁剪限定本字区间，不外溢邻字）
+        g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (0.20f * amp))
+        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.16 * amp), offsetY - lift)
+        // 2) 主体：放大 + 近不透明——严格盖住底层同字轮廓（无双重边缘），
+        //    「顶出来」的观感由放大与亮度负责
         g.composite = AlphaComposite.getInstance(
             AlphaComposite.SRC_OVER,
-            (0.90f * amp + 0.10f * (base * EMPHASIS_ALPHA).toFloat()).coerceIn(0f, 1f)
+            (0.92f * amp + 0.08f * (base * EMPHASIS_ALPHA).toFloat()).coerceIn(0f, 1f)
         )
-        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.075 * amp), offsetY - lift)
+        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.09 * amp), offsetY - lift)
         g.clip = oldClip
         g.composite = old
     }

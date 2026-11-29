@@ -191,9 +191,9 @@ namespace SpwTaskbarLyricsEnhanced
             {
                 float v = (float)Math.Pow(acc[i] * 9f, 0.5f);
                 if (v > _peak[i]) _peak[i] = v; else _peak[i] *= 0.995f;   // 慢速 AGC
-                float norm = _peak[i] < 0.0001f ? 0f : v / (_peak[i] * 1.2f);
-                if (norm < _bands[i]) _bands[i] += (norm - _bands[i]) * 0.13f;  // 释放缓
-                else _bands[i] += (norm - _bands[i]) * 0.50f;                    // 起音快（有活力）
+                float norm = _peak[i] < 0.0001f ? 0f : v / (_peak[i] * 1.05f);
+                if (norm < _bands[i]) _bands[i] += (norm - _bands[i]) * 0.20f;  // 释放：中间值
+                else _bands[i] += (norm - _bands[i]) * 0.62f;                    // 起音：中间值
                 if (_bands[i] < 0.02f) _bands[i] = 0.02f;
                 if (_bands[i] > 1f) _bands[i] = 1f;
             }
