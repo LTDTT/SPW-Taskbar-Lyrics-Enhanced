@@ -1014,6 +1014,7 @@ class TaskbarRenderer(private val settingsProvider: () -> RenderSettings) {
         for (pane in panes) {
             pane.stop(deadline - System.currentTimeMillis())
         }
+        VizLevels.stop()
 
     }
 

@@ -81,6 +81,11 @@ object VizLevels {
         }
         return simulated.levels(System.currentTimeMillis(), playing, sensitivity)
     }
+
+    /** 停用/退出时释放真实采集进程。 */
+    fun stop() {
+        real.stop()
+    }
 }
 
 /**

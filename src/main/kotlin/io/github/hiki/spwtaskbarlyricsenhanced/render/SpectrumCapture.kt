@@ -62,6 +62,7 @@ internal class RealSpectrumSource : VizSource {
     private var receivedAt = 0L
     private var process: Process? = null
     private var started = false
+    private var lastAttemptAt = 0L
 
     @Volatile
     var available = true
@@ -69,8 +70,15 @@ internal class RealSpectrumSource : VizSource {
 
     private fun ensureStarted() {
         synchronized(lock) {
-            if (started || !available) return
+            if (started) return
+            if (!available) {
+                // 失败后 60 秒再试一次：音频设备切换/系统更新都可能让
+                // 采集进程退出，不该因此永久回落到模拟（修：永不重试）
+                if (System.currentTimeMillis() - lastAttemptAt < RETRY_MS) return
+                available = true
+            }
             started = true
+            lastAttemptAt = System.currentTimeMillis()
             val exe = SpectrumCapture.helper() ?: run {
                 available = false
                 return
@@ -107,9 +115,12 @@ internal class RealSpectrumSource : VizSource {
             if (process === p) {
                 process = null
                 available = false
+                started = false
             }
         }
     }
+
+
 
     /**
      * 平滑取值：助手约 21Hz 的输出**不直接上屏**，而是作为目标值，
@@ -142,6 +153,9 @@ internal class RealSpectrumSource : VizSource {
     }
 
     companion object {
+        /** 采集失败后的重试间隔（毫秒）。 */
+        private const val RETRY_MS = 60_000L
+
         /** 解析 `l0,l1,l2,l3` 行；READY/错误行等返回 null。 */
         fun parseLevels(line: String): FloatArray? {
             if (line.isBlank() || !line.contains(',')) return null

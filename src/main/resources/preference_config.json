@@ -335,19 +335,22 @@
                                                 "title":  "背景不透明度（%）",
                                                 "default_value":  55,
                                                 "min":  0,
-                                                "max":  100
+                                                "max":  100,
+                                                "summary":  "背景胶囊的透明度；0 = 完全透明"
                                             },
                                             {
                                                 "type":  "edittext",
                                                 "key":  "appearance.backgroundOpacity",
                                                 "title":  "背景不透明度（%）：手动输入数值",
-                                                "default_value":  "55"
+                                                "default_value":  "55",
+                                                "summary":  "背景胶囊的透明度；0 = 完全透明"
                                             },
                                             {
                                                 "type":  "edittext",
                                                 "key":  "appearance.backgroundColor",
                                                 "title":  "背景颜色",
-                                                "default_value":  "#121218"
+                                                "default_value":  "#121218",
+                                                "summary":  "十六进制颜色，例如 #1E1E28"
                                             },
                                             {
                                                 "type":  "seekbar",
@@ -387,19 +390,22 @@
                                                 "title":  "背景圆角（半径像素）",
                                                 "default_value":  8,
                                                 "min":  0,
-                                                "max":  60
+                                                "max":  60,
+                                                "summary":  "越大越圆；超过高度一半即为胶囊形"
                                             },
                                             {
                                                 "type":  "edittext",
                                                 "key":  "appearance.cornerRadius",
                                                 "title":  "背景圆角（半径像素）：手动输入数值",
-                                                "default_value":  "8"
+                                                "default_value":  "8",
+                                                "summary":  "越大越圆；超过高度一半即为胶囊形"
                                             },
                                             {
                                                 "type":  "switch",
                                                 "key":  "appearance.showBorder",
                                                 "title":  "显示边框",
-                                                "default_value":  false
+                                                "default_value":  false,
+                                                "summary":  "在背景胶囊边缘描一圈细边"
                                             },
                                             {
                                                 "type":  "switch",
@@ -418,7 +424,8 @@
                                                 "type":  "switch",
                                                 "key":  "cover.show",
                                                 "title":  "显示封面",
-                                                "default_value":  true
+                                                "default_value":  true,
+                                                "summary":  "在歌词一侧显示专辑封面"
                                             },
                                             {
                                                 "type":  "seekbar",

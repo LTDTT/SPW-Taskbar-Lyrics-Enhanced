@@ -140,6 +140,12 @@ class LyricsPainter {
     private var shrinkLastNanos = 0L
     private var shrinkReady = false
 
+    // 长音强调 x 区间的按行缓存（text+font 变了才算一次）
+    private var emphText: String? = null
+    private var emphFont: Font? = null
+    private var emphX0 = IntArray(0)
+    private var emphX1 = IntArray(0)
+
     private var accentSrc: BufferedImage? = null
     private var accentColor: Color? = null
     private var accentTones: Monet.Tones? = null
@@ -240,8 +246,8 @@ class LyricsPainter {
                 val mf = font(s.fontFamily, s.fontSize * layout, s.bold)
                 val sf = font(s.fontFamily, s.fontSize * layout * SECOND_FONT_RATIO, s.bold)
                 val textW = maxOf(
-                    g.getFontMetrics(mf).stringWidth(frame.mainText),
-                    g.getFontMetrics(sf).stringWidth(frame.secondText ?: "")
+                    textWidth(g, mf, frame.mainText),
+                    textWidth(g, sf, frame.secondText ?: "")
                 )
                 val coverW =
                     if (s.showCover && frame.cover != null) LyricsLayout.coverSizePx(s, layout, boxH) + s.coverGap * layout else 0.0
@@ -605,29 +611,39 @@ class LyricsPainter {
     ): FloatArray? {
         if (geo.ellipsized || frame.cells.isEmpty()) return null
         val pos = frame.positionMs
-        val cell = frame.cells.firstOrNull { pos >= it.startMs && pos < it.endMs } ?: return null
+        val idx = frame.cells.indexOfFirst { pos >= it.startMs && pos < it.endMs }
+        if (idx < 0) return null
+        val cell = frame.cells[idx]
         val duration = cell.endMs - cell.startMs
         if (duration < LONG_NOTE_MS || cell.text.isEmpty()) return null
-        var cursor = 0
-        var offset = -1
-        for (c in frame.cells) {
-            val idx = frame.mainText.indexOf(c.text, cursor)
-            if (idx < 0) continue
-            if (c === cell) {
-                offset = idx
-                break
+        // 单元 x 区间**按行缓存**：同一行几十帧只测一次，不再逐帧 stringWidth
+        if (frame.mainText != emphText || font !== emphFont) {
+            emphText = frame.mainText
+            emphFont = font
+            emphX0 = IntArray(frame.cells.size)
+            emphX1 = IntArray(frame.cells.size)
+            g.font = font
+            val fm = g.fontMetrics
+            var cursor = 0
+            for (i in frame.cells.indices) {
+                val c = frame.cells[i]
+                val off = frame.mainText.indexOf(c.text, cursor)
+                if (off < 0) {
+                    emphX0[i] = -1
+                    emphX1[i] = -1
+                    continue
+                }
+                cursor = off + c.text.length
+                val x0 = fm.stringWidth(frame.mainText.substring(0, off))
+                emphX0[i] = geo.left + x0
+                emphX1[i] = emphX0[i] + fm.stringWidth(c.text)
             }
-            cursor = idx + c.text.length
         }
-        if (offset < 0) return null
-        g.font = font
-        val fm = g.fontMetrics
-        val x0 = fm.stringWidth(frame.mainText.substring(0, offset))
-        val x1 = x0 + fm.stringWidth(cell.text)
+        if (idx >= emphX0.size || emphX0[idx] < 0) return null
         val u = (pos - cell.startMs).toDouble() / duration
         // 弧线 0..1：进拍升起、长音中段到顶、收尾回落（AMLL 式）
         val amp = sin(PI * u).toFloat()
-        return floatArrayOf((geo.left + x0).toFloat(), (geo.left + x1).toFloat(), amp)
+        return floatArrayOf(emphX0[idx].toFloat(), emphX1[idx].toFloat(), amp)
     }
 
     private fun secondRow(
@@ -1324,7 +1340,23 @@ class LyricsPainter {
         private val maskCacheLock = Any()
         private val maskCache = object : LinkedHashMap<MaskKey, MaskEntry>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MaskKey, MaskEntry>?): Boolean =
-                size > 8
+                size > 12
+        }
+
+        /** 文本宽度 LRU：背景收缩每帧量宽太浪费，同一行量一次就够。 */
+        private val widthCache = object : LinkedHashMap<Pair<String, Font>, Int>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, Font>, Int>?): Boolean =
+                size > 128
+        }
+
+        private fun textWidth(g: Graphics2D, font: Font, text: String): Int {
+            if (text.isEmpty()) return 0
+            val key = text to font
+            synchronized(maskCacheLock) { widthCache[key] }?.let { return it }
+            g.font = font
+            val w = g.fontMetrics.stringWidth(text)
+            synchronized(maskCacheLock) { widthCache[key] = w }
+            return w
         }
 
         private fun cachedMask(key: MaskKey): MaskEntry? =
