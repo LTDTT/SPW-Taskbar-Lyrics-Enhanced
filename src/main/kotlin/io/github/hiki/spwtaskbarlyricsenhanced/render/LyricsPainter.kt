@@ -16,7 +16,9 @@ import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** 第二行是「哪种」内容——原版对这三种用了不同的透明度。 */
@@ -79,7 +81,11 @@ private class Row(
     val feather: Double,
     val transform: AffineTransform?,
     /** 阴影额外乘的系数：元素不透明度 / 0.98，离场时阴影要跟着一起淡。 */
-    val shadowScale: Double
+    val shadowScale: Double,
+        /** 长音强调：当前长音单元的 x 区间与呼吸强度（无强调时 amp=0）。 */
+        val emphasisX0: Float = -1f,
+        val emphasisX1: Float = -1f,
+        val emphasisAmp: Float = 0f
 )
 
 /** 掩膜缓存条目；阴影与掩膜同生命周期，懒生成。 */
@@ -125,6 +131,18 @@ class LyricsPainter {
     )
 
     private var availableFamilies: Set<String>? = null
+
+    private var accentSrc: BufferedImage? = null
+    private var accentColor: Color? = null
+
+    private fun coverAccent(cover: BufferedImage?): Color? {
+        if (cover == null) return null
+        if (cover !== accentSrc) {
+            accentSrc = cover
+            accentColor = VizBars.dominantColor(cover)
+        }
+        return accentColor
+    }
 
     private var maskScratch: BufferedImage? = null
     private var layerScratch: BufferedImage? = null
@@ -277,7 +295,7 @@ class LyricsPainter {
             if (vizOn) {
                 VizBars.paint(
                     g, vizX, boxTop, vizW, boxH,
-                    VizLevels.levels(s.vizSensitivity / 100f), s
+                    VizLevels.levels(s.vizSensitivity / 100f), s, coverAccent(frame.cover)
                 )
             }
         } finally {
@@ -479,7 +497,10 @@ class LyricsPainter {
         shadowScale: Double,
         scanFraction: Double?
     ): Row {
-        val unsung = SECONDARY_TEXT_RATIO * elementOpacity
+        // 已唱/未唱对比：扫描行把未唱压得更暗（0.44 而非 0.60），
+        // 配合提亮的叠加层，扫过/未扫的亮度差从 0.29 拉大到 ~0.51
+        val unsung =
+            (if (scanFraction == null) SECONDARY_TEXT_RATIO else SCAN_UNSUNG_RATIO) * elementOpacity
         val overlay = WORD_SCAN_OVERLAY_ALPHA * (elementOpacity / LINE_ELEMENT_OPACITY)
         // 文本被省略号截断时，进度失去参照（原版此情形也只剩匀速可走）
         val fraction = if (geo.ellipsized) proportionalFraction(frame) else scanFraction
@@ -493,10 +514,50 @@ class LyricsPainter {
             sungPx,
             (geo.width - sungPx)
         )
+        val emph = if (scanFraction != null) longNoteEmphasis(g, frame, font, geo) else null
         return Row(
             geo.text, font, geo.left, geo.baseline, geo.width,
-            unsung, overlay, sungPx, feather, transform, shadowScale
+            unsung, overlay, sungPx, feather, transform, shadowScale,
+            emph?.get(0) ?: -1f, emph?.get(1) ?: -1f, emph?.get(2) ?: 0f
         )
+    }
+
+    /**
+     * 长音强调（AMLL 式）：当前逐字单元时长超过 [LONG_NOTE_MS] 时，
+     * 给这个字一段呼吸式增亮——长音会被"点亮"，短字不受影响。
+     *
+     * 单元的 x 区间按各单元文本在整行里的顺序偏移量测宽得出（容许单元间
+     * 夹杂未标注字符）；行被省略号截断时放弃强调（区间失去参照）。
+     *
+     * @return floatArrayOf(x0, x1, 强度 0..1)，无强调返回 null
+     */
+    private fun longNoteEmphasis(
+        g: Graphics2D, frame: LyricsFrame, font: Font, geo: RowGeo
+    ): FloatArray? {
+        if (geo.ellipsized || frame.cells.isEmpty()) return null
+        val pos = frame.positionMs
+        val cell = frame.cells.firstOrNull { pos >= it.startMs && pos < it.endMs } ?: return null
+        val duration = cell.endMs - cell.startMs
+        if (duration < LONG_NOTE_MS || cell.text.isEmpty()) return null
+        var cursor = 0
+        var offset = -1
+        for (c in frame.cells) {
+            val idx = frame.mainText.indexOf(c.text, cursor)
+            if (idx < 0) continue
+            if (c === cell) {
+                offset = idx
+                break
+            }
+            cursor = idx + c.text.length
+        }
+        if (offset < 0) return null
+        g.font = font
+        val fm = g.fontMetrics
+        val x0 = fm.stringWidth(frame.mainText.substring(0, offset))
+        val x1 = x0 + fm.stringWidth(cell.text)
+        val u = (pos - cell.startMs).toDouble() / duration
+        val amp = (sin(PI * u) * EMPHASIS_ALPHA).toFloat()
+        return floatArrayOf((geo.left + x0).toFloat(), (geo.left + x1).toFloat(), amp)
     }
 
     private fun secondRow(
@@ -552,6 +613,11 @@ class LyricsPainter {
         // 已唱叠加层：合成后回到 fg × 0.90 × 元素不透明度
         if (row.overlayAlpha != null && row.sungPx > 0) {
             drawScanOverlay(g, w, h, mask, row, offsetY)
+        }
+
+        // 长音强调：当前长音单元呼吸式增亮（只亮它那几个字）
+        if (row.emphasisAmp > 0f && row.overlayAlpha != null) {
+            drawEmphasis(g, w, h, mask, row, offsetY)
         }
         g.composite = old
     }
@@ -623,6 +689,25 @@ class LyricsPainter {
         } else {
             BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE)
         }
+
+    /** 长音强调的增亮层：只裁当前单元的 x 区间，强度随长音进度呼吸。 */
+    private fun drawEmphasis(
+        g: Graphics2D, w: Int, h: Int, mask: BufferedImage, row: Row, offsetY: Double
+    ) {
+        val base = row.overlayAlpha ?: return
+        val alpha = (base * row.emphasisAmp).toFloat().coerceIn(0f, 1f)
+        if (alpha <= 0.01f) return
+        val old = g.composite
+        val oldClip = g.clip
+        val x0 = row.emphasisX0.toInt()
+        val width = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
+        // 裁剪矩形留在未变换坐标系（与扫描层同一规则）
+        g.clip = java.awt.Rectangle(x0, 0, width, h)
+        g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha)
+        blit(g, mask, row.transform, offsetY)
+        g.clip = oldClip
+        g.composite = old
+    }
 
     /**
      * 已唱部分的扫描覆盖层。
@@ -1170,9 +1255,19 @@ class LyricsPainter {
          * `overlay = (primaryAlpha − secondaryAlpha) × 255 / (255 − secondaryAlpha)`
          * ⇒ `(229 − 153) × 255 / 102 = 190`，即 0.745。
          *
-         * 叠加后：0.588 + 0.730 × (1 − 0.588) = 0.889 ≈ 0.882 ✓
+         * 叠加后：0.43 + 0.894 × (1 − 0.43) ≈ 0.94——已唱与未唱的亮度差
+         * 从原版的 0.29 拉大到 ~0.51，扫过/未扫的辨识度明显更强。
          */
-        const val WORD_SCAN_OVERLAY_ALPHA = (190.0 / 255.0) * LINE_ELEMENT_OPACITY
+        const val WORD_SCAN_OVERLAY_ALPHA = (232.0 / 255.0) * LINE_ELEMENT_OPACITY
+
+        /** 扫描行的未唱底色占比（原版 SecondaryTextOpacityRatio=0.60，这里压得更暗以拉大对比）。 */
+        const val SCAN_UNSUNG_RATIO = 0.44
+
+        /** 长音强调：逐字单元时长超过它（毫秒）才触发呼吸增亮。 */
+        const val LONG_NOTE_MS = 1300L
+
+        /** 长音强调的增亮上限（叠加在已唱层之上，0..1）。 */
+        const val EMPHASIS_ALPHA = 0.30
 
         /** 翻译行：0.70 × 1.0 */
         const val TRANSLATION_LINE_ALPHA = 0.70

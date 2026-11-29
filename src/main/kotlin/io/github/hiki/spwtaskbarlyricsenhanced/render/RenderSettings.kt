@@ -414,4 +414,4 @@ enum class SecondaryAnchorMode {
 
 enum class VizSlot { COVER_TEXT, LEFT_EDGE, RIGHT_EDGE }
 
-enum class VizColorMode { THEME, GRADIENT, CUSTOM }
+enum class VizColorMode { THEME, GRADIENT, COVER, CUSTOM }

@@ -32,6 +32,7 @@ Lyrics are drawn directly into the free area of the taskbar: per-pixel transpare
 **Lyrics & animation**
 - Word-by-word lyrics: fixes the original bug where timestamps were displayed along with the lyrics, and adds true per-word rendering — word-level timestamps are rendered directly; when unavailable, timing is synthesized per character weight with 90 ms smooth catch-up
 - Smoother transitions: line-roll scrolling, fade in/out, cover crossfade — animation curves matched item by item to the original
+- **Long-note emphasis** (AMLL-style): held notes breathe with a soft glow; **sung/unsung contrast strengthened** so the scan position is obvious at a glance
 
 **Lyrics & cover sources**
 - Embedded tag lyrics (FLAC / MP3 / MP4) → sidecar `.lrc` → player line callbacks, three-level fallback
@@ -52,7 +53,7 @@ Lyrics are drawn directly into the free area of the taskbar: per-pixel transpare
 
 **Audio visualization widget**
 - 4 mini animated spectrum bars embedded in the taskbar lyrics window (simulated motion), placeable **between cover and lyrics / far left / far right**
-- Adjustable sensitivity and size; colors follow the theme / gradient / custom
+- Adjustable sensitivity and size; colors follow the theme / gradient / **cover colors** / custom, with a soft glow on the bars
 
 **Fixes & optimizations**
 - Fixed display refresh-rate detection (animation frame rate now truly follows the screen refresh rate)
@@ -77,7 +78,7 @@ Download the `.spmod` from [Releases](https://github.com/LTDTT/SPW-Taskbar-Lyric
 | --- | --- |
 | General | **Language**, display position, hide when idle, no-lyrics hint, horizontal/vertical fine-tuning |
 | Secondary | Secondary taskbar toggle, position (follow main or custom), independent fine-tuning |
-| Visualizer | Bars toggle, placement (cover-text / far left / far right), sensitivity, size, color |
+| Visualizer | Bars toggle, placement (cover-text / far left / far right), sensitivity, size, color (incl. cover colors) |
 | Display | Width %, fixed width, overall scaling, second line (translation/next/auto) |
 | Typography | Font, size, bold, stroke compensation, text alignment, word scanning, lyric offset |
 | Appearance | Text color (system/light/dark/custom), background, border, shadow, corner radius |

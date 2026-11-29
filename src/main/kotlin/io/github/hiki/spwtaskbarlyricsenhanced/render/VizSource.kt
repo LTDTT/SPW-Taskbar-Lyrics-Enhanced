@@ -3,6 +3,7 @@ package io.github.hiki.spwtaskbarlyricsenhanced.render
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
 import java.awt.Color
 import java.awt.Graphics2D
+import java.awt.image.BufferedImage
 import java.awt.geom.RoundRectangle2D
 import kotlin.math.pow
 import kotlin.math.sin
@@ -100,7 +101,7 @@ object VizBars {
      */
     fun paint(
         g: Graphics2D, x: Double, y: Double, w: Double, h: Double,
-        levels: FloatArray, s: RenderSettings
+        levels: FloatArray, s: RenderSettings, accent: Color? = null
     ) {
         val n = minOf(COUNT, levels.size)
         var peak = 0f
@@ -111,7 +112,16 @@ object VizBars {
         for (i in 0 until n) {
             val barH = (levels[i] * h * 0.5).coerceAtLeast(2.0)
             val bx = x + i * slot + (slot - barW) / 2.0
-            g.color = color(i, n, s)
+            val c = color(i, n, s, accent)
+            // 辉光（灵动词岛式）：先铺一层放大的低透明度光晕，再画本体
+            g.color = Color(c.red, c.green, c.blue, 55)
+            g.fill(
+                RoundRectangle2D.Double(
+                    bx - barW * 0.35, y + h - barH - barW * 0.35,
+                    barW * 1.7, barH + barW * 0.7, barW, barW
+                )
+            )
+            g.color = c
             g.fill(
                 RoundRectangle2D.Double(
                     bx, y + h - barH, barW, barH, barW / 2.0, barW / 2.0
@@ -120,11 +130,49 @@ object VizBars {
         }
     }
 
-    private fun color(i: Int, n: Int, s: RenderSettings): Color = when (s.vizColorMode) {
+    /**
+     * 提取封面主色（灵动词岛式「封面取色」）：量化采样后取
+     * 饱和度²×亮度 最高的颜色。灰白黑等低饱和封面返回 null（调用方回退渐变）。
+     */
+    fun dominantColor(image: BufferedImage): Color? {
+        val step = maxOf(1, minOf(image.width, image.height) / 48)
+        var best: Color? = null
+        var bestScore = 0.0
+        var y = 0
+        while (y < image.height) {
+            var x = 0
+            while (x < image.width) {
+                val argb = image.getRGB(x, y)
+                val a = (argb ushr 24) and 0xFF
+                if (a < 32) {
+                    x += step
+                    continue
+                }
+                val r = (argb shr 16) and 0xFF
+                val g2 = (argb shr 8) and 0xFF
+                val b = argb and 0xFF
+                val max = maxOf(r, g2, b)
+                val min = minOf(r, g2, b)
+                val sat = if (max == 0) 0.0 else (max - min).toDouble() / max
+                val score = sat * sat * (max / 255.0)
+                if (score > bestScore) {
+                    bestScore = score
+                    best = Color(r, g2, b)
+                }
+                x += step
+            }
+            y += step
+        }
+        return if (bestScore < 0.045) null else best
+    }
+
+    private fun color(i: Int, n: Int, s: RenderSettings, accent: Color?): Color = when (s.vizColorMode) {
         VizColorMode.THEME ->
             if (Win32.isSystemLightTheme()) Color(30, 32, 38, 235) else Color(235, 238, 245, 235)
         VizColorMode.GRADIENT ->
             Color.getHSBColor(0.52f + 0.30f * i / (n.coerceAtLeast(2) - 1), 0.65f, 0.95f)
+        VizColorMode.COVER ->
+            accent ?: Color.getHSBColor(0.52f + 0.30f * i / (n.coerceAtLeast(2) - 1), 0.65f, 0.95f)
         VizColorMode.CUSTOM ->
             parseColor(s.vizColor) ?: Color(76, 194, 255)
     }

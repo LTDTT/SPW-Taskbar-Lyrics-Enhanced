@@ -235,11 +235,13 @@
                                                 "entries":  [
                                                                 "跟随主题",
                                                                 "渐变",
+                                                                "封面取色",
                                                                 "自定义"
                                                             ],
                                                 "entry_values":  [
                                                                      "theme",
                                                                      "gradient",
+                                                                     "cover",
                                                                      "custom"
                                                                  ],
                                                 "default_value":  "theme"

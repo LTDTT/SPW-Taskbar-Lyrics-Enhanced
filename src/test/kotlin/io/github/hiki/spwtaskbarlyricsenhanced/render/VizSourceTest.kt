@@ -1,6 +1,7 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.render
 
 import java.awt.Color
+import java.awt.image.BufferedImage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -74,5 +75,23 @@ class VizSourceTest {
         assertEquals(Color(0x4C, 0xC2, 0xFF), VizBars.parseColor("#4CC2FF"))
         assertNull(VizBars.parseColor("nope"))
         assertNull(VizBars.parseColor("#12345"))
+    }
+
+
+    @Test
+    fun dominantColorPicksVividTone() {
+        val red = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)
+        val g = red.createGraphics()
+        g.color = Color.RED
+        g.fillRect(0, 0, 16, 16)
+        g.dispose()
+        assertEquals(Color.RED, VizBars.dominantColor(red))
+
+        val gray = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)
+        val g2 = gray.createGraphics()
+        g2.color = Color(128, 128, 128)
+        g2.fillRect(0, 0, 16, 16)
+        g2.dispose()
+        assertNull(VizBars.dominantColor(gray), "低饱和封面应回退渐变")
     }
 }
