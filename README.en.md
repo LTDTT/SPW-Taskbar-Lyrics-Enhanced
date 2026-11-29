@@ -42,7 +42,7 @@ Lyrics are drawn directly into the free area of the taskbar: per-pixel transpare
 - Embedded cover extraction: multi-stage downsampling + light sharpening, baked rounded corners, async decoding with no song-switch stutter
 
 **Personalization**
-- Six settings groups: General / Secondary / Display / Typography / Appearance / Cover — **56 items** in total (all 17 sliders come with a precise numeric input box)
+- Seven settings groups (General / Display / Typography / Appearance / Cover / Visualizer / Secondary) — **67 items**, each documented (all sliders come with a precise numeric input box)
 - Type exact values next to every slider; one-click reset of all settings
 - Text color follows the system light/dark theme or custom; font, bold, stroke compensation adjustable
 

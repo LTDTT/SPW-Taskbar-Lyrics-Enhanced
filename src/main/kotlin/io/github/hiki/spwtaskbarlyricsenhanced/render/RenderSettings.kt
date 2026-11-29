@@ -242,7 +242,10 @@ data class RenderSettings(
     val bgShrink: Boolean = true,
 
     /** 实时音频频谱（WASAPI 回环助手）；不可用时自动回落模拟律动。 */
-    val vizLive: Boolean = true
+    val vizLive: Boolean = true,
+
+    /** 频谱条辉光效果（灵动岛默认无；开启后每根柱带柔光）。 */
+    val vizGlow: Boolean = false
 ) {
     /** 只覆盖字体族名，供探针做字体对照。 */
     fun withFontFamily(family: String): RenderSettings = copy(fontFamily = family)

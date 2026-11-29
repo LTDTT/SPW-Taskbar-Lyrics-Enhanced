@@ -134,6 +134,12 @@ class LyricsPainter {
 
     private var availableFamilies: Set<String>? = null
 
+    // ── 背景收缩的平滑动画状态（逐实例，每窗格一套）──
+    private var shrinkW = 0.0
+    private var shrinkLeft = 0.0
+    private var shrinkLastNanos = 0L
+    private var shrinkReady = false
+
     private var accentSrc: BufferedImage? = null
     private var accentColor: Color? = null
     private var accentTones: Monet.Tones? = null
@@ -243,10 +249,29 @@ class LyricsPainter {
                     if (s.vizEnabled && s.vizSlot != VizSlot.COVER_TEXT) VizBars.width(boxH, s.vizSizePercent) + 6.0 * layout else 0.0
                 val inset = (LyricsLayout.HOST_HORIZONTAL_PADDING + LyricsLayout.PANE_LEFT_PADDING) * layout
                 val needed = textW + coverW + edgeVizW + inset * 2 + 8.0
-                if (needed < boxW) {
-                    boxLeft += (boxW - needed) / 2.0
-                    boxW = needed
+                val targetW = minOf(boxW, needed)
+                val targetLeft = boxLeft + (boxW - targetW) / 2.0
+                // ── 平滑过渡：指数逼近（时间常数约 120ms），换行/换曲不跳变 ──
+                if (!shrinkReady || targetW > boxW * 1.5) {
+                    // 首帧或目标突变（换曲）直接贴齐，避免从 0 拉开
+                    shrinkW = targetW
+                    shrinkLeft = targetLeft
+                    shrinkReady = true
+                } else {
+                    val dtMs = ((nowNanos - shrinkLastNanos) / 1_000_000.0).coerceIn(1.0, 120.0)
+                    val k = 1.0 - kotlin.math.exp(-dtMs / 120.0)
+                    shrinkW += (targetW - shrinkW) * k
+                    shrinkLeft += (targetLeft - shrinkLeft) * k
+                    if (kotlin.math.abs(shrinkW - targetW) < 0.5) {
+                        shrinkW = targetW
+                        shrinkLeft = targetLeft
+                    }
                 }
+                shrinkLastNanos = nowNanos
+                boxLeft = shrinkLeft
+                boxW = shrinkW
+            } else {
+                shrinkReady = false
             }
 
             drawBackground(g, boxLeft, boxW, boxTop, boxH, radius, s)

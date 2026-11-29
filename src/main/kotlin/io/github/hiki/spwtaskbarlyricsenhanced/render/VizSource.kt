@@ -121,7 +121,13 @@ object VizBars {
             val level = levels[i].coerceIn(0f, 1f)
             val barH = 2.0 * sc + level * (maxH - 2.0 * sc)
             val bx = x0 + i * pitch
-            g.color = color(i, n, s, accent, monetTones)
+            val c = color(i, n, s, accent, monetTones)
+            if (s.vizGlow) {
+                // 辉光：一层放大的低透明度光晕
+                g.color = Color(c.red, c.green, c.blue, 55)
+                g.fill(RoundRectangle2D.Double(bx - barW * 0.4, cy - barH / 2.0 - barW * 0.4, barW * 1.8, barH + barW * 0.8, barW, barW))
+            }
+            g.color = c
             g.fill(
                 RoundRectangle2D.Double(
                     bx, cy - barH / 2.0, barW, barH, barW / 2.0, barW / 2.0

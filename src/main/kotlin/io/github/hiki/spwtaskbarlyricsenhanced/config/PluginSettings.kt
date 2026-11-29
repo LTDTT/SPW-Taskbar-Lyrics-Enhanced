@@ -170,8 +170,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         secondaryAnchor = enumOf(secondary.get(KEY_SECONDARY_ANCHOR, "follow"), SecondaryAnchorMode.FOLLOW),
         secondaryXOffset = int(secondary, KEY_SECONDARY_X, 0, MIN_X_OFFSET..MAX_X_OFFSET),
         secondaryYOffset = int(secondary, KEY_SECONDARY_Y, 0, MIN_Y_OFFSET..MAX_Y_OFFSET),
-        bgShrink = general.get(KEY_BG_SHRINK, true),
+        bgShrink = appearance.get(KEY_BG_SHRINK, true),
         vizLive = viz.get(KEY_VIZ_LIVE, true),
+        vizGlow = viz.get(KEY_VIZ_GLOW, false),
 
         // 音频可视化小组件（模拟律动，见 VizSource 的说明）
         vizEnabled = viz.get(KEY_VIZ_ENABLED, false),
@@ -362,7 +363,6 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         val d = RenderSettings()
         val groups: List<Pair<ConfigHelper, List<Pair<String, Any>>>> = listOf(
             general to listOf(
-                KEY_BG_SHRINK to d.bgShrink,
                 KEY_ANCHOR to d.anchor.name.lowercase(),
                 KEY_AUTO_HIDE to d.autoHideWhenNoPlayback,
                 KEY_NO_LYRICS_HINT to d.showNoLyricsHint,
@@ -385,6 +385,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_LYRIC_OFFSET to d.lyricOffsetMs
             ),
             appearance to listOf(
+                KEY_BG_SHRINK to d.bgShrink,
                 KEY_FG_MODE to d.foregroundMode.name.lowercase().replace('_', '-'),
                 KEY_FG_COLOR to d.foregroundColor,
                 KEY_SHOW_BG to d.showBackground,
@@ -412,6 +413,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             viz to listOf(
                 KEY_VIZ_ENABLED to d.vizEnabled,
                 KEY_VIZ_LIVE to d.vizLive,
+                KEY_VIZ_GLOW to d.vizGlow,
                 KEY_VIZ_POSITION to d.vizSlot.name.lowercase().replace('_', '-'),
                 KEY_VIZ_SENSITIVITY to d.vizSensitivity,
                 KEY_VIZ_SIZE to d.vizSizePercent,
@@ -577,7 +579,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         const val FILE_COVER = "cover.json"
 
         private const val KEY_LANGUAGE = "general.language"
-        private const val KEY_BG_SHRINK = "display.bgShrink"
+        private const val KEY_BG_SHRINK = "appearance.bgShrink"
         private const val KEY_ANCHOR = "general.anchor"
 
         /** 显示位置的默认值（与 preference_config.json 的 default_value 保持一致）。 */
@@ -635,6 +637,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
 
         private const val KEY_VIZ_ENABLED = "viz.enabled"
         private const val KEY_VIZ_LIVE = "viz.live"
+        private const val KEY_VIZ_GLOW = "viz.glow"
         private const val KEY_VIZ_POSITION = "viz.position"
         private const val KEY_VIZ_SENSITIVITY = "viz.sensitivity"
         private const val KEY_VIZ_SIZE = "viz.size"

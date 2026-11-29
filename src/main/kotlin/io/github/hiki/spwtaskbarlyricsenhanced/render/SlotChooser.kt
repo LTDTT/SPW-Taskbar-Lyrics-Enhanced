@@ -66,12 +66,23 @@ class SlotChooser @JvmOverloads constructor(
         }
 
         if (keep != null) {
-            val worthwhile = ideal.start != keep.start
-                && ideal.width - keep.width >= switchMinPx
-                && ideal.width >= keep.width * (1.0 + switchMarginPercent / 100.0)
-            if (!worthwhile) {
-                last = keep
-                return keep
+            // 迟滞只服务于「边界抖动」：keep 与 ideal 是同一块（或仍在锚点
+            // 位置附近）才粘。锚点一旦指向别处——比如选了「右侧」而 keep 在
+            // 中间——**立刻搬家**，用户意图优先于防抖（修：右侧/居中不跟手）。
+            val near = when (anchor) {
+                TaskbarAnchor.LEFT -> keep.start <= ideal.start + NEAR_PX
+                TaskbarAnchor.RIGHT -> keep.start + keep.width >= ideal.start + ideal.width - NEAR_PX
+                TaskbarAnchor.CENTER ->
+                    kotlin.math.abs((keep.start + keep.width / 2) - (ideal.start + ideal.width / 2)) <= NEAR_PX * 2
+            }
+            if (near) {
+                val worthwhile = ideal.start != keep.start
+                    && ideal.width - keep.width >= switchMinPx
+                    && ideal.width >= keep.width * (1.0 + switchMarginPercent / 100.0)
+                if (!worthwhile) {
+                    last = keep
+                    return keep
+                }
             }
         }
         last = ideal
@@ -97,6 +108,9 @@ class SlotChooser @JvmOverloads constructor(
         const val DEFAULT_SWITCH_MIN_PX = 60
 
         const val DEFAULT_SWITCH_MARGIN_PERCENT = 25.0
+
+        /** 「同一位置」的容差（像素）：边界抖动不改判，明显换位才搬家。 */
+        const val NEAR_PX = 64
 
         /** 按锚点挑一块出来。 */
         fun pickSlot(
