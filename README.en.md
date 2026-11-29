@@ -33,6 +33,8 @@ Lyrics are drawn directly into the free area of the taskbar: per-pixel transpare
 - Word-by-word lyrics: fixes the original bug where timestamps were displayed along with the lyrics, and adds true per-word rendering — word-level timestamps are rendered directly; when unavailable, timing is synthesized per character weight with 90 ms smooth catch-up
 - Smoother transitions: line-roll scrolling, fade in/out, cover crossfade — animation curves matched item by item to the original
 - **Long-note emphasis** (AMLL-style): held notes breathe with a soft glow; **sung/unsung contrast strengthened** so the scan position is obvious at a glance
+- **Apple-Music-style motion**: sung lyrics float up slightly; the background pill **shrinks to fit the lyric length**
+- **Monet colors**: lyrics and spectrum can follow cover-derived tones (cover Monet / gradient Monet)
 
 **Lyrics & cover sources**
 - Embedded tag lyrics (FLAC / MP3 / MP4) → sidecar `.lrc` → player line callbacks, three-level fallback

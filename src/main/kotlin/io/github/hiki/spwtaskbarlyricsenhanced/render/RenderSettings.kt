@@ -236,7 +236,10 @@ data class RenderSettings(
     val vizColorMode: VizColorMode = VizColorMode.THEME,
 
     /** 自定义颜色 #RRGGBB / #AARRGGBB，仅 [VizColorMode.CUSTOM] 生效。 */
-    val vizColor: String = "#4CC2FF"
+    val vizColor: String = "#4CC2FF",
+
+    /** 背景随歌词长度收缩（内容装得下就用小盒）。 */
+    val bgShrink: Boolean = true
 ) {
     /** 只覆盖字体族名，供探针做字体对照。 */
     fun withFontFamily(family: String): RenderSettings = copy(fontFamily = family)
@@ -393,7 +396,13 @@ enum class ForegroundMode {
     LIGHT,
 
     /** 使用自定义颜色 */
-    CUSTOM
+    CUSTOM,
+
+    /** 封面莫奈取色（歌词色由封面主色相派生）。 */
+    MONET,
+
+    /** 渐变莫奈：歌词按封面色阶横向渐变。 */
+    MONET_GRADIENT
 }
 
 enum class CoverSide {
@@ -414,4 +423,4 @@ enum class SecondaryAnchorMode {
 
 enum class VizSlot { COVER_TEXT, LEFT_EDGE, RIGHT_EDGE }
 
-enum class VizColorMode { THEME, GRADIENT, COVER, CUSTOM }
+enum class VizColorMode { THEME, GRADIENT, COVER, MONET, MONET_GRADIENT, CUSTOM }

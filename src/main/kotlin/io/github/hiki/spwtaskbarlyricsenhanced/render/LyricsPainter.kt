@@ -127,19 +127,30 @@ class LyricsPainter {
         val h: Int,
         val gamma: Int,
         val lightOnDark: Boolean,
-        val layoutMilli: Int
+        val layoutMilli: Int,
+        val gradA: Int = 0,
+        val gradB: Int = 0
     )
 
     private var availableFamilies: Set<String>? = null
 
     private var accentSrc: BufferedImage? = null
     private var accentColor: Color? = null
+    private var accentTones: Monet.Tones? = null
+
+    /** 当前帧封面（供 resolveForeground/渐变掩膜取莫奈色，paint() 开头刷新）。 */
+    private var frameCover: BufferedImage? = null
+
+    /** 渐变掩膜端点（莫奈渐变用；0/0 = 关闭）。 */
+    private var maskGradA = 0
+    private var maskGradB = 0
 
     private fun coverAccent(cover: BufferedImage?): Color? {
         if (cover == null) return null
         if (cover !== accentSrc) {
             accentSrc = cover
             accentColor = VizBars.dominantColor(cover)
+            accentTones = Monet.tones(cover)
         }
         return accentColor
     }
@@ -188,6 +199,16 @@ class LyricsPainter {
     ) {
         val w = image.width
         val h = image.height
+        frameCover = frame.cover
+        maskGradA = 0
+        maskGradB = 0
+        if (s.foregroundMode == ForegroundMode.MONET_GRADIENT) {
+            val pair = Monet.gradientPair(frame.cover)
+            if (pair != null) {
+                maskGradA = pair[0]
+                maskGradB = pair[1]
+            }
+        }
         val g = image.createGraphics()
         try {
             g.composite = AlphaComposite.Src
@@ -202,9 +223,31 @@ class LyricsPainter {
             val layout = LyricsLayout.scale(dpiScale, s)
             val boxTop = LyricsLayout.boxTopPx(h, layout, s.bgHeightPercent) + offsetY
             val boxH = LyricsLayout.boxHeightPx(h, layout, s.bgHeightPercent)
-            val boxLeft = LyricsLayout.boxLeftPx(w, s.bgWidthPercent)
-            val boxW = LyricsLayout.boxWidthPx(w, s.bgWidthPercent)
+            var boxLeft = LyricsLayout.boxLeftPx(w, s.bgWidthPercent)
+            var boxW = LyricsLayout.boxWidthPx(w, s.bgWidthPercent)
             val radius = (s.cornerRadius * layout).toFloat()
+
+            // ── 背景随歌词长度收缩（Apple Music 式）────────────────────────
+            // 内容（封面 + 频谱 + 双行文字 + 内边距）装得下就用小盒，
+            // 装不下仍按宽度百分比放宽；保持盒子在窗口里居中。
+            if (s.bgShrink) {
+                val mf = font(s.fontFamily, s.fontSize * layout, s.bold)
+                val sf = font(s.fontFamily, s.fontSize * layout * SECOND_FONT_RATIO, s.bold)
+                val textW = maxOf(
+                    g.getFontMetrics(mf).stringWidth(frame.mainText),
+                    g.getFontMetrics(sf).stringWidth(frame.secondText ?: "")
+                )
+                val coverW =
+                    if (s.showCover && frame.cover != null) LyricsLayout.coverSizePx(s, layout, boxH) + s.coverGap * layout else 0.0
+                val edgeVizW =
+                    if (s.vizEnabled && s.vizSlot != VizSlot.COVER_TEXT) VizBars.width(layout, s.vizSizePercent) + 6.0 * layout else 0.0
+                val inset = (LyricsLayout.HOST_HORIZONTAL_PADDING + LyricsLayout.PANE_LEFT_PADDING) * layout
+                val needed = textW + coverW + edgeVizW + inset * 2 + 8.0
+                if (needed < boxW) {
+                    boxLeft += (boxW - needed) / 2.0
+                    boxW = needed
+                }
+            }
 
             drawBackground(g, boxLeft, boxW, boxTop, boxH, radius, s)
             drawBorder(g, boxLeft, boxW, boxTop, boxH, radius, s, layout)
@@ -295,7 +338,8 @@ class LyricsPainter {
             if (vizOn) {
                 VizBars.paint(
                     g, vizX, boxTop, vizW, boxH,
-                    VizLevels.levels(s.vizSensitivity / 100f), s, coverAccent(frame.cover)
+                    VizLevels.levels(s.vizSensitivity / 100f), s, coverAccent(frame.cover),
+                    accentTones
                 )
             }
         } finally {
@@ -648,7 +692,7 @@ class LyricsPainter {
         val key = MaskKey(
             row.text, row.left, row.baseline, row.font.family, row.font.size2D,
             row.font.isBold, fg, w, h, (gamma * 1000).roundToInt(), lightOnDark,
-            (layout * 1000).roundToInt()
+            (layout * 1000).roundToInt(), maskGradA, maskGradB
         )
         cachedMask(key)?.let { return it }
 
@@ -671,9 +715,22 @@ class LyricsPainter {
         scratch.getRGB(0, 0, w, h, pixels, 0, w)
         val lut = gammaLut(gamma, lightOnDark)
         val rgb = ((fg shr 16 and 0xFF) shl 16) or ((fg shr 8 and 0xFF) shl 8) or (fg and 0xFF)
+        val gradOn = maskGradA != 0 && maskGradB != 0 && maskGradA != maskGradB
+        val gAr = (maskGradA shr 16 and 0xFF); val gAg = (maskGradA shr 8 and 0xFF); val gAb = (maskGradA and 0xFF)
+        val gBr = (maskGradB shr 16 and 0xFF); val gBg = (maskGradB shr 8 and 0xFF); val gBb = (maskGradB and 0xFF)
         for (i in pixels.indices) {
             val a = (pixels[i] ushr 24) and 0xFF
-            pixels[i] = (lut[a] shl 24) or rgb
+            val c = if (gradOn) {
+                // 渐变沿文字区横向铺开（行左缘 → 行右缘）
+                val t = (((i % w) - row.left).toFloat() / row.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val r = (gAr + (gBr - gAr) * t).toInt()
+                val gg = (gAg + (gBg - gAg) * t).toInt()
+                val b = (gAb + (gBb - gAb) * t).toInt()
+                (r shl 16) or (gg shl 8) or b
+            } else {
+                rgb
+            }
+            pixels[i] = (lut[a] shl 24) or c
         }
         val out = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         out.setRGB(0, 0, w, h, pixels, 0, w)
@@ -690,6 +747,9 @@ class LyricsPainter {
             BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE)
         }
 
+    /** 已唱上浮量（约 0.07em，Apple Music 式的「唱到就轻轻浮起」）。 */
+    private fun sungLift(row: Row): Double = row.font.size2D * 0.07
+
     /** 长音强调的增亮层：只裁当前单元的 x 区间，强度随长音进度呼吸。 */
     private fun drawEmphasis(
         g: Graphics2D, w: Int, h: Int, mask: BufferedImage, row: Row, offsetY: Double
@@ -704,7 +764,7 @@ class LyricsPainter {
         // 裁剪矩形留在未变换坐标系（与扫描层同一规则）
         g.clip = java.awt.Rectangle(x0, 0, width, h)
         g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha)
-        blit(g, mask, row.transform, offsetY)
+        blit(g, mask, row.transform, offsetY - sungLift(row))
         g.clip = oldClip
         g.composite = old
     }
@@ -729,19 +789,21 @@ class LyricsPainter {
         val sungWidth = row.sungPx
         val fullWidth = row.width
 
+        // 已唱部分轻微上浮（Apple Music 式）：扫描层整体上移一点点，
+        // 羽化边界让它看起来像「唱到的字轻轻浮起」。
+        val lift = sungLift(row)
         if (feather < 0.5 || sungWidth >= fullWidth) {
             if (sungWidth < fullWidth) {
                 val oldClip = g.clip
                 // 裁剪矩形要在**未变换**的坐标里，随后整幅一起做变换
-                // 无羽化的快路径才需要取整：有羽化时边界是浮点渐变，本来就是连续的
                 g.clip = java.awt.Rectangle(row.left, 0, ceil(sungWidth).toInt(), h)
                 g.composite = constant
-                blit(g, mask, row.transform, offsetY)
+                blit(g, mask, row.transform, offsetY - lift)
                 g.clip = oldClip
             } else {
                 // 整行已唱，羽化区间落到窗口外，整幅画一遍即可
                 g.composite = constant
-                blit(g, mask, row.transform, offsetY)
+                blit(g, mask, row.transform, offsetY - lift)
             }
             g.composite = oldComposite
             return
@@ -774,7 +836,7 @@ class LyricsPainter {
 
         // 注意：AlphaComposite.SRC_OVER 是 Int 规则码，这里要的是实例
         g.composite = AlphaComposite.SrcOver
-        blit(g, layer, row.transform, offsetY)
+        blit(g, layer, row.transform, offsetY - lift)
         g.composite = oldComposite
     }
 
@@ -1146,6 +1208,8 @@ class LyricsPainter {
         ForegroundMode.LIGHT -> LIGHT_FOREGROUND
         ForegroundMode.DARK -> DARK_FOREGROUND
         ForegroundMode.CUSTOM -> parseColor(s.foregroundColor, LIGHT_FOREGROUND)
+        ForegroundMode.MONET, ForegroundMode.MONET_GRADIENT ->
+            Monet.tones(frameCover)?.lyric?.rgb ?: LIGHT_FOREGROUND
         ForegroundMode.SYSTEM -> if (Win32.isSystemLightTheme()) DARK_FOREGROUND else LIGHT_FOREGROUND
     }
 

@@ -5,6 +5,13 @@
                         "config":  "general.json",
                         "preferences":  [
                                             {
+                                                "type":  "switch",
+                                                "key":  "display.bgShrink",
+                                                "title":  "背景随歌词收缩",
+                                                "summary":  "歌词短时背景胶囊自动收窄（Apple Music 式）",
+                                                "default_value":  true
+                                            },
+                                            {
                                                 "type":  "list",
                                                 "key":  "general.language",
                                                 "title":  "语言 / 語言 / Language",
@@ -236,12 +243,16 @@
                                                                 "跟随主题",
                                                                 "渐变",
                                                                 "封面取色",
+                                                                "封面莫奈",
+                                                                "渐变莫奈",
                                                                 "自定义"
                                                             ],
                                                 "entry_values":  [
                                                                      "theme",
                                                                      "gradient",
                                                                      "cover",
+                                                                     "monet",
+                                                                     "monet-gradient",
                                                                      "custom"
                                                                  ],
                                                 "default_value":  "theme"
@@ -423,20 +434,24 @@
                                                 "type":  "list",
                                                 "key":  "appearance.foregroundMode",
                                                 "title":  "文字颜色",
-                                                "summary":  "跟随系统会读 Windows 的浅色/深色主题设置",
-                                                "default_value":  "system",
+                                                "summary":  "莫奈取色由封面派生：封面莫奈=单色，渐变莫奈=横向色阶",
                                                 "entries":  [
                                                                 "跟随系统",
-                                                                "浅色文字",
-                                                                "深色文字",
+                                                                "深色",
+                                                                "浅色",
+                                                                "封面莫奈",
+                                                                "渐变莫奈",
                                                                 "自定义"
                                                             ],
                                                 "entry_values":  [
                                                                      "system",
-                                                                     "light",
                                                                      "dark",
+                                                                     "light",
+                                                                     "monet",
+                                                                     "monet-gradient",
                                                                      "custom"
-                                                                 ]
+                                                                 ],
+                                                "default_value":  "system"
                                             },
                                             {
                                                 "type":  "edittext",

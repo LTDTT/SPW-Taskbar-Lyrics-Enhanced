@@ -52,14 +52,16 @@ class SimulatedVizSource(
         return current.copyOf()
     }
 
+    /**
+     * 律动公式**参考灵动词岛**（SyntheticSpectrum 思路，独立实现）：
+     * 慢波（310ms 相位）+ 快脉冲（127ms 相位）双正弦叠加，
+     * 幅度收在小范围——温和的「呼吸」而不是蹦迪。
+     */
     private fun pseudo(i: Int, nowMs: Long, sensitivity: Float): Float {
-        val t = nowMs / 1000.0
-        val freq = 0.55 + 0.13 * ((i * 7 + seed) % 5)
-        val wobble = sin(t * freq * 2.1 + i * 0.73 + seed) * 0.5 + 0.5
-        val beat = (sin(t * 2.4 + seed * 0.31) * 0.5 + 0.5).pow(2.2)
-        val bassBias = 1.0 - i.toDouble() / bars * 0.35
-        val v = (0.30 + 0.52 * wobble * (0.42 + 0.58 * beat)) * bassBias * sensitivity
-        return v.coerceIn(0.0, 1.0).toFloat()
+        val slow = sin(nowMs / 310.0 + i * 1.7 + seed * 0.11)
+        val pulse = sin(nowMs / 127.0 + i * 0.9 + seed * 0.07)
+        val v = 0.28 + slow * 0.13 + pulse * 0.07
+        return (v * sensitivity).toFloat().coerceIn(0.06f, 0.62f)
     }
 
     companion object {
@@ -92,6 +94,9 @@ object VizBars {
     /** 4 根小柱的基准总宽（逻辑像素），随布局缩放与「大小」设置伸缩。 */
     private const val WIDTH_UNIT = 26.0
 
+    /** 灵动岛式几何基准（柱宽/间距比例的缩放锚点）。 */
+    private const val BASE_WIDTH = 24.0
+
     fun width(layout: Double, sizePercent: Int): Double =
         (WIDTH_UNIT * layout * sizePercent / 100.0).coerceIn(10.0, 160.0)
 
@@ -99,39 +104,34 @@ object VizBars {
      * 画 4 根柱子。[x] 为整组左缘，[y] 为内容盒顶，[h] 为内容盒高；
      * 柱子贴内容盒底生长，静默（全部能量 < 0.02）时干脆不画。
      */
+    /**
+     * 频谱条绘制**参考灵动词岛**：4 根圆角药丸柱从中心对称生长，
+     * 单强调色 + 极轻辉光；柱宽 3 / 间距 6 的紧凑比例（按「大小」整体缩放）。
+     */
     fun paint(
         g: Graphics2D, x: Double, y: Double, w: Double, h: Double,
-        levels: FloatArray, s: RenderSettings, accent: Color? = null
+        levels: FloatArray, s: RenderSettings, accent: Color? = null, monetTones: Monet.Tones? = null
     ) {
         val n = minOf(COUNT, levels.size)
-        var peak = 0f
-        for (v in levels) peak = maxOf(peak, v)
-        if (peak < 0.02f) return
-        val slot = w / COUNT
-        val barW = slot * 0.5
+        val scale = w / BASE_WIDTH
+        val barW = 6.0 * scale
+        val pitch = 12.0 * scale
+        val totalW = pitch * (n - 1) + barW
+        val x0 = x + (w - totalW) / 2.0
+        val cy = y + h / 2.0
+        val maxH = h * 0.62
         for (i in 0 until n) {
-            val barH = (levels[i] * h * 0.5).coerceAtLeast(2.0)
-            val bx = x + i * slot + (slot - barW) / 2.0
-            val c = color(i, n, s, accent)
-            // 辉光（灵动词岛式）：先铺一层放大的低透明度光晕，再画本体
-            g.color = Color(c.red, c.green, c.blue, 55)
-            g.fill(
-                RoundRectangle2D.Double(
-                    bx - barW * 0.35, y + h - barH - barW * 0.35,
-                    barW * 1.7, barH + barW * 0.7, barW, barW
-                )
-            )
+            val level = levels[i].coerceIn(0f, 1f)
+            val barH = 4.0 * scale + level * (maxH - 4.0 * scale)
+            val bx = x0 + i * pitch
+            val c = color(i, n, s, accent, monetTones)
+            g.color = Color(c.red, c.green, c.blue, 38)
+            g.fill(RoundRectangle2D.Double(bx - barW * 0.25, cy - barH / 2.0 - barW * 0.25, barW * 1.5, barH + barW * 0.5, barW, barW))
             g.color = c
-            g.fill(
-                RoundRectangle2D.Double(
-                    bx, y + h - barH, barW, barH, barW / 2.0, barW / 2.0
-                )
-            )
+            g.fill(RoundRectangle2D.Double(bx, cy - barH / 2.0, barW, barH, barW / 2.0, barW / 2.0))
         }
     }
-
-    /**
-     * 提取封面主色（灵动词岛式「封面取色」）：量化采样后取
+    /**（灵动词岛式「封面取色」）：量化采样后取
      * 饱和度²×亮度 最高的颜色。灰白黑等低饱和封面返回 null（调用方回退渐变）。
      */
     fun dominantColor(image: BufferedImage): Color? {
@@ -166,13 +166,18 @@ object VizBars {
         return if (bestScore < 0.045) null else best
     }
 
-    private fun color(i: Int, n: Int, s: RenderSettings, accent: Color?): Color = when (s.vizColorMode) {
+    private fun color(i: Int, n: Int, s: RenderSettings, accent: Color?, monetTones: Monet.Tones? = null): Color = when (s.vizColorMode) {
         VizColorMode.THEME ->
             if (Win32.isSystemLightTheme()) Color(30, 32, 38, 235) else Color(235, 238, 245, 235)
         VizColorMode.GRADIENT ->
             Color.getHSBColor(0.52f + 0.30f * i / (n.coerceAtLeast(2) - 1), 0.65f, 0.95f)
         VizColorMode.COVER ->
             accent ?: Color.getHSBColor(0.52f + 0.30f * i / (n.coerceAtLeast(2) - 1), 0.65f, 0.95f)
+        VizColorMode.MONET ->
+            monetTones?.accent ?: accent ?: Color.getHSBColor(0.52f, 0.55f, 0.95f)
+        VizColorMode.MONET_GRADIENT ->
+            monetTones?.gradient?.get(i % monetTones.gradient.size)
+                ?: accent ?: Color.getHSBColor(0.52f + 0.30f * i / (n.coerceAtLeast(2) - 1), 0.65f, 0.95f)
         VizColorMode.CUSTOM ->
             parseColor(s.vizColor) ?: Color(76, 194, 255)
     }

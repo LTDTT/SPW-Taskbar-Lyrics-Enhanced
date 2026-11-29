@@ -144,7 +144,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         wordScanning = typography.get(KEY_WORD_SCAN, true),
         lyricOffsetMs = int(typography, KEY_LYRIC_OFFSET, 0, MIN_LYRIC_OFFSET..MAX_LYRIC_OFFSET),
 
-        foregroundMode = enumOf(appearance.get(KEY_FG_MODE, "system"), ForegroundMode.SYSTEM),
+        foregroundMode = enumOf(appearance.get(KEY_FG_MODE, "system").replace('-', '_'), ForegroundMode.SYSTEM),
         foregroundColor = appearance.get(KEY_FG_COLOR, "#FFFFFF"),
         // 下面这几个默认值必须与 preference_config.json 的 default_value **一致**，
         // 否则用户没打开过配置页时，落到这里的默认值会和界面上显示的不一样：
@@ -170,6 +170,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         secondaryAnchor = enumOf(secondary.get(KEY_SECONDARY_ANCHOR, "follow"), SecondaryAnchorMode.FOLLOW),
         secondaryXOffset = int(secondary, KEY_SECONDARY_X, 0, MIN_X_OFFSET..MAX_X_OFFSET),
         secondaryYOffset = int(secondary, KEY_SECONDARY_Y, 0, MIN_Y_OFFSET..MAX_Y_OFFSET),
+        bgShrink = general.get(KEY_BG_SHRINK, true),
 
         // 音频可视化小组件（模拟律动，见 VizSource 的说明）
         vizEnabled = viz.get(KEY_VIZ_ENABLED, false),
@@ -179,7 +180,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         ),
         vizSensitivity = int(viz, KEY_VIZ_SENSITIVITY, 100, MIN_VIZ..MAX_VIZ),
         vizSizePercent = int(viz, KEY_VIZ_SIZE, 100, MIN_VIZ..MAX_VIZ),
-        vizColorMode = enumOf(viz.get(KEY_VIZ_COLOR_MODE, "theme"), VizColorMode.THEME),
+        vizColorMode = enumOf(viz.get(KEY_VIZ_COLOR_MODE, "theme").replace('-', '_'), VizColorMode.THEME),
         vizColor = viz.get(KEY_VIZ_COLOR, "#4CC2FF")
     )
 
@@ -360,6 +361,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         val d = RenderSettings()
         val groups: List<Pair<ConfigHelper, List<Pair<String, Any>>>> = listOf(
             general to listOf(
+                KEY_BG_SHRINK to d.bgShrink,
                 KEY_ANCHOR to d.anchor.name.lowercase(),
                 KEY_AUTO_HIDE to d.autoHideWhenNoPlayback,
                 KEY_NO_LYRICS_HINT to d.showNoLyricsHint,
@@ -382,7 +384,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_LYRIC_OFFSET to d.lyricOffsetMs
             ),
             appearance to listOf(
-                KEY_FG_MODE to d.foregroundMode.name.lowercase(),
+                KEY_FG_MODE to d.foregroundMode.name.lowercase().replace('_', '-'),
                 KEY_FG_COLOR to d.foregroundColor,
                 KEY_SHOW_BG to d.showBackground,
                 KEY_BG_OPACITY to d.backgroundOpacity,
@@ -411,7 +413,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_VIZ_POSITION to d.vizSlot.name.lowercase().replace('_', '-'),
                 KEY_VIZ_SENSITIVITY to d.vizSensitivity,
                 KEY_VIZ_SIZE to d.vizSizePercent,
-                KEY_VIZ_COLOR_MODE to d.vizColorMode.name.lowercase(),
+                KEY_VIZ_COLOR_MODE to d.vizColorMode.name.lowercase().replace('_', '-'),
                 KEY_VIZ_COLOR to d.vizColor
             )
         )
@@ -573,6 +575,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         const val FILE_COVER = "cover.json"
 
         private const val KEY_LANGUAGE = "general.language"
+        private const val KEY_BG_SHRINK = "display.bgShrink"
         private const val KEY_ANCHOR = "general.anchor"
 
         /** 显示位置的默认值（与 preference_config.json 的 default_value 保持一致）。 */
