@@ -151,6 +151,8 @@ internal class RealSpectrumSource : VizSource {
 
     fun stop() {
         synchronized(lock) {
+            // 先关 stdin 触发助手的看门狗优雅退出，再销毁兜底
+            try { process?.outputStream?.close() } catch (_: Throwable) {}
             process?.destroy()
             process = null
         }
