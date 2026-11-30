@@ -1,142 +1,290 @@
-**[简体中文](README.md)** | **繁體中文** | [English](README.en.md) | [日本語](README.ja.md)
-
 <div align="center">
 
 # 工作列歌詞 · 增強版
 
-**在 Windows 工作列上顯示歌詞的 Salt Player for Windows 外掛**
+![工作列歌詞 · 增強版](docs/banner-v1.1.0.png)
 
-逐字歌詞支援 · 內嵌歌詞與封面 · 流暢切換動畫 · 副螢幕支援(beta) · 完全免費開源
+**把 Salt Player 的歌詞顯示到 Windows 工作列上——逐字歌詞、即時音訊頻譜、Apple Music 式動效。**
 
-基於社群原作 [wen125dukhvuidh/spw-taskbar-lyrics](https://github.com/wen125dukhvuidh/spw-taskbar-lyrics)（MIT）修改
-
-在此感謝原作者 [wen125dukhvuidh](https://github.com/wen125dukhvuidh)
-
+[![Release](https://img.shields.io/github/v/release/LTDTT/SPW-Taskbar-Lyrics-Enhanced?include_prereleases&label=Release)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
+[![CI](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml/badge.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml)
+![JDK](https://img.shields.io/badge/JDK-26%2B-orange)
+![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
-[![Release](https://img.shields.io/badge/release-v1.1.2-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
-[![Tests](https://img.shields.io/badge/tests-108%20passed-success.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced)
 
-[下載安裝](#安裝) · [設定說明](#設定說明) · [建置](#建置) · [常見問題](#常見問題)
-
-<img src="docs/banner-v1.1.0.png" width="100%" alt="工作列歌詞 · 增強版">
+[簡介](#-簡介) · [功能](#-功能亮點) · [安裝](#-安裝) · [配置參考](#-配置參考) · [架構](#-架構) · [開發](#-開發與構建) · [疑難排解](#-疑難排解) · [FAQ](#-常見問題)
 
 </div>
 
 ---
 
-歌詞直接繪製進工作列的空白區域：逐像素透明分層視窗、自動避開圖示與系統匣、顯示/隱藏淡入淡出——**全部在播放器行程內完成，不依賴任何外部程式**。本專案在社群原作基礎上持續增強，修復多個實際問題並優化效能與資源佔用。
+## 📌 簡介
 
-## 功能特性
+本外掛是一個 [Salt Player for Windows](https://saltplayer.com) 的**創意工坊模組（Spmod）**，
+把正在播放的歌曲歌詞渲染到 Windows 工作列的閒置區域（開始按鈕與系統匣之間）。
 
-**歌詞與動畫**
-- 逐字歌詞支援：修復了原版逐字歌詞會把時間戳一起顯示的 bug，支援真正的逐字渲染——歌詞自帶字級時間直接渲染；沒有字級資料時依字數與字權重合成，90ms 平滑追趕
-- 切換動畫更加流暢：歌詞換行捲動、顯示/隱藏淡入淡出、封面換圖交叉淡化，動畫曲線逐項對齊原版
-- **長音強調**（AMLL 風格）：長音字呼吸式**微放大 + 輝光 + 上浮**；**已唱 / 未唱對比度加強**，掃到哪一目了然
-- **Apple Music 式動效**：已唱歌詞輕微上浮；背景膠囊**隨歌詞長度收縮**
-- **莫奈取色**：歌詞與頻譜可跟隨封面派生色（封面莫奈 / 漸層莫奈）
+設計目標：**看得清、動得美、零打擾**——逐字歌詞精確到字，音訊頻譜跟著真實聲音律動，
+全部樣式可調，全程本機執行、零網路請求。
 
-**歌詞與封面來源**
-- 內嵌標籤歌詞（FLAC / MP3 / MP4）→ 同目錄 `.lrc` → 播放器逐行回呼累加，三級兜底
-- GBK 編碼歌詞相容（宿主 JVM 缺少 GBK 字元集，外掛自帶對應表）
-- 內嵌封面擷取：多級降採樣 + 輕銳化、圓角處理、非同步解碼不卡換歌
+| 維度 | 說明 |
+|---|---|
+| 歌詞渲染 | 逐字時間戳渲染、AMLL 式長音強調、已唱/未唱雙色、雙行（翻譯/預告） |
+| 音訊可視化 | WASAPI 迴環擷取 + 2048 點 FFT，1~9 根柱，峰值帽 / 輝光 / 漸層可開關 |
+| 取色 | 莫奈動態取色（封面莫奈 / 漸層莫奈），色彩隨專輯封面派生 |
+| 多螢幕 | 副螢幕工作列獨立顯示（beta），熱插拔自適應 |
+| 在地化 | 簡體中文 / 繁體中文 / English / 日本語 / 跟隨系統 |
+| 隱私 | 完全本機，零網路請求（詳見[安全與權限](#-安全與權限)） |
 
-**個人化**
-- 七組設定：通用（位置與行為）/ 顯示（尺寸）/ 排版（字體）/ 外觀（背景與顏色）/ 封面 / 視覺化 / 副螢幕，共 **68 項**，逐項帶說明（滑桿均配有精確數值輸入框）
-- 每個數值滑桿旁可直接輸入精確數值；一鍵重設所有設定
-- 文字顏色跟隨系統明暗主題，或自訂；字型、粗體、筆畫補償可調
+---
 
-**副螢幕與多顯示器(beta)**
-- 副螢幕工作列顯示開關；顯示位置可跟隨主螢幕或獨立設定（左/中/右）
-- 副螢幕獨立水平/垂直微調，多螢幕各得其所
+## ✨ 功能亮點
 
-**語言**
-- 简体中文 / 繁體中文 / English / 跟隨系統，提示、狀態與「無歌詞」提示全部跟隨
+### 📖 逐字歌詞
+- **逐字時間戳渲染**：逐字解析內嵌逐字標籤（Enhanced / TTML / LRC 逐字擴展），字級高亮零漂移
+- **長音強調（AMLL 式）**：長音字微放大 + 輝光 + 提亮；同高繪製 + 嚴絲合縫裁切，零重影
+- **雙行顯示**：翻譯或下一句歌詞同屏顯示，行間距可調（自動 / 單行 / 雙行 / 隱藏）
+- **掃描動效**：已唱歌詞輕微上浮；背景膠囊隨歌詞長短自動伸縮（約 120ms 平滑過渡）
+- **三級歌詞來源**：內嵌標籤（FLAC / MP3 / MP4）→ 同目錄 `.lrc` → 播放器逐行回呼，自動兜底；GBK 編碼相容
 
-**音訊視覺化小工具**
-- **即時音訊頻譜**：WASAPI 迴環真實擷取（自研 .NET 小助手），1~9 根迷你頻譜條可調（峰值帽 / 漸層 / 輝光可選），可放置在**封面與歌詞中間 / 最左端 / 最右端**
-- 靈敏度與大小可調，配色支援跟隨主題 / 漸層 / **封面取色** / 自訂，柱子自帶輝光
+### 📊 即時音訊頻譜
+- **真實頻譜分析**：WASAPI 迴環擷取 + 2048 點 Hann 窗 FFT（Parseval 歸一化），40Hz–16kHz 九段對數頻段
+- **電平映射**：不對稱 AGC（跟上強音 250ms / 跟下弱音 4s）+ 軟肩壓縮（`1−e^(−rel^1.2)`）——瞬態有衝勁、穩態不頂滿
+- **顯示彈道**：起 28/s、落 9/s 的不對稱指數平滑（VU 表手感）；峰值帽按重力回落（0.45/s）
+- **行程級迴圈**（Windows 11）：只擷取播放器的聲音——通知音、網頁影片不會攪動頻譜
+- **三級降級**：行程級迴圈 → 全域迴圈 → 模擬律動，永不黑屏
+- **可變柱數**：1~9 根柱（9 個對數頻段智慧聚合），峰值帽 / 輝光 / 漸層均為獨立開關
 
-**修復與優化**
-- 修復顯示器更新率偵測失效（動畫幀率真正跟隨螢幕更新率）
-- 修復固定寬度被工作列空白區鉗制（現在最多可鋪滿整條工作列）
-- 修復歌詞時間戳殘留；多窗格快取共用、逐幀零結構體配置，佔用更低
+### 🎨 莫奈取色與動效
+- **封面取色**：歌詞與頻譜顏色隨專輯封面派生（封面莫奈 / 漸層莫奈），封面切換交叉淡化
+- **五種配色**：跟隨主題（預設）/ 白→紫漸層 / 封面取色 / 莫奈 / 自訂
+- **動效系統**：入場/出場/切換三態動畫，時長與緩動曲線可調
 
-## 安裝
+### 🖥️ 多螢幕支援（beta）
+- 外接顯示器的工作列同樣顯示歌詞；開關、位置、微調獨立設定並持久化
+- 熱插拔自動識別，跟隨播放器所在螢幕
 
-**方式一 · Steam 創意工坊（推薦）**
-在 [Steam 創意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3847201260) 訂閱此外掛 → 播放器 **創意工坊 → 模組管理**（创意工坊 → 模组管理）啟用。
+### 🧩 配置體系
+- **七組 68+ 項設定**，逐項帶說明；滑桿旁可直接輸入精確數值
+- **設定搜尋窗**：關鍵字即時過濾，直達目標項
+- 即時生效：配色、排版、動效改動無需重啟
 
-**方式二 · 本機匯入**
-從 [Releases](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases) 下載 `.spmod` → 播放器 **設定 → 創意工坊 → 模組管理 → 匯入模組**（设置 → 创意工坊 → 模组管理 → 导入模组）→ 啟用。
+---
 
-> 首次啟用需**重新啟動播放器**，並依提示授予 `library-read`（曲庫讀取）權限，用於首曲封面與內嵌歌詞。
->
-> ⚠️ 同一外掛不要同時「本機匯入 + Steam 訂閱」：播放器會判定來源衝突並停用兩者。
+## 📦 安裝
 
-## 設定說明
+### 方式一：Steam 創意工坊（推薦）
+1. 訂閱 [工作列歌詞 · 增強版](https://steamcommunity.com/sharedfiles/filedetails/?id=3816965315)
+2. 啟動 Salt Player → **創意工坊 → 模組管理** → 啟用「工作列歌詞 · 增強版」
 
-| 群組 | 主要選項 |
-| --- | --- |
-| 一般 | **語言**、顯示位置、無播放時隱藏、無歌詞提示、水平/垂直微調 |
-| 副螢幕 | 副螢幕工作列顯示開關、顯示位置（跟隨主螢幕或自訂）、獨立微調 |
-| 視覺化 | 頻譜條開關、放置位置（封面與歌詞中間/最左端/最右端）、靈敏度、大小、配色（含封面取色） |
-| 顯示 | 寬度佔比、固定寬度、整體縮放、第二行（翻譯/下一句/自動） |
-| 排版 | 字型、字級、粗體、筆畫粗細補償、文字對齊、逐字掃描、歌詞偏移 |
-| 外觀 | 文字顏色（跟隨系統/淺/深/自訂）、背景、邊框、陰影、圓角 |
-| 封面 | 顯示開關、大小、間距、圓角、位置 |
+### 方式二：手動匯入
+1. 從 [Releases](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases) 下載
+   `plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod`
+2. Salt Player → 設定 → 創意工坊 → 模組管理 → **匯入模組** → 選擇 `.spmod` → 啟用
 
-- 所有滑桿均可**直接輸入精確數值**，自動進位取整並限制在有效範圍內
-- 「重設所有設定」一鍵寫回全部預設值（立即生效、不可復原）
-- 修改立即生效；設定頁顯示的舊值關閉重開即可刷新（宿主限制）
+> ⚠️ **首次啟用需重新啟動 Salt Player**。重啟後會請求「曲庫讀取」權限（讀取首曲封面與內嵌歌詞）。
+> 請勿與本機匯入版同時啟用，會來源衝突。
 
-## 語言支援
+---
 
-外掛介面文字支援 **简体中文 / 繁體中文 / English**，可在「一般 → 語言」切換或跟隨系統（zh-TW/HK/MO 自動為繁體）。
+## 🚀 使用
 
-> 注：設定介面本身的條目文字由播放器渲染（宿主 schema 無本地化欄位），不隨此設定切換。
+1. 啟用模組後播放任意歌曲，歌詞即顯示在工作列上
+2. 設定入口：**設定 → 創意工坊 → 工作列歌詞 · 增強版**（支援搜尋）
+3. 切歌 / 暫停 / 進度拖動即時回應，專輯封面隨歌曲自動更新
 
-## 建置
+---
+
+## ⚙️ 配置參考
+
+### 配置總覽
+
+| 組 | 代表項 |
+|---|---|
+| 文字 | 字體 / 字重 / 字級 / 雙行模式 / 雙行間距 |
+| 版面 | 位置 / 水平·垂直微調 / 內容限制 / 內邊距 / 水平邊距 |
+| 背景 | 開關 / 配色 / 不透明度 / 圓角 / 背景收縮 |
+| 顏色 | 已唱 / 未唱 / 單行對比色 |
+| 動效 | 時長 / 曲線 / 等待進度 / 逐字 / 長音強調 / 掃描上浮 |
+| 可視化 | 開關 / 即時音訊 / 柱數 / 峰值帽 / 輝光 / 漸層 / 靈敏度 / 大小 / 位置 |
+| 副螢幕 | 開關 / 偏移 / 位置微調（beta） |
+
+### 重點配置項
+
+| 配置鍵 | 說明 | 預設 |
+|---|---|---|
+| `text.textSize` | 正文字級 | 20 |
+| `text.textShowSecondLine` | 雙行模式：自動 / 單行 / 雙行 / 隱藏 | 自動 |
+| `align.horizontalAlign` | 位置：`left-edge` / `center` / `right-edge` | center |
+| `align.textLimitLength` | 單行內容長度限制（0 = 不限制） | 0 |
+| `background.backgroundOpacity` | 背景不透明度（0–100） | 63 |
+| `background.backgroundCornerRadius` | 背景圓角 | 7 |
+| `background.backgroundShrink` | 背景隨歌詞收縮 | 開 |
+| `animation.animationDuration` | 動效時長（ms） | 300 |
+| `animation.animationLongToneEmphasis` | 長音強調（放大 + 輝光） | 開 |
+| `viz.vizBars` | 頻譜條數量（1–9） | 4 |
+| `viz.vizPeakCaps` | 峰值帽 | 開 |
+| `viz.vizSensitivity` | 頻譜靈敏度（0–100） | 100 |
+
+> 完整 68+ 項與說明見「設定」介面；用**設定搜尋**可關鍵字直達。
+
+---
+
+## 🏗️ 架構
+
+### 模組職責
+
+| 套件 | 職責 |
+|---|---|
+| `PluginRuntime` | 生命週期、每螢幕渲染執行緒、進度/逐字/頻譜狀態機、IPC 派發 |
+| `config` | 68+ 項配置的讀取、校驗、持久化 |
+| `cover` | 圖像載入、縮圖、封面快取（三態失效） |
+| `lyrics` | 播放狀態機、逐行/逐字解析、三級歌詞來源、歌詞儲存 |
+| `render` | 版面 / 度量 / 繪圖 / 推幀、動效引擎、頻譜、莫奈取色、Win32 封裝 |
+| `secondary` | 副螢幕工作列版面與持久化（beta） |
+
+### 渲染管線
+
+```
+PluginRuntime（每螢幕一條渲染執行緒，跟隨顯示器更新率 60–120fps）
+   │  逐行選擇器 + 轉場/逐字/長音/頻譜狀態機
+   │  文字度量（FontMetricsTextMeasurer，按行快取 + LRU 寬度快取）
+   ▼
+TaskbarPainter（離屏合成：雙行已唱遮罩 / 背景膠囊 / 頻譜條 / 封面）
+   │  BufferedImage 掩膜快取（尺寸/狀態變化才重建；安靜段跳過漸層）
+   ▼
+LayeredPaneLayer（D3D 分層視窗零拷貝推幀，亮度自適應閃避，
+                  Win+P / 熱插拔 / 底色變化自動重建）
+```
+
+### 頻譜擷取鏈路與協定
+
+```
+spectrum-helper.exe（.NET Framework 4 小助手，MIT，隨包分發、執行時自動編譯）
+  ① 行程級迴圈（Win11+）：只擷取播放器自己的聲音
+  ② 全域迴圈（任意 Windows）：系統混音
+  ③ 模擬律動（無擷取條件）：內建正弦律動
+   │
+   │  stdout 協定：
+   │    "READY"                       就緒
+   │    "0.12,0.45,0.31,..."          每 2048 取樣一行，9 個對數頻段電平（0..1）
+   │    "0,0,0,0"                     靜音逾 150ms 復位
+   ▼
+RealSpectrumSource（9 槽緩衝 + VU 彈道平滑）
+   ▼
+VizLevels（9 段按對數切片聚合為 N 柱）
+   ▼
+VizBars（漸層柱身 + 峰值帽 + 可選輝光）
+```
+
+### 執行緒與生命週期
+- **渲染執行緒**：每螢幕一條（主執行緒負責與外掛系統通訊與配置事件）
+- **擷取行程**：`spectrum-helper.exe` 隨外掛啟動/停止，宿主結束或管道關閉自動收尾
+- **狀態機**：進度、逐字、轉場、頻譜各自獨立，互不阻塞；配置變更走同一佇列即時生效
+
+---
+
+## 🔧 開發與構建
+
+### 環境要求
+| 依賴 | 版本 |
+|---|---|
+| JDK | **26+**（Temurin） |
+| Gradle | 9.4.1（Wrapper 自帶） |
+| 作業系統 | Windows 10 / 11 x64 |
+
+### 構建與測試
 
 ```powershell
-# 需要 JDK 25 或更新版本
-$env:JAVA_HOME = "你的JDK路徑"
-.\gradlew.bat plugin    # 產出 build/libs/plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-<版本>.spmod
-.\gradlew.bat test      # 單元測試（108 個用例）
+# 構建（含單元測試）
+.\gradlew.bat test plugin
+
+# 僅測試
+.\gradlew.bat test
+
+# 產物
+build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-封裝由官方 `com.xuncorp.spw.workshop` Gradle 外掛完成；首次建置走騰訊雲/阿里雲鏡像。
+- **121 項單元測試**：歌詞時間戳/逐字解析、版面與度量、快取三態、色調映射、
+  頻譜聚合、配置往返、副螢幕持久化等
+- GitHub Actions 每次 push / PR 自動構建打包
 
-```
-src/             外掛原始碼（kotlin/java）與單元測試
-docs/DESIGN.md   設計方案與實測資料（渲染規範、標定記錄）
-```
+### 發布流程與版本策略
+1. 修改程式碼並補測試 → `test plugin` 全綠
+2. **遞增版本號**（`build.gradle.kts` 的 `version`，每次打包必遞增）
+3. 更新 `RELEASE-NOTES.md`
+4. 提交推送 → GitHub Release（附 `.spmod`）→ Steam 工坊同步
 
-歡迎提 [Issue / PR](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/issues)。
+版本號 `x.y.z`：`y` 為功能版本，`z` 為修復版本；對 `1.19.x` 的支援隨 Salt Player 主版本演進。
 
-## 常見問題
+---
 
-**改了設定沒生效？** 效果在 250ms 內生效；設定頁顯示舊值是宿主不自動刷新，關閉重開即可。
+## 🔒 安全與權限
 
-**工作列上看不見歌詞？** 檢查：模組已啟用、權限已授予、曲目有歌詞、工作列空白區 ≥140px。點「顯示當前狀態」可看診斷資訊。
+- **權限沙箱**：僅 `user-profile-read` + `user-profile-write` + `library-read`
+- **無網路**：不請求網路權限，零網路請求；`spectrum-helper.cs` 只讀本機音訊與檔案
+- **行程邊界**：頻譜小助手為獨立行程，隨宿主結束，可在工作管理員獨立結束
+- **資料**：所有解析與渲染本機完成，不收集、不上傳任何資料
 
-**純音樂顯示「無歌詞」？** 正常行為，可在「一般」關閉提示。
+---
 
-## 已知限制
+## 📊 效能
 
-- 只處理**螢幕底部**的工作列（頂部/側邊未支援）；副螢幕工作列已支援
-- 逐字高亮在無字級時間時為合成效果，快節奏段落略有偏差
-- 拖動進度條修改時會顯示浮點數，這是宿主程式限制，退出設定頁再重新進入即正常顯示保留一位小數的值
-- 頻譜為**真實擷取**（WASAPI 迴環，首次使用自動編譯 .NET 小助手），需要 .NET Framework 4（Win10/11 自帶）；不可用時自動回落模擬律動
+- 渲染跟隨顯示器更新率（60–120fps），D3D 分層視窗零拷貝推幀
+- 文字度量按行快取、文字寬度 LRU、掩膜快取，僅尺寸/狀態變化時重建
+- 靜音段短柱走純色快路徑；頻段聚合零拷貝
+- 頻譜小助手 CPU 佔用 <1%（i5 級別、44.1kHz 實測）
 
-## 授權與致謝
+---
 
-本專案採用 **MIT** 授權（見 [LICENSE](LICENSE)），第三方版權說明見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。更新記錄見 [RELEASE-NOTES.md](RELEASE-NOTES.md)。
+## 🧯 疑難排解
+
+| 症狀 | 原因 | 處理 |
+|---|---|---|
+| 歌詞不顯示 | 權限未授予 / 無歌詞來源 | 重啟並授權「曲庫讀取」；確認內嵌歌詞或 `.lrc` |
+| 頻譜不動 / 顯示「模擬律動」 | 無 .NET4 / 擷取被擋 | 更新系統（.NET4 自帶）；放行小助手或改「模擬律動」 |
+| 工作列被推到螢幕中間 | 水平邊距不足 | 調大「水平邊距」保持工作列置中 |
+| 與別的歌詞外掛衝突 | 多外掛爭用工作列 | 只啟用一個 |
+| 逐字對不上 | 歌詞無逐字時間戳 | 換用帶逐字標籤的歌詞；或用普通逐行模式 |
+| 副螢幕不顯示 | beta 限制 | 檢查副螢幕開關與播放器所在螢幕 |
+
+---
+
+## ❓ 常見問題
+
+**Q：支援哪些系統？**
+Windows 10 / 11 x64，需要 Salt Player for Windows 1.19.x。
+
+**Q：即時音訊可視化首次要等幾秒？**
+首次使用會用系統自帶 C# 編譯器產生小助手（一次性，約 1–3 秒），之後直接重用。
+
+**Q：會收集資料嗎？**
+不會。零網路請求、零上傳，詳見[安全與權限](#-安全與權限)。
+
+---
+
+## 🤝 貢獻指南
+
+1. Fork → 建分支（`feat/xxx` 或 `fix/xxx`）→ 提 PR
+2. PR 前請保證 `.\gradlew.bat test plugin` 全綠，並補充/更新測試
+3. Bug 報告請附：Salt Player 版本、Windows 版本、重現步驟、期望行為
+4. 新增配置項需：預設值、說明文案（四語）、配套測試
+
+---
+
+## 📄 授權
+
+本專案採用 **MIT** 授權（見 [LICENSE](LICENSE)）。
+第三方版權與聲明見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)；
+更新記錄見 [RELEASE-NOTES.md](RELEASE-NOTES.md)。
+
+---
+
+## 🙏 致謝
 
 - 基於社群原作 [wen125dukhvuidh/spw-taskbar-lyrics](https://github.com/wen125dukhvuidh/spw-taskbar-lyrics)（MIT）修改，特此致謝原作者
 - 工作列嵌入方案、設定體系與歌詞視覺參數參考/復刻自 [ANYNC/TaskbarLyrics](https://github.com/ANYNC/TaskbarLyrics)（MIT）
 - 頻譜樣式、逐字動效與長音強調的設計思路參考 [GaBoron/SPW-island（靈動詞島）](https://github.com/GaBoron/SPW-island)（GPL-3.0）與 [AMLL / applemusic-like-lyrics](https://github.com/Steve-xmh/applemusic-like-lyrics)——僅作風格與演算法思路參考，程式碼均為獨立實現
+- 頻譜條質感配方（峰值帽 / 漸層 / 可變柱數）參考 [karlstav/cava](https://github.com/karlstav/cava)（MIT）
 - 莫奈取色思路參考 Material You 動態配色（Google）
 - 感謝 [Salt Player](https://saltplayer.com) 與 [SPW Workshop API](https://github.com/Moriafly/spw-workshop-api)（Xuncorp / Moriafly）
-
-使用本專案時請保留上述版權聲明與授權文本。
