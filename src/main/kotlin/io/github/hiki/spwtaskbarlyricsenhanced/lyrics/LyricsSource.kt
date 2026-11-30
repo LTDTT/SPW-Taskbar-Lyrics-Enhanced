@@ -198,22 +198,30 @@ object EmbeddedLyrics {
     // 本机音乐库没有 m4a，这里用最简方式定位 ©lyr 原子，属尽力而为。
 
     private fun fromMp4(file: File): String? {
+        val payload = readMp4Tag(file, "\u00A9lyr") ?: return null
+        // UTF-8 严格优先、失败退自带 GBK 表（与 .lrc 同一取舍逻辑）：
+        // 中文压制工具写的 ©lyr 常是 GBK，硬按 UTF-8 解就是满屏乱码
+        return TextDecode.bestEffort(payload).trimEnd('\u0000').takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * 读 MP4 标签内容：先扫文件头（faststart 常态），moov 在尾部的大文件补扫尾部。
+     * 内容边界由 [Mp4Tags] 按 `data` 原子声明的 size 精确切出，不带一个垃圾字节。
+     */
+    private fun readMp4Tag(file: File, marker: String): ByteArray? {
         val limit = minOf(file.length(), MAX_MP4_SCAN.toLong()).toInt()
-        val data = ByteArray(limit)
-        file.inputStream().use { if (readFully(it, data) <= 0) return null }
-
-        val marker = byteArrayOf(0xA9.toByte(), 'l'.code.toByte(), 'y'.code.toByte(), 'r'.code.toByte())
-        val index = indexOf(data, marker)
-        if (index < 0) return null
-
-        val window = index + 4..minOf(index + 4 + 8192, data.size - 12)
-        val dataAtom = indexOf(data, "data".toByteArray(Charsets.US_ASCII), window.first)
-        if (dataAtom < 0 || dataAtom > window.last) return null
-
-        // 'data' 原子：size(4) + 'data'(4) + 类型(4) + 语言(4) + 内容
-        val start = dataAtom + 12
-        if (start >= data.size) return null
-        return data.decodeToString(start, data.size).trimEnd('\u0000')
+        val head = ByteArray(limit)
+        file.inputStream().use { if (readFully(it, head) <= 0) return null }
+        Mp4Tags.payload(head, marker)?.let { return it }
+        if (file.length() <= limit) return null
+        // moov 在尾部（部分压制工具非 faststart）：补扫尾部 4MB
+        val tailSize = minOf(file.length(), 4L * 1024 * 1024).toInt()
+        val tail = ByteArray(tailSize)
+        file.inputStream().use {
+            it.skip(file.length() - tailSize)
+            if (readFully(it, tail) <= 0) return null
+        }
+        return Mp4Tags.payload(tail, marker)
     }
 
     // ── 公共工具 ────────────────────────────────────────────────────────────

@@ -308,6 +308,7 @@ object CoverArt {
     fun readEmbeddedPicture(file: File): ByteArray? = when (file.extension.lowercase()) {
         "flac" -> fromFlac(file)
         "mp3" -> fromId3(file)
+        "m4a", "mp4", "aac" -> fromMp4Cover(file)
         else -> null
     }
 
@@ -454,6 +455,37 @@ object CoverArt {
             ((data[offset + 2].toInt() and 0xFF) shl 8) or
             (data[offset + 3].toInt() and 0xFF)
 
+    /** MP4 / M4A：封面在 `moov.udta.meta.ilst.covr` 的 `data` 原子里（JPEG/PNG 原始字节）。 */
+    private fun fromMp4Cover(file: File): ByteArray? {
+        val limit = minOf(file.length(), 8L * 1024 * 1024).toInt()
+        val head = readSlice(file, 0, limit) ?: return null
+        Mp4Tags.payload(head, "covr")?.let { return it }
+        if (file.length() <= limit) return null
+        // moov 在尾部：补扫尾部 4MB
+        val tailSize = minOf(file.length(), 4L * 1024 * 1024).toInt()
+        val tail = readSlice(file, file.length() - tailSize, tailSize) ?: return null
+        return Mp4Tags.payload(tail, "covr")
+    }
+
+    /** 读文件切片（offset 起 size 字节）。 */
+    private fun readSlice(file: File, offset: Long, size: Int): ByteArray? {
+        val buf = ByteArray(size)
+        file.inputStream().use { ins ->
+            var skipped = 0L
+            while (skipped < offset) {
+                val s = ins.skip(offset - skipped)
+                if (s <= 0) return null
+                skipped += s
+            }
+            var read = 0
+            while (read < size) {
+                val n = ins.read(buf, read, size - read)
+                if (n <= 0) break
+                read += n
+            }
+            return if (read > 0) buf else null
+        }
+    }
     private const val PICTURE_BLOCK = 6
 
     /** 缩小倍数超过这个值才锐化：小图缩放本来就不怎么损失对比，加了反而起白边。 */
