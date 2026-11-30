@@ -102,7 +102,7 @@ internal class RealSpectrumSource : VizSource {
                     val v = parseLevels(line)
                     if (v != null) {
                         synchronized(lock) {
-                            System.arraycopy(v, 0, sample, 0, 4)
+                            System.arraycopy(v, 0, sample, 0, v.size)
                             receivedAt = System.currentTimeMillis()
                         }
                     }
@@ -136,7 +136,7 @@ internal class RealSpectrumSource : VizSource {
             val dt = if (smoothAt == 0L) 16L else (nowMs - smoothAt).coerceIn(0L, 120L)
             smoothAt = nowMs
             val dtSec = dt / 1000.0
-            for (i in 0..3) {
+            for (i in 0 until BANDS) {
                 val target = if (playing && fresh) sample[i] else 0f
                 // 显示端弹道与 SPW-island 的同款速度制：起 28/s（τ≈36ms）、
                 // 落 9/s（τ≈111ms）——鼓点利落弹起、回落柔顺不拖沓

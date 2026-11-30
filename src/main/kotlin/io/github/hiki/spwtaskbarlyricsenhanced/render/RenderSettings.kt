@@ -247,6 +247,9 @@ data class RenderSettings(
     /** 频谱条数量（1..9，CAVA 式可变柱数）。 */
     val vizBars: Int = 4,
 
+    /** 峰值帽（柱顶细亮片，重力回落）。 */
+    val vizPeakCaps: Boolean = true,
+
     /** 频谱条辉光效果（图一是扁平无辉光，默认关；想要光晕可开）。 */
     val vizGlow: Boolean = false
 ) {

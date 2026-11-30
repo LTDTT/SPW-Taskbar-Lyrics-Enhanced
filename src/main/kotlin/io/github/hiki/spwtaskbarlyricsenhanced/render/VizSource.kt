@@ -183,12 +183,14 @@ object VizBars {
                 )
             )
             g.paint = null
-            // 峰值帽：细亮片停在峰值处，按重力慢慢落下
-            val peakH = 2.0 * sc + peaks[i] * (maxH - 2.0 * sc)
-            val capH = (1.2 * sc).coerceAtLeast(1.0)
-            val capY = cy - peakH / 2.0 - capH
-            g.color = brighter(c, 0.45f)
-            g.fill(RoundRectangle2D.Double(bx, capY, barW, capH, capH / 2.0, capH / 2.0))
+            // 峰值帽：细亮片停在峰值处，按重力慢慢落下（可关）
+            if (s.vizPeakCaps) {
+                val peakH = 2.0 * sc + peaks[i] * (maxH - 2.0 * sc)
+                val capH = (1.2 * sc).coerceAtLeast(1.0)
+                val capY = cy - peakH / 2.0 - capH
+                g.color = brighter(c, 0.45f)
+                g.fill(RoundRectangle2D.Double(bx, capY, barW, capH, capH / 2.0, capH / 2.0))
+            }
         }
     }
 

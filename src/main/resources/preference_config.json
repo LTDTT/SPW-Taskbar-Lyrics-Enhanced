@@ -518,6 +518,13 @@
                                                 "default_value":  false
                                             },
                                             {
+                                                "type":  "switch",
+                                                "key":  "viz.peakCaps",
+                                                "title":  "峰值帽",
+                                                "summary":  "柱顶细亮片：即时跟峰、按重力慢慢回落",
+                                                "default_value":  true
+                                            },
+                                            {
                                                 "type":  "list",
                                                 "key":  "viz.position",
                                                 "title":  "放置位置",
