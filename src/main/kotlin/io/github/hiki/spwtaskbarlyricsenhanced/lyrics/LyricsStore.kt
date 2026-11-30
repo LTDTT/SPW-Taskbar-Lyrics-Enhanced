@@ -184,13 +184,62 @@ object LyricsStore {
         if (evidence == 0L) return true
         return nanoClock() - evidence <= PLAYBACK_STALE_NANOS
     }
+
     /**
-     * 位置累计推进次数。显示沿用它区分**真播放**（位置连续推进，1Hz 回调里
-     * 每秒都在动）与**假播放毛刺**（切音频设备时最多跳变 1 次就停）。
+     * 位置累计推进次数。显示沿用它区分**真播放**（位置连续推进）与
+     * **假播放毛刺**（最多跳变 1 次就停）。
      */
     @Volatile
     var playbackAdvanceCount: Long = 0L
         private set
+
+    /**
+     * 引擎扰动抑制截止时刻（纳秒）；0 = 无扰动。
+     *
+     * 在 SPW 音频引擎界面切换输出设备时，播放状态机会在 1 秒内连打多发
+     * （Ready/Idle/Buffering 连跳），并夹带 isPlaying=true 毛刺——这正是
+     * 「暂停后切设备，歌词闪现一下又消失」的元凶。正常的暂停→播放最多
+     * 零到一发状态变化，不会触发。
+     */
+    @Volatile
+    var engineChurnUntilNanos: Long = 0L
+        private set
+
+    private var lastStateChangeAt = 0L
+    private var stateChangeBurst = 0
+
+    /** 播放状态机变化（Idle / Buffering / Ready / Ended）。 */
+    fun onPlaybackStateChanged(state: PlaybackExtensionPoint.State) {
+        if (state == PlaybackExtensionPoint.State.Idle) {
+            onIsPlayingChanged(false)
+        }
+        val now = nanoClock()
+        trace("state:" + state.name)
+        synchronized(lock) {
+            if (lastStateChangeAt != 0L && now - lastStateChangeAt <= 1_200_000_000L) {
+                stateChangeBurst += 1
+            } else {
+                stateChangeBurst = 1
+            }
+            lastStateChangeAt = now
+            if (stateChangeBurst >= 2) {
+                engineChurnUntilNanos = now + 6_000_000_000L
+                trace("churn-armed")
+            }
+        }
+    }
+
+    /**
+     * 诊断追踪：只记事件类型与时间（不记歌词内容），追加到临时文件，
+     * 超 128KB 自动清空。排查「切设备闪现」这类时序问题的现场记录。
+     */
+    internal fun trace(event: String) {
+        try {
+            val f = java.io.File(System.getProperty("java.io.tmpdir"), "spw-taskbar-lyrics-events.log")
+            if (f.length() > 131_072) f.delete()
+            f.appendText((System.currentTimeMillis() % 1_000_000_000).toString() + " " + event + "\n")
+        } catch (_: Throwable) {}
+    }
 
     val positionMs: Long get() = positionMsValue
 

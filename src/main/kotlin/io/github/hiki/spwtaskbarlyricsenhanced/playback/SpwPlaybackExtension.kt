@@ -61,9 +61,9 @@ class SpwPlaybackExtension : PlaybackExtensionPoint {
     }
 
     override fun onStateChanged(state: PlaybackExtensionPoint.State) {
-        if (state == PlaybackExtensionPoint.State.Idle) {
-            LyricsStore.onIsPlayingChanged(false)
-        }
+        // 全状态转发：Idle→按没在播放处理；状态机连打多发→引擎扰动（切设备），
+        // 由 LyricsStore 武装显示抑制，治「暂停后切设备歌词闪现」。
+        LyricsStore.onPlaybackStateChanged(state)
     }
 
     /**

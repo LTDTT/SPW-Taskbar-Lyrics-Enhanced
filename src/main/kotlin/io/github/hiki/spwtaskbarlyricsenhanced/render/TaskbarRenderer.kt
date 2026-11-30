@@ -590,11 +590,11 @@ private class TaskbarPane(
         return CoverArt.forSong(song.key, song.path, target, radius)
     }
 
+    /** 抑制期间是否已记录过一次诊断日志（防每帧刷屏）。 */
+    private var suppressLogged = false
+
     /** 「无播放隐藏」是否处于隐藏态（显示沿去抖用）。 */
     private var noPlaybackHidden = true
-
-    /** 隐藏态里第一次看到播放证据的时刻（纳秒）；0 = 还没有候选。 */
-    private var showCandidateNanos = 0L
 
     /** 隐藏时的推进计数基准；显示沿要求其后位置累计推进 ≥2 次。 */
     private var advanceCountAtHide = 0L
@@ -613,30 +613,29 @@ private class TaskbarPane(
             if (!LyricsStore.playingEffective) {
                 // 隐藏沿立即生效；记录此刻的推进计数，作为显示沿的基准
                 noPlaybackHidden = true
-                showCandidateNanos = 0L
                 advanceCountAtHide = LyricsStore.playbackAdvanceCount
+                suppressLogged = false
                 return FrameUpdate(null, null)
             }
-            // 显示沿确认：真正的播放 = 位置连续推进（1Hz 回调里位置在动）；
-            // 暂停后切音频设备的「假播放」毛刺只报一发 isPlaying=true、位置
-            // 根本不动（或只跳一下就停）。这里要求隐藏后**累计推进 ≥2 次**
-            // 才允许亮——单发毛刺无论多像真的都凑不齐两次推进。
-            // （v1.1.3 只做了 300ms 时间确认，而毛刺证据的保鲜期有几秒，
-            //   毛刺轻松活过确认期——所以那版没治住；这次改按「推进次数」判。）
+            // 显示沿：
+            // · 平时（无引擎扰动）零延迟直接亮——正常播放/恢复不受任何影响；
+            // · 引擎扰动期（SPW 音频引擎界面切输出设备：状态机 1.2s 内连打
+            //   多发被 LyricsStore 识别）只认「位置推进 ≥2 次」这种不可伪造
+            //   的真播放证据，isPlaying 毛刺一律不作数——毛刺最多跳 1 下就停，
+            //   永远凑不齐两次推进。
             if (noPlaybackHidden) {
-                val advances = LyricsStore.playbackAdvanceCount - advanceCountAtHide
-                if (advances < 2) {
-                    return FrameUpdate(null, null)
-                }
-                if (showCandidateNanos == 0L) {
-                    showCandidateNanos = nowNanos
-                    return FrameUpdate(null, null)
-                }
-                if (nowNanos - showCandidateNanos < SHOW_SETTLE_NANOS) {
-                    return FrameUpdate(null, null)
+                if (System.nanoTime() < LyricsStore.engineChurnUntilNanos) {
+                    val advances = LyricsStore.playbackAdvanceCount - advanceCountAtHide
+                    if (advances < 2) {
+                        if (!suppressLogged) {
+                            suppressLogged = true
+                            LyricsStore.trace("suppress-show")
+                        }
+                        return FrameUpdate(null, null)
+                    }
                 }
                 noPlaybackHidden = false
-                showCandidateNanos = 0L
+                LyricsStore.trace("show")
             }
         }
         // 封面解码与歌词加载并行：这一帧顺手把解码踢起来
