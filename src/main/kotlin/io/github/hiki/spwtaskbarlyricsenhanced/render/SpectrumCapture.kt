@@ -56,8 +56,8 @@ internal object SpectrumCapture {
 internal class RealSpectrumSource : VizSource {
 
     private val lock = Any()
-    private val sample = FloatArray(4)
-    private val smooth = FloatArray(4)
+    private val sample = FloatArray(BANDS)
+    private val smooth = FloatArray(BANDS)
     private var smoothAt = 0L
     private var receivedAt = 0L
     private var process: Process? = null
@@ -129,7 +129,7 @@ internal class RealSpectrumSource : VizSource {
      */
     override fun levels(nowMs: Long, playing: Boolean, sensitivity: Float): FloatArray {
         ensureStarted()
-        val out = FloatArray(4)
+        val out = FloatArray(BANDS)
         if (!available) return out
         synchronized(lock) {
             val fresh = nowMs - receivedAt < 400
@@ -166,13 +166,16 @@ internal class RealSpectrumSource : VizSource {
         private const val RISE_SPEED = 28.0
         private const val FALL_SPEED = 9.0
 
-        /** 解析 `l0,l1,l2,l3` 行；READY/错误行等返回 null。 */
+        /** 分析频段数（助手输出 9 个对数频段）。 */
+        const val BANDS = 9
+
+        /** 解析 `l0,l1,...` 行（1..9 个值，缺位补零）；READY/错误行返回 null。 */
         fun parseLevels(line: String): FloatArray? {
             if (line.isBlank() || !line.contains(',')) return null
             val parts = line.split(',')
-            if (parts.size != 4) return null
-            val out = FloatArray(4)
-            for (i in 0..3) {
+            if (parts.size !in 1..BANDS) return null
+            val out = FloatArray(BANDS)
+            for (i in parts.indices) {
                 val v = parts[i].trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
                 out[i] = v.coerceIn(0f, 1f)
             }

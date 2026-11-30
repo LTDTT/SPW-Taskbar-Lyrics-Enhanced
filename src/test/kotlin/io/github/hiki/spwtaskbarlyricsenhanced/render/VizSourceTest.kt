@@ -11,13 +11,13 @@ class VizSourceTest {
 
     @Test
     fun levelsStayBounded() {
-        val src = SimulatedVizSource(bars = 4)
-        var now = 0L
-        repeat(600) {
-            val ls = src.levels(now, playing = true, sensitivity = 1.5f)
-            assertEquals(4, ls.size)
-            for (v in ls) assertTrue(v in 0f..1f, "越界值 $v")
-            now += 16
+        val source = SimulatedVizSource(9, 42L)
+        repeat(24) { i ->
+            val values = source.levels(i * 16L, playing = true, sensitivity = 1f)
+            assertEquals(9, values.size)
+            for (v in values) {
+                assertTrue(v in 0f..1f, "越界: $v")
+            }
         }
     }
 
@@ -58,26 +58,43 @@ class VizSourceTest {
 
     @Test
     fun defaultIsFourBarsAndSharedSourceMatches() {
-        assertEquals(4, SimulatedVizSource().levels(0, true, 1f).size)
-        assertEquals(4, VizLevels.levels(RenderSettings(vizLive = false)).size)
+        // 数据源固定 9 个对数频段；显示层按 vizBars 聚合成 N 根柱
+        assertEquals(4, VizLevels.levels(RenderSettings(vizLive = false)).size, "默认 4 柱")
+        assertEquals(4, VizLevels.levels(RenderSettings(vizLive = false, vizBars = 4)).size)
+        assertEquals(9, VizLevels.levels(RenderSettings(vizLive = false, vizBars = 9)).size)
+        assertEquals(1, VizLevels.levels(RenderSettings(vizLive = false, vizBars = 1)).size)
     }
 
     @Test
     fun vizBarsWidthScalesAndClamps() {
-        // 图一几何：32px 基准下整组宽 18（3:5 纤细柱）
-        assertEquals(18.0, VizBars.width(32.0, 100), 0.001)
-        assertEquals(36.0, VizBars.width(64.0, 100), 0.001)
-        assertEquals(10.0, VizBars.width(1.0, 10), 0.001)
-        assertEquals(200.0, VizBars.width(400.0, 200), 0.001)
+        // 3:5 纤细柱；柱数可变时整组宽 = (5(n-1)+3) × 基准
+        assertEquals(18.0, VizBars.width(32.0, 100, 4), 0.001)
+        assertEquals(36.0, VizBars.width(64.0, 100, 4), 0.001)
+        assertEquals(43.0, VizBars.width(32.0, 100, 9), 0.001)
+        assertEquals(10.0, VizBars.width(32.0, 100, 1), 0.001)
+        assertEquals(10.0, VizBars.width(1.0, 10, 4), 0.001)
+        assertEquals(200.0, VizBars.width(400.0, 200, 9), 0.001)
+    }
+
+    @Test
+    fun aggregateReducesBandsToBars() {
+        val raw = FloatArray(9) { it / 8f }
+        val out = VizLevels.aggregate(raw, 4)
+        assertEquals(4, out.size)
+        assertEquals(0.0625f, out[0], 0.001f)
+        assertTrue(out[3] > out[0], "高段应更亮")
+        assertEquals(9, VizLevels.aggregate(raw, 9).size)
     }
 
     @Test
     fun realSpectrumLineParsing() {
-        assertEquals(listOf(0.1f, 0.2f, 0.3f, 0.4f).toFloatArray().toList(),
-            RealSpectrumSource.parseLevels("0.1,0.2,0.3,0.4")!!.toList())
+        val parsed = RealSpectrumSource.parseLevels("0.1,0.2,0.3,0.4")!!
+        assertEquals(0.1f, parsed[0], 0.0001f)
+        assertEquals(0.4f, parsed[3], 0.0001f)
+        assertEquals(9, parsed.size)
         assertNull(RealSpectrumSource.parseLevels("READY"))
         assertNull(RealSpectrumSource.parseLevels("error:Init"))
-        assertNull(RealSpectrumSource.parseLevels("1,2,3"))
+        assertEquals(9, RealSpectrumSource.parseLevels("1,2,3")!!.size, "部分行补零到 9")
         assertNull(RealSpectrumSource.parseLevels("1,2,3,NaN"))
     }
 

@@ -59,7 +59,7 @@ class SimulatedVizSource(
 
     companion object {
         /** 任务栏迷你频谱条固定 4 根。 */
-        const val DEFAULT_BARS = 4
+        const val DEFAULT_BARS = 9
         private const val TICK_MS = 16L
     }
 }
@@ -75,11 +75,30 @@ object VizLevels {
     fun levels(s: RenderSettings): FloatArray {
         val playing = LyricsStore.playingEffective
         val sensitivity = s.vizSensitivity / 100f
-        if (s.vizLive) {
+        val raw = if (s.vizLive) {
             val live = real.levels(System.currentTimeMillis(), playing, sensitivity)
-            if (real.available) return live
+            if (real.available) live else simulated.levels(System.currentTimeMillis(), playing, sensitivity)
+        } else {
+            simulated.levels(System.currentTimeMillis(), playing, sensitivity)
         }
-        return simulated.levels(System.currentTimeMillis(), playing, sensitivity)
+        return aggregate(raw, s.vizBars.coerceIn(1, 9))
+    }
+
+    /**
+     * 9 个对数频段 → N 根柱：按对数切片取平均（CAVA 式可变柱数）。
+     * N 少时相邻频段合并，N 多时逐段展开。
+     */
+    fun aggregate(raw: FloatArray, n: Int): FloatArray {
+        if (n >= raw.size) return raw.copyOf()
+        val out = FloatArray(n)
+        for (i in 0 until n) {
+            val a = i * raw.size / n
+            val b = (((i + 1) * raw.size) / n).coerceAtMost(raw.size)
+            var sum = 0f
+            for (j in a until b) sum += raw[j]
+            out[i] = sum / (b - a)
+        }
+        return out
     }
 
     /** 停用/退出时释放真实采集进程。 */
@@ -99,9 +118,18 @@ object VizBars {
     /** 灵动岛式几何基准（32px 方形区域）。 */
     private const val BASE_SIZE = 32.0
 
+    /** 峰值帽回落速度（每秒，CAVA 的 gravity 语义）。 */
+    private const val GRAVITY = 0.45f
+
+    private val peaks = FloatArray(9)
+    private var peakNanos = 0L
+
     /** 整组宽度（布局占位用），与 [paint] 的实际绘制跨度一致。 */
-    fun width(h: Double, sizePercent: Int): Double =
-        (18.0 * h / BASE_SIZE * sizePercent / 100.0).coerceIn(10.0, 200.0)
+    fun width(h: Double, sizePercent: Int, bars: Int = 4): Double {
+        val n = bars.coerceIn(1, 9)
+        val span = 5.0 * (n - 1) + 3.0
+        return (span * h / BASE_SIZE * sizePercent / 100.0).coerceIn(10.0, 200.0)
+    }
 
     /**
      * 画 4 根柱子。[x] 为整组左缘，[y] 为内容盒顶，[h] 为内容盒高；
@@ -111,7 +139,7 @@ object VizBars {
         g: Graphics2D, x: Double, y: Double, w: Double, h: Double,
         levels: FloatArray, s: RenderSettings, accent: Color? = null, monetTones: Monet.Tones? = null
     ) {
-        val n = minOf(COUNT, levels.size)
+        val n = levels.size.coerceIn(1, 9)
         var peak = 0f
         for (v in levels) peak = maxOf(peak, v)
         if (peak < 0.02f) return
@@ -119,6 +147,14 @@ object VizBars {
         // 图一的纤细比例：柱宽 3 : 间距 5（小间距、克制）
         val barW = 3.0 * sc
         val pitch = 5.0 * sc
+        // 峰值帽状态（CAVA 式：即时跟随、重力回落）
+        val now = System.nanoTime()
+        val dt = if (peakNanos == 0L) 0.016 else ((now - peakNanos) / 1_000_000_000.0).coerceIn(0.0, 0.12)
+        peakNanos = now
+        for (i in 0 until n) {
+            val v = levels[i].coerceIn(0f, 1f)
+            peaks[i] = if (v >= peaks[i]) v else (peaks[i] - GRAVITY * dt.toFloat()).coerceAtLeast(v)
+        }
         val totalW = pitch * (n - 1) + barW
         val x0 = x + (w - totalW) / 2.0
         val cy = y + h / 2.0
@@ -133,13 +169,38 @@ object VizBars {
                 g.color = Color(c.red, c.green, c.blue, 55)
                 g.fill(RoundRectangle2D.Double(bx - barW * 0.4, cy - barH / 2.0 - barW * 0.4, barW * 1.8, barH + barW * 0.8, barW, barW))
             }
-            g.color = c
+            // 渐变柱身（顶微亮、底本色）——cava / monstercat 的质感配方
+            val topY = cy - barH / 2.0
+            g.paint = java.awt.LinearGradientPaint(
+                java.awt.geom.Point2D.Float(bx.toFloat(), topY.toFloat()),
+                java.awt.geom.Point2D.Float(bx.toFloat(), (topY + barH).toFloat()),
+                floatArrayOf(0f, 1f),
+                arrayOf(brighter(c, 0.28f), c)
+            )
             g.fill(
                 RoundRectangle2D.Double(
-                    bx, cy - barH / 2.0, barW, barH, barW / 2.0, barW / 2.0
+                    bx, topY, barW, barH, barW / 2.0, barW / 2.0
                 )
             )
+            g.paint = null
+            // 峰值帽：细亮片停在峰值处，按重力慢慢落下
+            val peakH = 2.0 * sc + peaks[i] * (maxH - 2.0 * sc)
+            val capH = (1.2 * sc).coerceAtLeast(1.0)
+            val capY = cy - peakH / 2.0 - capH
+            g.color = brighter(c, 0.45f)
+            g.fill(RoundRectangle2D.Double(bx, capY, barW, capH, capH / 2.0, capH / 2.0))
         }
+    }
+
+    /** 向白提亮 t（0..1）。 */
+    private fun brighter(c: Color, t: Float): Color {
+        val f = t.coerceIn(0f, 1f)
+        return Color(
+            (c.red + (255 - c.red) * f).toInt(),
+            (c.green + (255 - c.green) * f).toInt(),
+            (c.blue + (255 - c.blue) * f).toInt(),
+            c.alpha
+        )
     }
 
     /**

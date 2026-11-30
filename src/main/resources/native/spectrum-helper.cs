@@ -338,13 +338,16 @@ namespace SpwTaskbarLyricsEnhanced
             if (used != Size) return null;
             used = 0;
             double[] a = Power(left), b = Power(right);
-            int[] edges = { 40, 250, 1000, 4000, 16000 };
-            double[] rms = new double[4];
-            for (int band = 0; band < 4; band++)
+            // 9 个对数频段（40Hz..16kHz 等比划分）：任意柱数都有真实数据
+            const int bands = 9;
+            double[] rms = new double[bands];
+            for (int band = 0; band < bands; band++)
             {
+                double f0 = 40.0 * Math.Pow(400.0, band / (double)bands);
+                double f1 = 40.0 * Math.Pow(400.0, (band + 1) / (double)bands);
                 double power = 0;
-                int start = Math.Max(1, (int)Math.Ceiling(edges[band] * Size / rate));
-                int end = Math.Min(Size / 2, (int)Math.Ceiling(edges[band + 1] * Size / rate));
+                int start = Math.Max(1, (int)Math.Ceiling(f0 * Size / rate));
+                int end = Math.Min(Size / 2, (int)Math.Ceiling(f1 * Size / rate));
                 for (int i = start; i < end; i++) power += (a[i] + b[i]) * .5;
                 double windowPower = 3.0 * (Size - 1) / 8;
                 rms[band] = Math.Sqrt(2 * power / (Size * windowPower));
@@ -409,7 +412,7 @@ namespace SpwTaskbarLyricsEnhanced
             {
                 _silent += _frameSeconds;
                 if (_silent >= 0.5) _reference = 0;
-                return new double[4];
+                return new double[rms.Length];
             }
             _silent = 0;
             double target = Math.Max(0.004, peak);
@@ -419,8 +422,8 @@ namespace SpwTaskbarLyricsEnhanced
                 double tau = target > _reference ? 0.25 : 4.0;
                 _reference += (target - _reference) * (1 - Math.Exp(-_frameSeconds / tau));
             }
-            double[] levels = new double[4];
-            for (int i = 0; i < 4; i++)
+            double[] levels = new double[rms.Length];
+            for (int i = 0; i < rms.Length; i++)
             {
                 if (rms[i] < NoiseFloor) continue;
                 double rel = rms[i] / (_reference * 1.25);

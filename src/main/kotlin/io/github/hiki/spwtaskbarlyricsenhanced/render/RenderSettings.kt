@@ -244,6 +244,9 @@ data class RenderSettings(
     /** 实时音频频谱（WASAPI 回环助手）；不可用时自动回落模拟律动。 */
     val vizLive: Boolean = true,
 
+    /** 频谱条数量（1..9，CAVA 式可变柱数）。 */
+    val vizBars: Int = 4,
+
     /** 频谱条辉光效果（图一是扁平无辉光，默认关；想要光晕可开）。 */
     val vizGlow: Boolean = false
 ) {
