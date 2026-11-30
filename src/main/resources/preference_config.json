@@ -514,7 +514,7 @@
                                                 "type":  "switch",
                                                 "key":  "viz.glow",
                                                 "title":  "辉光效果",
-                                                "summary":  "每根频谱柱带柔光（灵动岛默认无）",
+                                                "summary":  "每根频谱柱带柔光（默认关，扁平干净）",
                                                 "default_value":  false
                                             },
                                             {
@@ -587,7 +587,7 @@
                                                                      "custom"
                                                                  ],
                                                 "default_value":  "theme",
-                                                "summary":  "跟随主题 / 渐变 / 封面取色 / 封面莫奈 / 渐变莫奈 / 自定义"
+                                                "summary":  "跟随主题（默认，统一白/深）/ 白→紫渐变 / 封面取色 / 封面莫奈 / 渐变莫奈 / 自定义"
                                             },
                                             {
                                                 "type":  "edittext",

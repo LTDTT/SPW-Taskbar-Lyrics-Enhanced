@@ -101,7 +101,7 @@ object VizBars {
 
     /** 整组宽度（布局占位用），与 [paint] 的实际绘制跨度一致。 */
     fun width(h: Double, sizePercent: Int): Double =
-        (21.0 * h / BASE_SIZE * sizePercent / 100.0).coerceIn(12.0, 200.0)
+        (18.0 * h / BASE_SIZE * sizePercent / 100.0).coerceIn(10.0, 200.0)
 
     /**
      * 画 4 根柱子。[x] 为整组左缘，[y] 为内容盒顶，[h] 为内容盒高；
@@ -116,12 +116,13 @@ object VizBars {
         for (v in levels) peak = maxOf(peak, v)
         if (peak < 0.02f) return
         val sc = h / BASE_SIZE * (s.vizSizePercent / 100.0)
+        // 图一的纤细比例：柱宽 3 : 间距 5（小间距、克制）
         val barW = 3.0 * sc
-        val pitch = 6.0 * sc
+        val pitch = 5.0 * sc
         val totalW = pitch * (n - 1) + barW
         val x0 = x + (w - totalW) / 2.0
         val cy = y + h / 2.0
-        val maxH = h * 0.80
+        val maxH = h * 0.65
         for (i in 0 until n) {
             val level = levels[i].coerceIn(0f, 1f)
             val barH = 2.0 * sc + level * (maxH - 2.0 * sc)
@@ -181,15 +182,18 @@ object VizBars {
         when (s.vizColorMode) {
             VizColorMode.THEME ->
                 if (Win32.isSystemLightTheme()) Color(30, 32, 38, 235) else Color(235, 238, 245, 235)
-            VizColorMode.GRADIENT ->
-                Color.getHSBColor(0.52f + 0.30f * i / (n.coerceAtLeast(2) - 1), 0.65f, 0.95f)
+            VizColorMode.GRADIENT -> {
+                // 白 → 紫：色相锁 0.73，饱和度由 0.08 渐浓到 0.63（参照截图的糖果渐变）
+                val tt = i.toFloat() / (n.coerceAtLeast(2) - 1)
+                Color.getHSBColor(0.73f, 0.08f + 0.55f * tt, 1f)
+            }
             VizColorMode.COVER ->
                 accent ?: Color.getHSBColor(0.52f + 0.30f * i / (n.coerceAtLeast(2) - 1), 0.65f, 0.95f)
             VizColorMode.MONET ->
                 monetTones?.accent ?: accent ?: Color.getHSBColor(0.52f, 0.55f, 0.95f)
             VizColorMode.MONET_GRADIENT ->
                 monetTones?.gradient?.get(i % monetTones.gradient.size)
-                    ?: accent ?: Color.getHSBColor(0.52f + 0.30f * i / (n.coerceAtLeast(2) - 1), 0.65f, 0.95f)
+                    ?: accent ?: Color.getHSBColor(0.73f, 0.10f + 0.5f * i / (n.coerceAtLeast(2) - 1), 1f)
             VizColorMode.CUSTOM ->
                 parseColor(s.vizColor) ?: Color(76, 194, 255)
         }

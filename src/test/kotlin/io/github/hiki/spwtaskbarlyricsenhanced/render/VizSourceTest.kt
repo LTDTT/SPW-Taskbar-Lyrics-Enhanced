@@ -64,10 +64,10 @@ class VizSourceTest {
 
     @Test
     fun vizBarsWidthScalesAndClamps() {
-        // 灵动岛几何：32px 基准下整组宽 21（3:6 柱宽间距）
-        assertEquals(21.0, VizBars.width(32.0, 100), 0.001)
-        assertEquals(42.0, VizBars.width(64.0, 100), 0.001)
-        assertEquals(12.0, VizBars.width(1.0, 10), 0.001)
+        // 图一几何：32px 基准下整组宽 18（3:5 纤细柱）
+        assertEquals(18.0, VizBars.width(32.0, 100), 0.001)
+        assertEquals(36.0, VizBars.width(64.0, 100), 0.001)
+        assertEquals(10.0, VizBars.width(1.0, 10), 0.001)
         assertEquals(200.0, VizBars.width(400.0, 200), 0.001)
     }
 

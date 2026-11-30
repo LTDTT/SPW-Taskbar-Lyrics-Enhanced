@@ -244,7 +244,7 @@ data class RenderSettings(
     /** 实时音频频谱（WASAPI 回环助手）；不可用时自动回落模拟律动。 */
     val vizLive: Boolean = true,
 
-    /** 频谱条辉光效果（灵动岛默认无；开启后每根柱带柔光）。 */
+    /** 频谱条辉光效果（图一是扁平无辉光，默认关；想要光晕可开）。 */
     val vizGlow: Boolean = false
 ) {
     /** 只覆盖字体族名，供探针做字体对照。 */
