@@ -121,7 +121,7 @@ object VizBars {
         val totalW = pitch * (n - 1) + barW
         val x0 = x + (w - totalW) / 2.0
         val cy = y + h / 2.0
-        val maxH = h * 0.62
+        val maxH = h * 0.80
         for (i in 0 until n) {
             val level = levels[i].coerceIn(0f, 1f)
             val barH = 2.0 * sc + level * (maxH - 2.0 * sc)
