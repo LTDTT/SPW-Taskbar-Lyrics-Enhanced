@@ -590,6 +590,14 @@ private class TaskbarPane(
         return CoverArt.forSong(song.key, song.path, target, radius)
     }
 
+    /** 「无播放隐藏」是否处于隐藏态（显示沿去抖用）。 */
+    private var noPlaybackHidden = true
+
+    /** 隐藏态里第一次看到播放证据的时刻（纳秒）；0 = 还没有候选。 */
+    private var showCandidateNanos = 0L
+
+    /** 显示沿确认期：隐藏态须连续看到播放证据这么久才允许亮（防假播放毛刺闪现）。 */
+    private val SHOW_SETTLE_NANOS = 300_000_000L
     private fun buildFrame(s: RenderSettings, dpiScale: Double, windowHeight: Int): FrameUpdate {
         // 一次快照取齐：换曲瞬间 song 与 lines 是分两次写的，分两次读可能拼出
         // 「新歌封面 + 旧歌歌词」的混合帧。
@@ -597,8 +605,29 @@ private class TaskbarPane(
         if (song == null) return FrameUpdate(null, null)
         // playingEffective 而不是 playing：切换音频设备后宿主可能一直报「正在播放」，
         // 但位置早已停住——无播放隐藏要认「位置推进证据」，不然形同虚设。
-        if (s.autoHideWhenNoPlayback && !LyricsStore.playingEffective) {
-            return FrameUpdate(null, null)
+        val nowNanos = System.nanoTime()
+        if (s.autoHideWhenNoPlayback) {
+            if (!LyricsStore.playingEffective) {
+                // 隐藏沿立即生效；顺带清掉显示沿的候选时刻
+                noPlaybackHidden = true
+                showCandidateNanos = 0L
+                return FrameUpdate(null, null)
+            }
+            // 显示沿去抖：暂停后切音频设备时，宿主会打出「假播放」毛刺
+            // （isPlaying=true 或位置跳变一发），证据保鲜期内把窗口点亮、
+            // 过期又熄灭——肉眼就是「歌词闪现一下又消失」。隐藏态必须连续
+            // 看到播放证据满 SHOW_SETTLE_NANOS 才允许亮，毛刺活不过确认期。
+            if (noPlaybackHidden) {
+                if (showCandidateNanos == 0L) {
+                    showCandidateNanos = nowNanos
+                    return FrameUpdate(null, null)
+                }
+                if (nowNanos - showCandidateNanos < SHOW_SETTLE_NANOS) {
+                    return FrameUpdate(null, null)
+                }
+                noPlaybackHidden = false
+                showCandidateNanos = 0L
+            }
         }
         // 封面解码与歌词加载并行：这一帧顺手把解码踢起来
         val cover = coverFor(song, s, dpiScale, windowHeight)
