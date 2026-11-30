@@ -1,6 +1,9 @@
 // SpectrumHelper.cs — 实时音频频谱采集助手（WASAPI 回环）
-// 本文件为独立实现（MIT）：从默认输出设备做回环采集，FFT 后输出 4 个频段能量。
-// 协议：启动后打印一行 "READY"，随后每约 40ms 打印一行 "l0,l1,l2,l3"（0..1）。
+// 本文件为独立实现（MIT）：从默认输出设备做回环采集，2048 点 Hann 窗 FFT，
+// 40/250/1k/4k/16k 五个分界点划 4 个真实频段，Parseval 归一化得到每频段 RMS；
+// 电平映射采用「不对称 AGC + 软肩压缩」（跟上强音 250ms、跟下弱音 4s，
+// level = 1 - exp(-rel^1.2)）——设计思路参考 SPW-island，代码独立实现。
+// 协议：启动后打印 "READY"，随后每约 46ms 打印一行 "l0,l1,l2,l3"（0..1）。
 // 用法：spectrum-helper.exe [宿主PID]（宿主退出时自动结束）。
 using System;
 using System.Globalization;
@@ -59,18 +62,13 @@ namespace SpwTaskbarLyricsEnhanced
     static class Program
     {
         const int AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000;
-        const int BUFFER_MS = 200;   // 回环缓冲
-        const int FFT = 256;
-        const int HOP = 1024;        // 每 1024 采样出一帧（48kHz ≈ 21ms），输出节流到 ~40ms
+        const int BUFFER_MS = 200;
+        const int SIZE = 2048;               // 与设计参考一致的分析帧长（约 46ms @44.1k）
+        static double[] _left = new double[SIZE];
+        static double[] _right = new double[SIZE];
+        static int _used;
+        static readonly Levels _levels = new Levels();
 
-        static float[] _window = new float[FFT];
-        static float[] _re = new float[FFT];
-        static float[] _im = new float[FFT];
-        static float[] _ring = new float[HOP * 2];
-        static int _ringPos = 0;
-        static float[] _bands = new float[4];
-        static float[] _peak = new float[4];
-        static long _lastPrint;
 
         static int Main(string[] args)
         {
@@ -81,24 +79,18 @@ namespace SpwTaskbarLyricsEnhanced
                     int pid = int.Parse(args[0]);
                     ThreadPool.QueueUserWorkItem(delegate
                     {
-                        try
-                        {
-                            var p = System.Diagnostics.Process.GetProcessById(pid);
-                            p.WaitForExit();
-                        }
+                        try { System.Diagnostics.Process.GetProcessById(pid).WaitForExit(); }
                         catch { }
                         Environment.Exit(0);
                     });
                 }
-                for (int i = 0; i < FFT; i++) _window[i] = 0.5f - 0.5f * (float)Math.Cos(2 * Math.PI * i / (FFT - 1));
-
                 Guid iidClient = new Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2");
                 Guid iidCapture = new Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317");
                 IMMDeviceEnumerator enumerator = (IMMDeviceEnumerator)new DeviceEnumeratorCom();
                 IMMDevice device;
                 if (enumerator.GetDefaultAudioEndpoint(0, 0, out device) != 0) { Console.WriteLine("no-device"); return 2; }
                 object clientObj;
-                if (device.Activate(ref iidClient, 23 /*CLSCTX_ALL*/, IntPtr.Zero, out clientObj) != 0) { Console.WriteLine("no-client"); return 3; }
+                if (device.Activate(ref iidClient, 23, IntPtr.Zero, out clientObj) != 0) { Console.WriteLine("no-client"); return 3; }
                 IAudioClient client = (IAudioClient)clientObj;
                 IntPtr fmtPtr;
                 if (client.GetMixFormat(out fmtPtr) != 0) { Console.WriteLine("no-format"); return 4; }
@@ -122,35 +114,32 @@ namespace SpwTaskbarLyricsEnhanced
                     {
                         IntPtr data; int frames; int flags; long a, b;
                         capture.GetBuffer(out data, out frames, out flags, out a, out b);
-                        if (frames > 0 && (flags & 0x2 /*SILENT*/) == 0)
+                        if (frames > 0)
                         {
-                            int samples = frames * channels;
+                            bool silent = (flags & 0x2) != 0;
                             for (int i = 0; i < frames; i++)
                             {
-                                float mono = 0f;
-                                for (int c = 0; c < channels; c++)
+                                // SILENT 包推 0：静音期也维持 46ms 的输出节奏，
+                                // 电平映射的「静音 0.5s 复位参考」才有机会跑
+                                float l = 0f, r = 0f;
+                                if (!silent)
                                 {
-                                    float v;
-                                    if (tag == 3 /*IEEE_FLOAT*/) v = Marshal.PtrToStructure<float>(data + (i * channels + c) * 4);
-                                    else v = Marshal.ReadInt16(data + (i * channels + c) * 2) / 32768f;
-                                    mono += v;
+                                    l = Sample(data, i * channels, tag);
+                                    r = channels >= 2 ? Sample(data, i * channels + 1, tag) : l;
                                 }
-                                _ring[_ringPos % _ring.Length] = mono / channels;
-                                _ringPos++;
-                                if (_ringPos % HOP == 0) Analyze(rate);
+                                _left[_used] = l;
+                                _right[_used] = r;
+                                if (++_used == SIZE)
+                                {
+                                    _used = 0;
+                                    Emit(Analyze(rate));
+                                }
                             }
                         }
                         capture.ReleaseBuffer(frames);
                         capture.GetNextPacketSize(out packet);
                     }
-                    Thread.Sleep(8);
-                    long now = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
-                    if (now - _lastPrint >= 40)
-                    {
-                        _lastPrint = now;
-                        Console.WriteLine(string.Format(CultureInfo.InvariantCulture,
-                            "{0:F3},{1:F3},{2:F3},{3:F3}", _bands[0], _bands[1], _bands[2], _bands[3]));
-                    }
+                    Thread.Sleep(5);
                 }
             }
             catch (Exception e)
@@ -160,73 +149,108 @@ namespace SpwTaskbarLyricsEnhanced
             }
         }
 
-        static void Analyze(int rate)
+        static float Sample(IntPtr data, int index, int tag)
         {
-            for (int i = 0; i < FFT; i++)
-            {
-                _re[i] = _ring[(_ringPos - FFT + i + _ring.Length) % _ring.Length] * _window[i];
-                _im[i] = 0f;
-            }
-            Fft(_re, _im);
-            // 4 个对数-ish 频段：低 / 中低 / 中高 / 高
-            float[] acc = new float[4];
-            int bins = FFT / 2;
-            for (int k = 1; k < bins; k++)
-            {
-                float mag = (float)Math.Sqrt(_re[k] * _re[k] + _im[k] * _im[k]);
-                float freq = (float)k * rate / FFT;
-                int band = freq < 120 ? 0 : freq < 600 ? 1 : freq < 3000 ? 2 : 3;
-                acc[band] += mag;
-            }
-            // 频段间 3 点模糊：相邻柱子联动，观感更像流体频谱
-            float[] blur = new float[4];
-            for (int i = 0; i < 4; i++)
-            {
-                float l = _bands[i > 0 ? i - 1 : 0];
-                float r = _bands[i < 3 ? i + 1 : 3];
-                blur[i] = (l + 2f * _bands[i] + r) / 4f;
-            }
-            for (int i = 0; i < 4; i++) _bands[i] = blur[i];
-            for (int i = 0; i < 4; i++)
-            {
-                float v = (float)Math.Pow(acc[i] * 9f, 0.5f);
-                if (v > _peak[i]) _peak[i] = v; else _peak[i] *= 0.995f;   // 慢速 AGC
-                float norm = _peak[i] < 0.0001f ? 0f : v / (_peak[i] * 1.05f);
-                if (norm < _bands[i]) _bands[i] += (norm - _bands[i]) * 0.20f;  // 释放：中间值
-                else _bands[i] += (norm - _bands[i]) * 0.62f;                    // 起音：中间值
-                if (_bands[i] < 0.02f) _bands[i] = 0.02f;
-                if (_bands[i] > 1f) _bands[i] = 1f;
-            }
+            if (tag == 3) return Marshal.PtrToStructure<float>(data + index * 4);
+            return Marshal.ReadInt16(data + index * 2) / 32768f;
         }
 
-        static void Fft(float[] re, float[] im)
+        static double[] Analyze(int rate)
         {
-            int n = re.Length;
-            for (int i = 1, j = 0; i < n; i++)
+            double[] pa = Power(_left);
+            double[] pb = Power(_right);
+            int[] edges = { 40, 250, 1000, 4000, 16000 };
+            double[] rms = new double[4];
+            for (int band = 0; band < 4; band++)
             {
-                int bit = n >> 1;
+                double power = 0;
+                int start = Math.Max(1, (int)Math.Ceiling(edges[band] * (double)SIZE / rate));
+                int end = Math.Min(SIZE / 2, (int)Math.Ceiling(edges[band + 1] * (double)SIZE / rate));
+                for (int i = start; i < end; i++) power += (pa[i] + pb[i]) * 0.5;
+                // Parseval：计入负频半轴与 Hann 窗平方增益，得到真实 RMS
+                double windowPower = 3.0 * (SIZE - 1) / 8;
+                rms[band] = Math.Sqrt(2 * power / (SIZE * windowPower));
+            }
+            return _levels.Map(rms, (double)SIZE / rate);
+        }
+
+        static void Emit(double[] levels)
+        {
+            Console.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                "{0:F4},{1:F4},{2:F4},{3:F4}", levels[0], levels[1], levels[2], levels[3]));
+        }
+
+        static double[] Power(double[] samples)
+        {
+            double[] re = new double[SIZE], im = new double[SIZE];
+            for (int i = 0; i < SIZE; i++)
+                re[i] = samples[i] * (0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (SIZE - 1)));
+            for (int i = 1, j = 0; i < SIZE; i++)
+            {
+                int bit = SIZE >> 1;
                 for (; (j & bit) != 0; bit >>= 1) j ^= bit;
                 j ^= bit;
-                if (i < j) { float t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+                if (i < j) { double t = re[i]; re[i] = re[j]; re[j] = t; }
             }
-            for (int len = 2; len <= n; len <<= 1)
+            for (int len = 2; len <= SIZE; len <<= 1)
             {
                 double ang = -2 * Math.PI / len;
-                float wr = (float)Math.Cos(ang), wi = (float)Math.Sin(ang);
-                for (int i = 0; i < n; i += len)
+                double c = Math.Cos(ang), s2 = Math.Sin(ang);
+                for (int start = 0; start < SIZE; start += len)
                 {
-                    float cr = 1f, ci = 0f;
+                    double wr = 1, wi = 0;
                     for (int k = 0; k < len / 2; k++)
                     {
-                        float ur = re[i + k], ui = im[i + k];
-                        float vr = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci;
-                        float vi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
-                        re[i + k] = ur + vr; im[i + k] = ui + vi;
-                        re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi;
-                        float ncr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = ncr;
+                        int even = start + k, odd = even + len / 2;
+                        double tr = re[odd] * wr - im[odd] * wi;
+                        double ti = re[odd] * wi + im[odd] * wr;
+                        re[odd] = re[even] - tr; im[odd] = im[even] - ti;
+                        re[even] += tr; im[even] += ti;
+                        double nr = wr * c - wi * s2;
+                        wi = wr * s2 + wi * c; wr = nr;
                     }
                 }
             }
+            for (int i = 0; i < SIZE; i++) re[i] = re[i] * re[i] + im[i] * im[i];
+            return re;
+        }
+    }
+
+    // 电平映射：不对称 AGC（快跟上/慢跟下）+ 软肩压缩。设计思路参考 SPW-island，独立实现。
+    sealed class Levels
+    {
+        const double NoiseFloor = 0.0003;
+        double _reference;
+        double _silent;
+
+        internal double[] Map(double[] rms, double frameSeconds)
+        {
+            double peak = 0;
+            foreach (double v in rms) if (v > peak) peak = v;
+            if (peak < NoiseFloor)
+            {
+                _silent += frameSeconds;
+                if (_silent >= 0.5) _reference = 0;
+                return new double[4];
+            }
+            _silent = 0;
+            double target = Math.Max(0.004, peak);
+            if (_reference == 0) _reference = target;
+            else
+            {
+                // 跟上强音 250ms、跟下弱音 4s：瞬态保留冲劲，稳态不顶满
+                double tau = target > _reference ? 0.25 : 4.0;
+                _reference += (target - _reference) * (1 - Math.Exp(-frameSeconds / tau));
+            }
+            double[] levels = new double[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (rms[i] < NoiseFloor) continue;
+                double rel = rms[i] / (_reference * 1.25);
+                // 软肩：稳态约 53%，瞬态更高，顶部渐近不削波
+                levels[i] = 1 - Math.Exp(-Math.Pow(rel, 1.2));
+            }
+            return levels;
         }
     }
 }
