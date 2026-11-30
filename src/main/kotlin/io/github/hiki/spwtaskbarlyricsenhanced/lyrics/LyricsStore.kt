@@ -184,6 +184,14 @@ object LyricsStore {
         if (evidence == 0L) return true
         return nanoClock() - evidence <= PLAYBACK_STALE_NANOS
     }
+    /**
+     * 位置累计推进次数。显示沿用它区分**真播放**（位置连续推进，1Hz 回调里
+     * 每秒都在动）与**假播放毛刺**（切音频设备时最多跳变 1 次就停）。
+     */
+    @Volatile
+    var playbackAdvanceCount: Long = 0L
+        private set
+
     val positionMs: Long get() = positionMsValue
 
     /**
@@ -408,6 +416,7 @@ object LyricsStore {
                 playingValue = true
             }
             playbackEvidenceAtNanos = nanoClock()
+            playbackAdvanceCount += 1
         }
         // 同值回调 = 宿主在说「位置没在走」（暂停、切音频设备后的假播放态）。
         // 此时绝不能继续外推：估算位置会在两次回调之间往前飘、又被下一次回调拽回，

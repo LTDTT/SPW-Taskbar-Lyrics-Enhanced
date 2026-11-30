@@ -596,6 +596,9 @@ private class TaskbarPane(
     /** 隐藏态里第一次看到播放证据的时刻（纳秒）；0 = 还没有候选。 */
     private var showCandidateNanos = 0L
 
+    /** 隐藏时的推进计数基准；显示沿要求其后位置累计推进 ≥2 次。 */
+    private var advanceCountAtHide = 0L
+
     /** 显示沿确认期：隐藏态须连续看到播放证据这么久才允许亮（防假播放毛刺闪现）。 */
     private val SHOW_SETTLE_NANOS = 300_000_000L
     private fun buildFrame(s: RenderSettings, dpiScale: Double, windowHeight: Int): FrameUpdate {
@@ -608,16 +611,23 @@ private class TaskbarPane(
         val nowNanos = System.nanoTime()
         if (s.autoHideWhenNoPlayback) {
             if (!LyricsStore.playingEffective) {
-                // 隐藏沿立即生效；顺带清掉显示沿的候选时刻
+                // 隐藏沿立即生效；记录此刻的推进计数，作为显示沿的基准
                 noPlaybackHidden = true
                 showCandidateNanos = 0L
+                advanceCountAtHide = LyricsStore.playbackAdvanceCount
                 return FrameUpdate(null, null)
             }
-            // 显示沿去抖：暂停后切音频设备时，宿主会打出「假播放」毛刺
-            // （isPlaying=true 或位置跳变一发），证据保鲜期内把窗口点亮、
-            // 过期又熄灭——肉眼就是「歌词闪现一下又消失」。隐藏态必须连续
-            // 看到播放证据满 SHOW_SETTLE_NANOS 才允许亮，毛刺活不过确认期。
+            // 显示沿确认：真正的播放 = 位置连续推进（1Hz 回调里位置在动）；
+            // 暂停后切音频设备的「假播放」毛刺只报一发 isPlaying=true、位置
+            // 根本不动（或只跳一下就停）。这里要求隐藏后**累计推进 ≥2 次**
+            // 才允许亮——单发毛刺无论多像真的都凑不齐两次推进。
+            // （v1.1.3 只做了 300ms 时间确认，而毛刺证据的保鲜期有几秒，
+            //   毛刺轻松活过确认期——所以那版没治住；这次改按「推进次数」判。）
             if (noPlaybackHidden) {
+                val advances = LyricsStore.playbackAdvanceCount - advanceCountAtHide
+                if (advances < 2) {
+                    return FrameUpdate(null, null)
+                }
                 if (showCandidateNanos == 0L) {
                     showCandidateNanos = nowNanos
                     return FrameUpdate(null, null)
