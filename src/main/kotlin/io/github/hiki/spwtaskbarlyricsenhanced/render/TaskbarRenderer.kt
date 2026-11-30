@@ -624,15 +624,16 @@ private class TaskbarPane(
             //   的真播放证据，isPlaying 毛刺一律不作数——毛刺最多跳 1 下就停，
             //   永远凑不齐两次推进。
             if (noPlaybackHidden) {
-                if (System.nanoTime() < LyricsStore.engineChurnUntilNanos) {
-                    val advances = LyricsStore.playbackAdvanceCount - advanceCountAtHide
-                    if (advances < 2) {
-                        if (!suppressLogged) {
-                            suppressLogged = true
-                            LyricsStore.trace("suppress-show")
-                        }
-                        return FrameUpdate(null, null)
+                if (System.nanoTime() < LyricsStore.engineChurnUntilNanos &&
+                    !LyricsStore.playbackEvidenceTrusted
+                ) {
+                    // 引擎扰动期且证据出生在扰动窗口内 = 假播放（切设备毛刺）。
+                    // 真播放的证据出生在扰动平息之后，不受影响、零延迟。
+                    if (!suppressLogged) {
+                        suppressLogged = true
+                        LyricsStore.trace("suppress-show")
                     }
+                    return FrameUpdate(null, null)
                 }
                 noPlaybackHidden = false
                 LyricsStore.trace("show")

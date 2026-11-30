@@ -205,8 +205,21 @@ object LyricsStore {
     var engineChurnUntilNanos: Long = 0L
         private set
 
+    @Volatile
     private var lastStateChangeAt = 0L
     private var stateChangeBurst = 0
+
+    /**
+     * 播放证据是否「出生在引擎扰动平息之后」。
+     *
+     * 事件追踪（v1.1.5 的现场日志）显示：在 SPW 音频引擎界面切输出设备时，
+     * 引擎会在约 80ms 内重建位置锚点，连打多发位置跳变——任何「次数型」
+     * 判据（如推进 ≥2 次）都会被引擎抖动刷穿。而假播放的全部信号都诞生在
+     * 状态机连打的窗口**之内**，真播放的证据则诞生在扰动平息**之后**。
+     * 因此：扰动平息 400ms 内诞生的播放证据一律不认。
+     */
+    val playbackEvidenceTrusted: Boolean
+        get() = playbackEvidenceAtNanos > lastStateChangeAt + 400_000_000L
 
     /** 播放状态机变化（Idle / Buffering / Ready / Ended）。 */
     fun onPlaybackStateChanged(state: PlaybackExtensionPoint.State) {
