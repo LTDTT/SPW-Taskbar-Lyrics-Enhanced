@@ -135,9 +135,13 @@ internal class RealSpectrumSource : VizSource {
             val fresh = nowMs - receivedAt < 400
             val dt = if (smoothAt == 0L) 16L else (nowMs - smoothAt).coerceIn(0L, 120L)
             smoothAt = nowMs
-            val k = (1.0 - kotlin.math.exp(-dt / 25.0)).toFloat()
             for (i in 0..3) {
                 val target = if (playing && fresh) sample[i] else 0f
+                // VU 弹道学：**起快落慢**——上升 45ms 跟住鼓点的冲劲，
+                // 下降 280ms 把帧间抖动磨平。上下都抹会迟钝、都不抹会抽搐，
+                // 不对称才是「有劲又顺滑」的那把钥匙。
+                val tau = if (target > smooth[i]) RISE_TAU_MS else FALL_TAU_MS
+                val k = (1.0 - kotlin.math.exp(-dt / tau)).toFloat()
                 smooth[i] += (target - smooth[i]) * k
                 out[i] = (smooth[i] * sensitivity).coerceIn(0f, 1f)
             }
@@ -155,6 +159,10 @@ internal class RealSpectrumSource : VizSource {
     companion object {
         /** 采集失败后的重试间隔（毫秒）。 */
         private const val RETRY_MS = 60_000L
+
+        /** 显示端弹道：上升快（跟鼓点）、下降慢（磨抖动）。 */
+        private const val RISE_TAU_MS = 45.0
+        private const val FALL_TAU_MS = 280.0
 
         /** 解析 `l0,l1,l2,l3` 行；READY/错误行等返回 null。 */
         fun parseLevels(line: String): FloatArray? {
