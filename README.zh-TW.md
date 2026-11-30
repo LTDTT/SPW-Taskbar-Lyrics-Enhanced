@@ -14,7 +14,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
-[![Release](https://img.shields.io/badge/release-v1.1.0-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.2-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
 [![Tests](https://img.shields.io/badge/tests-108%20passed-success.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced)
 
 [下載安裝](#安裝) · [設定說明](#設定說明) · [建置](#建置) · [常見問題](#常見問題)
@@ -54,7 +54,7 @@
 - 简体中文 / 繁體中文 / English / 跟隨系統，提示、狀態與「無歌詞」提示全部跟隨
 
 **音訊視覺化小工具**
-- **即時音訊頻譜**：WASAPI 迴環真實擷取（自研 .NET 小助手），4 根迷你頻譜條嵌入工作列歌詞視窗（樣式與幾何完全參考靈動詞島），可放置在**封面與歌詞中間 / 最左端 / 最右端**
+- **即時音訊頻譜**：WASAPI 迴環真實擷取（自研 .NET 小助手），1~9 根迷你頻譜條可調（峰值帽 / 漸層 / 輝光可選），可放置在**封面與歌詞中間 / 最左端 / 最右端**
 - 靈敏度與大小可調，配色支援跟隨主題 / 漸層 / **封面取色** / 自訂，柱子自帶輝光
 
 **修復與優化**

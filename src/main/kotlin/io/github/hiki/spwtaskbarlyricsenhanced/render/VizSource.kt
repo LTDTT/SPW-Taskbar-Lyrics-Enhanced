@@ -89,7 +89,7 @@ object VizLevels {
      * N 少时相邻频段合并，N 多时逐段展开。
      */
     fun aggregate(raw: FloatArray, n: Int): FloatArray {
-        if (n >= raw.size) return raw.copyOf()
+        if (n >= raw.size) return raw
         val out = FloatArray(n)
         for (i in 0 until n) {
             val a = i * raw.size / n
@@ -151,8 +151,9 @@ object VizBars {
         val now = System.nanoTime()
         val dt = if (peakNanos == 0L) 0.016 else ((now - peakNanos) / 1_000_000_000.0).coerceIn(0.0, 0.12)
         peakNanos = now
-        for (i in 0 until n) {
-            val v = levels[i].coerceIn(0f, 1f)
+        // 全 9 槽都衰减：柱数减少再增加时，隐藏槽位的旧峰值不会闪现
+        for (i in peaks.indices) {
+            val v = if (i < n) levels[i].coerceIn(0f, 1f) else 0f
             peaks[i] = if (v >= peaks[i]) v else (peaks[i] - GRAVITY * dt.toFloat()).coerceAtLeast(v)
         }
         val totalW = pitch * (n - 1) + barW
@@ -169,14 +170,19 @@ object VizBars {
                 g.color = Color(c.red, c.green, c.blue, 55)
                 g.fill(RoundRectangle2D.Double(bx - barW * 0.4, cy - barH / 2.0 - barW * 0.4, barW * 1.8, barH + barW * 0.8, barW, barW))
             }
-            // 渐变柱身（顶微亮、底本色）——cava / monstercat 的质感配方
+            // 渐变柱身（顶微亮、底本色）——cava / monstercat 的质感配方；
+            // 短柱（安静段）用纯色，省掉渐变 Paint 的每帧分配
             val topY = cy - barH / 2.0
-            g.paint = java.awt.LinearGradientPaint(
-                java.awt.geom.Point2D.Float(bx.toFloat(), topY.toFloat()),
-                java.awt.geom.Point2D.Float(bx.toFloat(), (topY + barH).toFloat()),
-                floatArrayOf(0f, 1f),
-                arrayOf(brighter(c, 0.28f), c)
-            )
+            if (barH < 3.0) {
+                g.color = c
+            } else {
+                g.paint = java.awt.LinearGradientPaint(
+                    java.awt.geom.Point2D.Float(bx.toFloat(), topY.toFloat()),
+                    java.awt.geom.Point2D.Float(bx.toFloat(), (topY + barH).toFloat()),
+                    floatArrayOf(0f, 1f),
+                    arrayOf(brighter(c, 0.28f), c)
+                )
+            }
             g.fill(
                 RoundRectangle2D.Double(
                     bx, topY, barW, barH, barW / 2.0, barW / 2.0

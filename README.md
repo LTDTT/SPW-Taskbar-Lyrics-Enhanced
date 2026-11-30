@@ -14,7 +14,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Salt Player](https://img.shields.io/badge/Salt%20Player-1.19.x-brightgreen.svg)](https://saltplayer.com)
-[![Release](https://img.shields.io/badge/release-v1.1.0-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.2-orange.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
 [![Tests](https://img.shields.io/badge/tests-108%20passed-success.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced)
 
 [下载安装](#安装) · [配置说明](#配置说明) · [构建](#构建) · [常见问题](#常见问题)
@@ -54,7 +54,7 @@
 - 简体中文 / 繁體中文 / English / 跟随系统，提示、状态与「无歌词」提示全部跟随
 
 **音频可视化小组件**
-- **实时音频频谱**：WASAPI 回环真实采集（自研 .NET 小助手），**按进程回环只抓播放器声音**（Win11，通知音不干扰），老系统自动回落全局回环；4 根迷你频谱条嵌入任务栏歌词窗口，可放置在**封面与歌词中间 / 最左端 / 最右端**
+- **实时音频频谱**：WASAPI 回环真实采集（自研 .NET 小助手），**按进程回环只抓播放器声音**（Win11，通知音不干扰），老系统自动回落全局回环；1~9 根迷你频谱条可调（峰值帽 / 渐变 / 辉光可选），可放置在**封面与歌词中间 / 最左端 / 最右端**
 - 灵敏度与大小可调，配色支持跟随主题 / 渐变 / **封面取色 / 封面莫奈 / 渐变莫奈** / 自定义，辉光可开关
 
 **修复与优化**
