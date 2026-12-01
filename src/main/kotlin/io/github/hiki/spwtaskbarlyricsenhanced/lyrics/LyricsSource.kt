@@ -36,6 +36,8 @@ object EmbeddedLyrics {
                 "flac" -> fromFlac(audioFile)
                 "mp3" -> fromId3(audioFile)
                 "m4a", "mp4", "aac" -> fromMp4(audioFile)
+                "dsf" -> fromDsf(audioFile)
+                "wav" -> fromWav(audioFile)
                 // ogg / opus / wv / ape 暂未实现；这些格式命中率低，后续按需补
                 else -> null
             }
@@ -137,61 +139,88 @@ object EmbeddedLyrics {
             val body = ByteArray(minOf(tagSize, MAX_ID3_BYTES))
             val read = readFully(input, body)
             if (read <= 0) return null
-
-            var off = 0
-            // v2.3/v2.4 的扩展头需要跳过
-            if ((flags and 0x40) != 0 && off + 4 <= read) {
-                // v2.3 的扩展头长度不含自身前 4 字节（v2.4 含且是 syncsafe）
-            off += if (major >= 4) syncSafe(body, off) else readBe32(body, off) + 4
-            }
-
-            var uslt: String? = null
-            var txxxLyrics: String? = null
-
-            while (off + FRAME_HEADER_SIZE <= read) {
-                val idBytes = body.decodeToString(off, off + 4)
-                if (idBytes[0] == '\u0000' || !idBytes.all { it.isLetterOrDigit() }) break
-
-                val frameSize = if (major >= 4) {
-                    syncSafe(body, off + 4)
-                } else {
-                    readBe32(body, off + 4)
-                }
-                if (frameSize <= 0 || off + FRAME_HEADER_SIZE + frameSize > read) break
-
-                val frame = off + FRAME_HEADER_SIZE
-                when (idBytes) {
-                    // SYLT 是带二进制时间戳的同步歌词：按文本解码会把时间戳字节
-                    // 当歌词挤进来，还会抢先占位挤掉真正的 USLT——直接跳过。
-                    "USLT" -> if (uslt == null) {
-                        // 编码(1) + 语言(3) + 描述(终止符) + 正文
-                        val encoding = body[frame].toInt() and 0xFF
-                        val afterLang = frame + 4
-                        val textStart = skipTerminated(body, afterLang, encoding)
-                        uslt = decode(body, textStart, frame + frameSize, encoding)
-                    }
-
-                    "TXXX" -> if (txxxLyrics == null) {
-                        val encoding = body[frame].toInt() and 0xFF
-                        val descStart = frame + 1
-                        val descEnd = indexOfTerminator(body, descStart, encoding)
-                        val desc = decode(body, descStart, descEnd, encoding)
-                        if (desc.lowercase().contains("lyric")) {
-                            txxxLyrics = decode(
-                                body,
-                                skipTerminated(body, descStart, encoding),
-                                frame + frameSize,
-                                encoding
-                            )
-                        }
-                    }
-                }
-
-                off += FRAME_HEADER_SIZE + frameSize
-            }
-
-            return (uslt ?: txxxLyrics)
+            return id3Lyrics(body, read, major, flags)
         }
+    }
+
+    /** DSF：完整 ID3v2 标签在文件尾部元数据区（定位见 [Id3Region]）。 */
+    private fun fromDsf(file: File): String? =
+        Id3Region.inDsf(file)?.let { id3FromTag(it) }
+
+    /** WAV：标签（如果有）在 RIFF 的 `id3 ` 块里。 */
+    private fun fromWav(file: File): String? =
+        Id3Region.inWav(file)?.let { id3FromTag(it) }
+
+    /** 从完整 ID3v2 标签字节（含 10 字节头）解析歌词——DSF / WAV 复用。 */
+    private fun id3FromTag(tag: ByteArray): String? {
+        if (tag.size < 10 || tag.decodeToString(0, 3) != "ID3") return null
+        val major = tag[3].toInt() and 0xFF
+        val flags = tag[5].toInt() and 0xFF
+        val tagSize = ((tag[6].toInt() and 0x7F) shl 21) or
+            ((tag[7].toInt() and 0x7F) shl 14) or
+            ((tag[8].toInt() and 0x7F) shl 7) or
+            (tag[9].toInt() and 0x7F)
+        val read = minOf(tagSize, tag.size - 10, MAX_ID3_BYTES)
+        if (read <= 0) return null
+        val body = tag.copyOfRange(10, 10 + read)
+        return id3Lyrics(body, read, major, flags)
+    }
+
+    /** ID3v2 帧遍历：USLT（同步歌词）优先，TXXX(lyric) 兜底。 */
+    private fun id3Lyrics(body: ByteArray, read: Int, major: Int, flags: Int): String? {
+        var off = 0
+        // v2.3/v2.4 的扩展头需要跳过
+        if ((flags and 0x40) != 0 && off + 4 <= read) {
+            // v2.3 的扩展头长度不含自身前 4 字节（v2.4 含且是 syncsafe）
+            off += if (major >= 4) syncSafe(body, off) else readBe32(body, off) + 4
+        }
+
+        var uslt: String? = null
+        var txxxLyrics: String? = null
+
+        while (off + FRAME_HEADER_SIZE <= read) {
+            val idBytes = body.decodeToString(off, off + 4)
+            if (idBytes[0] == '\u0000' || !idBytes.all { it.isLetterOrDigit() }) break
+
+            val frameSize = if (major >= 4) {
+                syncSafe(body, off + 4)
+            } else {
+                readBe32(body, off + 4)
+            }
+            if (frameSize <= 0 || off + FRAME_HEADER_SIZE + frameSize > read) break
+
+            val frame = off + FRAME_HEADER_SIZE
+            when (idBytes) {
+                // SYLT 是带二进制时间戳的同步歌词：按文本解码会把时间戳字节
+                // 当歌词挤进来，还会抢先占位挤掉真正的 USLT——直接跳过。
+                "USLT" -> if (uslt == null) {
+                    // 编码(1) + 语言(3) + 描述(终止符) + 正文
+                    val encoding = body[frame].toInt() and 0xFF
+                    val afterLang = frame + 4
+                    val textStart = skipTerminated(body, afterLang, encoding)
+                    uslt = decode(body, textStart, frame + frameSize, encoding)
+                }
+
+                "TXXX" -> if (txxxLyrics == null) {
+                    val encoding = body[frame].toInt() and 0xFF
+                    val descStart = frame + 1
+                    val descEnd = indexOfTerminator(body, descStart, encoding)
+                    val desc = decode(body, descStart, descEnd, encoding)
+                    if (desc.lowercase().contains("lyric")) {
+                        txxxLyrics = decode(
+                            body,
+                            skipTerminated(body, descStart, encoding),
+                            frame + frameSize,
+                            encoding
+                        )
+                    }
+                }
+            }
+
+            off += FRAME_HEADER_SIZE + frameSize
+        }
+
+        return (uslt ?: txxxLyrics)
     }
 
     // ── MP4 / M4A ───────────────────────────────────────────────────────────

@@ -309,6 +309,8 @@ object CoverArt {
         "flac" -> fromFlac(file)
         "mp3" -> fromId3(file)
         "m4a", "mp4", "aac" -> fromMp4Cover(file)
+        "dsf" -> fromDsfCover(file)
+        "wav" -> fromWavCover(file)
         else -> null
     }
 
@@ -374,25 +376,46 @@ object CoverArt {
             ) {
                 return null
             }
-            val version = head[3].toInt() and 0xFF
             val size = syncSafe(head, 6)
             if (size <= 0) return null
             val body = readFully(raf, size) ?: return null
-            var p = 0
-            while (p + 10 <= body.size) {
-                val id = String(body, p, 4, Charsets.ISO_8859_1)
-                if (id[0] == '\u0000') break
-                // v2.4 帧长是 syncsafe，v2.3 是普通大端
-                val frameSize = if (version >= 4) syncSafe(body, p + 4) else readU32(body, p + 4)
-                val dataStart = p + 10
-                if (frameSize <= 0 || dataStart + frameSize > body.size) break
-                if (id == "APIC") {
-                    return parseApic(body, dataStart, frameSize)
-                }
-                p = dataStart + frameSize
-            }
-            return null
+            return id3Cover(body, head[3].toInt() and 0xFF)
         }
+    }
+
+    /** DSF：完整 ID3v2 标签在文件尾部元数据区（定位见 [Id3Region]）。 */
+    private fun fromDsfCover(file: File): ByteArray? =
+        Id3Region.inDsf(file)?.let { id3CoverFromTag(it) }
+
+    /** WAV：标签（如果有）在 RIFF 的 `id3 ` 块里。 */
+    private fun fromWavCover(file: File): ByteArray? =
+        Id3Region.inWav(file)?.let { id3CoverFromTag(it) }
+
+    /** 从完整 ID3v2 标签字节（含 10 字节头）提取封面——DSF / WAV 复用。 */
+    private fun id3CoverFromTag(tag: ByteArray): ByteArray? {
+        if (tag.size < 10) return null
+        val version = tag[3].toInt() and 0xFF
+        val size = syncSafe(tag, 6)
+        if (size <= 0 || 10 + size > tag.size) return null
+        return id3Cover(tag.copyOfRange(10, 10 + size), version)
+    }
+
+    /** ID3v2 帧遍历：找 APIC。 */
+    private fun id3Cover(body: ByteArray, version: Int): ByteArray? {
+        var p = 0
+        while (p + 10 <= body.size) {
+            val id = String(body, p, 4, Charsets.ISO_8859_1)
+            if (id[0] == '\u0000') break
+            // v2.4 帧长是 syncsafe，v2.3 是普通大端
+            val frameSize = if (version >= 4) syncSafe(body, p + 4) else readU32(body, p + 4)
+            val dataStart = p + 10
+            if (frameSize <= 0 || dataStart + frameSize > body.size) break
+            if (id == "APIC") {
+                return parseApic(body, dataStart, frameSize)
+            }
+            p = dataStart + frameSize
+        }
+        return null
     }
 
     /**
