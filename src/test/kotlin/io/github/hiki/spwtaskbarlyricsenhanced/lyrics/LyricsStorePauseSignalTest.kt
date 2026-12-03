@@ -78,9 +78,21 @@ class LyricsStorePauseSignalTest {
     fun `explicit pause is recorded`() {
         LyricsStore.onSongChanged(item())
         LyricsStore.onIsPlayingChanged(true)
-        nowNanos += 500_000_000L
+        // 先走过「换曲窗口」——窗口内的 isPlaying=false 是宿主在换曲，不算用户暂停
+        nowNanos += 2_000_000_000L
         LyricsStore.onIsPlayingChanged(false)
         assertEquals(nowNanos, LyricsStore.userPausedAtNanos, "用户暂停必须打上标记")
+    }
+
+    @Test
+    fun `pause during a track switch is not a user pause`() {
+        // 宿主换曲时会先报 Idle（连带 isPlaying=false）。若当成用户暂停，
+        // 渲染器会立刻淡出、新歌再淡入 = 「点歌后卡一下才出现」。
+        LyricsStore.onSongChanged(item())
+        LyricsStore.onIsPlayingChanged(true)
+        nowNanos += 100_000_000L                 // 100ms：仍在换曲窗口内
+        LyricsStore.onIsPlayingChanged(false)
+        assertEquals(0L, LyricsStore.userPausedAtNanos, "换曲窗口内的暂停信号不能触发立即淡出")
     }
 
     @Test
@@ -98,6 +110,7 @@ class LyricsStorePauseSignalTest {
     fun `resume clears the pause mark`() {
         LyricsStore.onSongChanged(item())
         LyricsStore.onIsPlayingChanged(true)
+        nowNanos += 2_000_000_000L
         LyricsStore.onIsPlayingChanged(false)
         assertNotEquals(0L, LyricsStore.userPausedAtNanos)
         LyricsStore.onIsPlayingChanged(true)

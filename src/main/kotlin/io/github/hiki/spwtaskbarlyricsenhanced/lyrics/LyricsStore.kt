@@ -478,6 +478,7 @@ object LyricsStore {
         if (isPlaying) {
             hasPlayedEver = true
             userPausedAtNanos = 0L
+            Diag.mark("playing", "true")
             if (!playingValue) {
                 val now = nanoClock()
                 positionAtNanosValue = now
@@ -486,9 +487,17 @@ object LyricsStore {
                 playbackEvidenceAtNanos = now
             }
         } else {
-            // 宿主明确报「暂停」= 用户按的（或等价的显式动作）。
-            // 渲染器据此跳过 1.2s 宽限，立刻淡出。
-            userPausedAtNanos = nanoClock()
+            // ⚠️ 宿主在**换曲时也会报一次 isPlaying=false**（状态机 Idle 那条路径）。
+            // 那不是用户按暂停，但打上「显式暂停」标记会让渲染器**立刻淡出**，
+            // 新歌就绪后再淡入——观感正是「点歌后卡一下才出现」。
+            // 所以换曲窗口内的暂停信号一律不标；窗口外（真的按了暂停）才标。
+            val sinceSwitch = wallClock() - songChangedAtMs
+            if (sinceSwitch < SWITCH_PAUSE_WINDOW_MS) {
+                Diag.mark("playing", "false(switch ${sinceSwitch}ms, not user pause)")
+            } else {
+                userPausedAtNanos = nanoClock()
+                Diag.mark("playing", "false(user pause)")
+            }
         }
         playingValue = isPlaying
     }
@@ -807,6 +816,15 @@ object LyricsStore {
     /** 内嵌歌词失败后的重试节奏：每 4 秒一次，最多 5 次（约 20 秒后放弃）。 */
     private const val EMBEDDED_RETRY_INTERVAL_MS = 4_000L
     private const val MAX_EMBEDDED_RETRY = 5
+
+    /**
+     * 换曲后这个窗口内的 `isPlaying=false` 视为"宿主在换曲"，不是用户暂停。
+     *
+     * 宿主的状态机会在换曲时先报 Idle（连带 isPlaying=false），紧接着 Buffering/Ready。
+     * 如果把它当成"用户按了暂停"，渲染器会立刻淡出，新歌再淡入（0.3s + 0.3s），
+     * 用户看到的就是「点歌后卡一下才出现」——而程序预设切歌不走这条 Idle 序列时反而顺。
+     */
+    private const val SWITCH_PAUSE_WINDOW_MS = 800L
 
     /** 位置外推上限：超过这个时长就认为回调已经停了，不再往前推。 */
     private const val MAX_EXTRAPOLATION_MS = 2000L

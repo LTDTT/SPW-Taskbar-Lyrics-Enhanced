@@ -719,6 +719,12 @@ private class TaskbarPane(
         val key = update.key
         if (key != displayedKey) {
             displayedKey = key
+            // 诊断：接棒冻结真正结束的时刻（新内容落地）
+            if (diagHeldAt != 0L) {
+                Diag.mark("hold.end", "ms=${System.currentTimeMillis() - diagHeldAt} key=$key")
+                diagHeldAt = 0L
+            }
+            Diag.mark("frame.new", "key=$key")
             transition = if (!s.animateLineChange) {
                 null
             } else {
