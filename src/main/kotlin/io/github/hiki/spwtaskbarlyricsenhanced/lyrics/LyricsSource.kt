@@ -855,10 +855,17 @@ object SyllableSynthesizer {
     fun synthesize(text: String, startMs: Long, naturalEndMs: Long): List<LyricCell> {
         if (text.isEmpty()) return emptyList()
 
-        // 行与行之间可能有长间奏。如果直接铺满，最后一个字会长时间停住不动，
-        // 观感很差。这里给单个字设上限，超出的时间让扫描提前结束。
+        // 时间分配模型（用户反馈校准：快歌跟不上、慢歌超前）：
+        // · 演唱基本占满「本行开始 → 下一行开始前的换气」，所以从行距里扣掉
+        //   换气 [BREATH_MS]（随行距自适应收窄）——不扣的话行间空档被摊进
+        //   逐字进度，快歌整行系统性拖慢（跟不上唱的）；
+        // · 单字上限 [MAX_MS_PER_CHAR] 只用于**超长间奏**时提前收尾（不让
+        //   最后一个字冻住），上限放到 700ms 后慢歌长音不再被压缩（此前
+        //   400ms/字 会把慢歌压进过短窗口，高亮跑得比唱得快）。
+        val naturalSpan = (naturalEndMs - startMs).coerceAtLeast(1)
         val maxSpan = maxOf(MIN_LINE_SPAN_MS, text.length * MAX_MS_PER_CHAR)
-        val endMs = minOf(naturalEndMs, startMs + maxSpan).coerceAtLeast(startMs + 1)
+        val breath = minOf(BREATH_MS, naturalSpan / 4)
+        val endMs = (startMs + minOf(naturalSpan - breath, maxSpan)).coerceIn(startMs + 1, naturalEndMs)
 
         val weights = text.map { weight(it) }
         val totalWeight = weights.sum().coerceAtLeast(1)
@@ -881,7 +888,7 @@ object SyllableSynthesizer {
      * 把一段**有真实起止时间**的文本按字符权重切成逐字单元。
      *
      * 与 [synthesize] 的区别：时间来自歌词本身，不加上限——拖长音一唱三秒是事实，
-     * 合成器的「400ms/字」上限只适用于按字数猜的场合。
+     * 合成器的「700ms/字」上限只适用于按字数猜的场合。
      * [endMs] 不晚于 [startMs] 时给零时长单元（`WordScan` 把零时长整段计入）。
      */
     fun split(text: String, startMs: Long, endMs: Long): List<LyricCell> {
@@ -913,6 +920,11 @@ object SyllableSynthesizer {
         else -> 1                               // 标点
     }
 
-    private const val MAX_MS_PER_CHAR = 400L
+    /** 单字演唱时长上限（只在超长间奏时生效，覆盖慢歌长音的平均节拍）。 */
+    private const val MAX_MS_PER_CHAR = 700L
+
+    /** 行间换气/呼吸预留——从行距里扣掉，避免摊进逐字进度造成滞后。 */
+    private const val BREATH_MS = 350L
+
     private const val MIN_LINE_SPAN_MS = 800L
 }
