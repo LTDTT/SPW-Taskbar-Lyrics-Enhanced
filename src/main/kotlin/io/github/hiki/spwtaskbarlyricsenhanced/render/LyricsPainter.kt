@@ -61,6 +61,9 @@ private data class RowGeo(
  * `left/baseline`——这样同一行在整个过渡期间只栅格化一次，后面每帧只是换个
  * 变换把缓存好的掩膜贴上去。
  */
+/** 掩膜的留白：容 AA 溢出 + 阴影模糊半径。 */
+private const val MASK_PAD = 10
+
 private class Row(
     val text: String,
     val font: Font,
@@ -89,7 +92,7 @@ private class Row(
 )
 
 /** 掩膜缓存条目；阴影与掩膜同生命周期，懒生成。 */
-private class MaskEntry(val mask: BufferedImage) {
+private class MaskEntry(val mask: BufferedImage, val placeX: Int, val placeY: Int) {
     var shadow: BufferedImage? = null
 }
 
@@ -114,17 +117,13 @@ class LyricsPainter {
 
     private data class BaseFontKey(val requested: String, val bold: Boolean)
 
-    /** 字形掩膜缓存键。掩膜只随文字、字体、位置、布局缩放变化，不随扫描进度变化。 */
+    /** 字形掩膜缓存键。掩膜只随文字、字体、配色变化，不随扫描进度与**位置**变化（位置由贴图落位）。 */
     private data class MaskKey(
         val text: String,
-        val left: Int,
-        val baseline: Int,
         val family: String,
         val size: Float,
         val bold: Boolean,
         val color: Int,
-        val w: Int,
-        val h: Int,
         val gamma: Int,
         val lightOnDark: Boolean,
         val layoutMilli: Int,
@@ -692,21 +691,22 @@ class LyricsPainter {
         offsetY: Double = 0.0
     ) {
         if (row.text.isEmpty()) return
-        val mask = maskEntry(w, h, row, fg, gamma, lightOnDark, layout).mask
+        val entry = maskEntry(w, h, row, fg, gamma, lightOnDark, layout)
+        val mask = entry.mask
         val old = g.composite
 
         // 未唱底层：整行，fg × 0.60 × 元素不透明度
         g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.unsungAlpha.toFloat())
-        blit(g, mask, row.transform, offsetY)
+        blit(g, mask, placed(row.transform, entry), offsetY)
 
         // 已唱叠加层：合成后回到 fg × 0.90 × 元素不透明度
         if (row.overlayAlpha != null && row.sungPx > 0) {
-            drawScanOverlay(g, w, h, mask, row, offsetY)
+            drawScanOverlay(g, w, h, entry, row, offsetY)
         }
 
         // 长音强调：当前长音单元呼吸式增亮（只亮它那几个字）
         if (row.emphasisAmp > 0f && row.overlayAlpha != null) {
-            drawEmphasis(g, w, h, mask, row, offsetY)
+            drawEmphasis(g, w, h, entry, row, offsetY)
         }
         g.composite = old
     }
@@ -730,34 +730,49 @@ class LyricsPainter {
         g.drawImage(img, t, null)
     }
 
-    /** 取（或生成并缓存）某行的掩膜条目。 */
+    /**
+     * 取（或生成并缓存）某行的掩膜条目。
+     *
+     * 紧致栅格化：只画字形（+ [MASK_PAD] 留白），位置由 [MaskEntry.placeX]/[placeY]
+     * 在贴图时落位——位置不进键，背景收缩动画期间零重建。
+     */
     private fun maskEntry(
         w: Int, h: Int, row: Row, fg: Int, gamma: Double, lightOnDark: Boolean, layout: Double
     ): MaskEntry {
         val key = MaskKey(
-            row.text, row.left, row.baseline, row.font.family, row.font.size2D,
-            row.font.isBold, fg, w, h, (gamma * 1000).roundToInt(), lightOnDark,
+            row.text, row.font.family, row.font.size2D,
+            row.font.isBold, fg, (gamma * 1000).roundToInt(), lightOnDark,
             (layout * 1000).roundToInt(), maskGradA, maskGradB
         )
         cachedMask(key)?.let { return it }
 
-        val scratch = scratch(maskScratch, w, h).also { maskScratch = it }
-        val mg = scratch.createGraphics()
+        // 字形度量：紧致尺寸 = 文字宽 + 留白，行高 = 上下伸部 + 留白
+        val probe = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
+        probe.font = row.font
+        val metrics = probe.fontMetrics
+        probe.dispose()
+        val ascent = metrics.ascent
+        val descent = metrics.descent
+
+        val mw = (row.width + MASK_PAD * 2).coerceAtLeast(1)
+        val mh = (ascent + descent + MASK_PAD * 2).coerceAtLeast(1)
+        val out = BufferedImage(mw, mh, BufferedImage.TYPE_INT_ARGB)
+        val mg = out.createGraphics()
         try {
             mg.composite = AlphaComposite.Src
             mg.color = Color(0, 0, 0, 0)
-            mg.fillRect(0, 0, w, h)
+            mg.fillRect(0, 0, mw, mh)
             applyTextHints(mg)
             // 先画成白色，只用它的覆盖率；RGB 随后统一换成前景色
             mg.color = Color.WHITE
             mg.font = row.font
-            mg.drawString(row.text, row.left, row.baseline)
+            mg.drawString(row.text, MASK_PAD, MASK_PAD + ascent)
         } finally {
             mg.dispose()
         }
 
-        val pixels = IntArray(w * h)
-        scratch.getRGB(0, 0, w, h, pixels, 0, w)
+        val pixels = IntArray(mw * mh)
+        out.getRGB(0, 0, mw, mh, pixels, 0, mw)
         val lut = gammaLut(gamma, lightOnDark)
         val rgb = ((fg shr 16 and 0xFF) shl 16) or ((fg shr 8 and 0xFF) shl 8) or (fg and 0xFF)
         val gradOn = maskGradA != 0 && maskGradB != 0 && maskGradA != maskGradB
@@ -767,7 +782,7 @@ class LyricsPainter {
             val a = (pixels[i] ushr 24) and 0xFF
             val c = if (gradOn) {
                 // 渐变沿文字区横向铺开（行左缘 → 行右缘）
-                val t = (((i % w) - row.left).toFloat() / row.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val t = (((i % mw) - MASK_PAD).toFloat() / row.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                 val r = (gAr + (gBr - gAr) * t).toInt()
                 val gg = (gAg + (gBg - gAg) * t).toInt()
                 val b = (gAb + (gBb - gAb) * t).toInt()
@@ -777,12 +792,18 @@ class LyricsPainter {
             }
             pixels[i] = (lut[a] shl 24) or c
         }
-        val out = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
-        out.setRGB(0, 0, w, h, pixels, 0, w)
+        out.setRGB(0, 0, mw, mh, pixels, 0, mw)
 
-        val entry = MaskEntry(out)
+        val entry = MaskEntry(out, row.left - MASK_PAD, row.baseline - ascent - MASK_PAD)
         putMask(key, entry)
         return entry
+    }
+
+    /** 行变换 ∘ 落位平移（落位先作用于图像，行动画在外）。 */
+    private fun placed(at: AffineTransform?, entry: MaskEntry): AffineTransform {
+        val out = AffineTransform(at ?: AffineTransform())
+        out.translate(entry.placeX.toDouble(), entry.placeY.toDouble())
+        return out
     }
 
     private fun scratch(current: BufferedImage?, w: Int, h: Int): BufferedImage =
@@ -797,8 +818,9 @@ class LyricsPainter {
 
     /** 长音强调的增亮层：只裁当前单元的 x 区间，强度随长音进度呼吸。 */
     private fun drawEmphasis(
-        g: Graphics2D, w: Int, h: Int, mask: BufferedImage, row: Row, offsetY: Double
+        g: Graphics2D, w: Int, h: Int, entry: MaskEntry, row: Row, offsetY: Double
     ) {
+        val mask = entry.mask
         val base = row.overlayAlpha ?: return
         val amp = row.emphasisAmp.coerceIn(0f, 1f)
         if (amp <= 0.02f) return
@@ -819,14 +841,14 @@ class LyricsPainter {
 
         // 1) 辉光：柔和光晕（裁剪限定本字区间，不外溢邻字）
         g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (0.20f * amp))
-        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.16 * amp), offsetY - lift)
+        blit(g, mask, placed(scaled(row, cx, cy, 1.0 + 0.16 * amp), entry), offsetY - lift)
         // 2) 主体：放大 + 近不透明——严格盖住底层同字轮廓（无双重边缘），
         //    「顶出来」的观感由放大与亮度负责
         g.composite = AlphaComposite.getInstance(
             AlphaComposite.SRC_OVER,
             (0.92f * amp + 0.08f * (base * EMPHASIS_ALPHA).toFloat()).coerceIn(0f, 1f)
         )
-        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.09 * amp), offsetY - lift)
+        blit(g, mask, placed(scaled(row, cx, cy, 1.0 + 0.09 * amp), entry), offsetY - lift)
         g.clip = oldClip
         g.composite = old
     }
@@ -850,10 +872,11 @@ class LyricsPainter {
     private fun drawScanOverlay(
         g: Graphics2D,
         w: Int, h: Int,
-        mask: BufferedImage,
+        entry: MaskEntry,
         row: Row,
         offsetY: Double = 0.0
     ) {
+        val mask = entry.mask
         val alpha = row.overlayAlpha ?: return
         val oldComposite = g.composite
         val constant = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha.toFloat())
@@ -876,12 +899,12 @@ class LyricsPainter {
                 if (oldClip != null) clip.intersect(java.awt.geom.Area(oldClip))
                 g.clip = clip
                 g.composite = constant
-                blit(g, mask, row.transform, offsetY - lift)
+                blit(g, mask, placed(row.transform, entry), offsetY - lift)
                 g.clip = oldClip
             } else {
                 // 整行已唱，羽化区间落到窗口外，整幅画一遍即可
                 g.composite = constant
-                blit(g, mask, row.transform, offsetY - lift)
+                blit(g, mask, placed(row.transform, entry), offsetY - lift)
             }
             g.composite = oldComposite
             return
@@ -894,7 +917,7 @@ class LyricsPainter {
             lg.color = Color(0, 0, 0, 0)
             lg.fillRect(0, 0, w, h)
             lg.composite = constant
-            lg.drawImage(mask, 0, 0, null)
+            lg.drawImage(mask, entry.placeX, entry.placeY, null)
 
             // DstIn：目标（刚画上去的掩膜）乘以源的 alpha。
             // 整个矩形都被填充，所以全图都会被处理——不会出现
@@ -990,8 +1013,9 @@ class LyricsPainter {
         val old = g.composite
         for (row in rows) {
             if (row.text.isEmpty()) continue
+            val entry = maskEntry(w, h, row, fg, gamma, lightOnDark, layout)
             val shadow = shadowFor(w, h, row, fg, gamma, lightOnDark, layout)
-            val at = shadowShift(offsetY, shadowDy, row.transform)
+            val at = shadowShift(offsetY, shadowDy, placed(row.transform, entry))
             g.composite = if (row.shadowScale >= 1.0) {
                 AlphaComposite.SrcOver
             } else {
@@ -1026,28 +1050,31 @@ class LyricsPainter {
         val sigma = SHADOW_BLUR_RADIUS * 0.5 * layout
         val radius = boxRadiusFor(sigma)
 
-        val pixels = IntArray(w * h)
-        entry.mask.getRGB(0, 0, w, h, pixels, 0, w)
-        val alpha = IntArray(w * h)
+        // 紧致掩膜：模糊在字形尺寸上做（比整窗快一个量级），落位由贴图变换负责
+        val mw = entry.mask.width
+        val mh = entry.mask.height
+        val pixels = IntArray(mw * mh)
+        entry.mask.getRGB(0, 0, mw, mh, pixels, 0, mw)
+        val alpha = IntArray(mw * mh)
         for (i in pixels.indices) {
             alpha[i] = (pixels[i] ushr 24) and 0xFF
         }
 
         if (radius > 0) {
-            val tmp = IntArray(w * h)
+            val tmp = IntArray(mw * mh)
             repeat(3) {
-                boxBlurH(alpha, tmp, w, h, radius)
-                boxBlurV(tmp, alpha, w, h, radius)
+                boxBlurH(alpha, tmp, mw, mh, radius)
+                boxBlurV(tmp, alpha, mw, mh, radius)
             }
         }
 
-        val out = IntArray(w * h)
+        val out = IntArray(mw * mh)
         val scale = SHADOW_ALPHA * LINE_ELEMENT_OPACITY
         for (i in alpha.indices) {
             out[i] = ((alpha[i] * scale).roundToInt().coerceIn(0, 255)) shl 24
         }
-        val shadow = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
-        shadow.setRGB(0, 0, w, h, out, 0, w)
+        val shadow = BufferedImage(mw, mh, BufferedImage.TYPE_INT_ARGB)
+        shadow.setRGB(0, 0, mw, mh, out, 0, mw)
         entry.shadow = shadow
         return shadow
     }
