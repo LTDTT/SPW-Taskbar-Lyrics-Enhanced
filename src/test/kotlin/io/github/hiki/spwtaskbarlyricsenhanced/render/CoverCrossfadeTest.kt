@@ -56,4 +56,35 @@ class CoverCrossfadeTest {
         assertSame(a, mid.previous, "封面消失也要淡出，不硬摘")
         assertNotNull(fade.layers(null, nowNanos = 200_000_000L))
     }
+
+    @Test
+    fun `rebake of the same artwork snaps instead of fading`() {
+        val fade = CoverCrossfade(durationMs = 100)
+        val a = img()
+        val b = img() // 同一张图重新烘焙出的新位图（拖动大小/圆角）
+        fade.layers(a, nowNanos = 0L, key = "song-1")
+        fade.layers(a, nowNanos = 200_000_000L, key = "song-1") // 淡入完成
+
+        val swapped = fade.layers(b, nowNanos = 210_000_000L, key = "song-1")
+        assertSame(b, swapped.current)
+        assertNull(swapped.previous, "同一作品重烘焙不该起淡化")
+        assertEquals(
+            1f, swapped.mix, 0.01f,
+            "重烘焙必须立刻可见：起淡化会让画面落后滑块一步（拖动不跟手）"
+        )
+    }
+
+    @Test
+    fun `different artwork still crossfades`() {
+        val fade = CoverCrossfade(durationMs = 100)
+        val a = img()
+        val b = img()
+        fade.layers(a, nowNanos = 0L, key = "song-1")
+        fade.layers(a, nowNanos = 200_000_000L, key = "song-1")
+
+        val mid = fade.layers(b, nowNanos = 250_000_000L, key = "song-2")
+        assertSame(b, mid.current)
+        assertSame(a, mid.previous, "换歌仍然要旧出新入")
+        assertEquals(0f, mid.mix, 0.01f)
+    }
 }

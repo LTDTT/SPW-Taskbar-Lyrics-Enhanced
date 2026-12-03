@@ -42,7 +42,14 @@ data class LyricsFrame(
     val positionMs: Long,
     val lineStartMs: Long,
     val lineEndMs: Long,
-    val secondKind: SecondLineKind = SecondLineKind.NEXT
+    val secondKind: SecondLineKind = SecondLineKind.NEXT,
+    /**
+     * 封面所属的**作品身份**（歌曲 key）。
+     *
+     * 同一首歌重烘焙封面（拖动大小/圆角、换 DPI）时它不变——绘制端据此直接换图，
+     * 不起交叉淡化；换歌时才变。null 时退回按位图对象身份判断（测试/探针用）。
+     */
+    val coverKey: String? = null
 )
 
 /** 一行文字排好版之后的**栅格化几何**（未做缩放/位移动画）。 */
@@ -323,7 +330,7 @@ class LyricsPainter {
             }
 
             val cover = if (s.showCover) frame.cover else null
-            val fade = coverCrossfade.layers(cover, nowNanos)
+            val fade = coverCrossfade.layers(cover, nowNanos, frame.coverKey)
             if (fade.current != null || fade.previous != null) {
                 val size = LyricsLayout.coverSizePx(s, layout, boxH)
                 val gap = s.coverGap * layout

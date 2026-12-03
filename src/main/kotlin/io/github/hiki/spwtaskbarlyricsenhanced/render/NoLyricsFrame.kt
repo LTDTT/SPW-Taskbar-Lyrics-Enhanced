@@ -36,7 +36,8 @@ internal object NoLyricsFrame {
             positionMs = 0L,
             lineStartMs = 0L,
             lineEndMs = 1L,
-            secondKind = SecondLineKind.NEXT
+            secondKind = SecondLineKind.NEXT,
+            coverKey = song.key
         )
     }
 }

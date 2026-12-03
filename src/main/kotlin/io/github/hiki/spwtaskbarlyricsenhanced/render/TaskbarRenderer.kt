@@ -664,7 +664,8 @@ private class TaskbarPane(
             positionMs = position,
             lineStartMs = line.startMs,
             lineEndMs = line.endMs,
-            secondKind = selection.secondKind
+            secondKind = selection.secondKind,
+            coverKey = song.key
         )
         return FrameUpdate(frame, "${song.key}#${selection.index}#${selection.mainText}")
     }

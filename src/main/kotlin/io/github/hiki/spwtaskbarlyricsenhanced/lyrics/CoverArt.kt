@@ -45,23 +45,43 @@ object CoverArt {
     private val lock = Any()
 
     /**
-     * 时间源。测试用来推进「拖动去抖」的安静窗口。
+     * 「缩放后、未磨角」的正方形缓存，键 `path@size`。
      *
-     * 与 `LyricsStore.nanoClock/wallClock` 同一套做法：不给测试留口子的话，
-     * 「拖动期间复用旧图、安静后才重烘焙」这条只能靠手工点滑块验证。
+     * 拆出来的理由：拖「封面圆角」时边长不变，没必要时每一步都重新做一遍
+     * 多级 bicubic 重采样。热路径上的两个键（尺寸 / 圆角）各自独立命中。
      */
-    internal var clock: () -> Long = System::currentTimeMillis
-
-    /** 每首歌最近一次烘焙出的封面（任何尺寸），拖动期间拿它顶一下。 */
-    private val lastBakedBySong = HashMap<String, BufferedImage>()
-    private val lastBakeAtMs = HashMap<String, Long>()
-
-    /** 拖动「封面大小 / 圆角」时的安静窗口（毫秒），见 [forSong]。 */
-    private const val DRAG_QUIET_MS = 160L
+    private val scaledCache = object : LinkedHashMap<String, BufferedImage>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BufferedImage>?): Boolean =
+            size > MAX_ENTRIES
+    }
 
     private val cache = object : LinkedHashMap<String, BufferedImage?>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BufferedImage?>?): Boolean =
             size > MAX_ENTRIES
+    }
+
+    /**
+     * 已「居中裁正方形 + 转 INT_ARGB」的原图，按路径缓存。
+     *
+     * 以前每次缩放都要重新 `getSubimage` + `toArgb`（512² 的一份整图拷贝），
+     * 拖动封面大小时每步都要付一次这笔钱。
+     */
+    private val squareCache = object : LinkedHashMap<String, BufferedImage>(2, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BufferedImage>?): Boolean =
+            size > 4
+    }
+
+    /**
+     * 多级缩放的**中间层级**缓存，键 `path@width`。
+     *
+     * `scaleSquare` 是「反复减半直到 2 倍以内，最后一次缩到目标」。相邻的两个目标尺寸
+     * 会共享前面绝大多数层级（比如 50 与 46 都走 512→256→128→64），
+     * 记忆化之后拖动尺寸只需要算最后一步，**输出逐位不变**（同样的 resize 序列，
+     * 同样的 sharpen 判据）。
+     */
+    private val levelCache = object : LinkedHashMap<String, BufferedImage>(24, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BufferedImage>?): Boolean =
+            size > 24
     }
 
     /**
@@ -104,43 +124,31 @@ object CoverArt {
             // 原图由后台线程解码：没就绪先返回 null，解好后唤醒渲染线程补上，
             // 换歌不再因为大封面同步解码而顿一下。
             val source = sources.get(path) ?: return null
-            // ── 拖动「封面大小 / 圆角」时的去抖 ──────────────────────────
-            // 拖动会让目标边长每一步都变（实测 71 步里有 31 个不同尺寸），
-            // 每换一个尺寸都要重新缩放 + 8×8 超采样圆角，几毫秒到十几毫秒，
-            // 而且就发生在渲染线程上——用户看到的是「拖设置时封面和歌词一顿一顿」。
-            // 这里改成：**安静 160ms 之后**才按新尺寸重新烘焙；拖动期间先复用
-            // 上一张（被拉伸到新尺寸，最多糊 160ms，松手即清晰）。
-            // 注意不要把复用结果写进 cache：key 对应的是精确尺寸，写进去就再也不会重烘焙了。
-            val nowMs = clock()
-            val stale = lastBakedBySong[songKey]
-            if (stale != null && nowMs - (lastBakeAtMs[songKey] ?: 0L) < DRAG_QUIET_MS) {
-                return stale
+            // 缩放与圆角拆成两级缓存：
+            // - 拖「圆角」只走 roundCorners（只在四个角做 8×8 超采样，近乎免费）；
+            // - 拖「大小」才重新缩放一次。
+            // 早先是「每换一个尺寸/圆角都整图重算一遍」，拖动时每步 3~8ms。
+            val scaledKey = "$path@$targetSize"
+            var scaled = scaledCache[scaledKey]
+            if (scaled == null) {
+                scaled = runCatching { scaleSquare(path, source, targetSize) }.getOrNull() ?: return null
+                scaledCache[scaledKey] = scaled
             }
             // 缩放/磨角理论上也可能异常（超大图 OOM 等）：兜住，
             // 最坏是这首歌暂时没有封面，不能让渲染线程跟着挂掉。
-            val scaled = runCatching {
-                roundCorners(scaleSquare(source, targetSize), cornerRadius)
-            }.getOrNull()
-            cache[key] = scaled
-            if (scaled != null) {
-                lastBakedBySong[songKey] = scaled
-                lastBakeAtMs[songKey] = nowMs
-                if (lastBakedBySong.size > MAX_ENTRIES) {
-                    // 只作拖动兜底用，不需要精确淘汰：整体清掉重来最省事
-                    lastBakedBySong.clear()
-                    lastBakeAtMs.clear()
-                }
-            }
-            return scaled
+            val rounded = runCatching { roundCorners(scaled, cornerRadius) }.getOrNull()
+            cache[key] = rounded
+            return rounded
         }
     }
 
     fun clear() {
         synchronized(lock) {
             cache.clear()
+            scaledCache.clear()
+            squareCache.clear()
+            levelCache.clear()
             sources.clear()
-            lastBakedBySong.clear()
-            lastBakeAtMs.clear()
         }
     }
 
@@ -150,7 +158,13 @@ object CoverArt {
         val bytes = readEmbeddedPicture(file) ?: return null
         val raw = ImageIO.read(ByteArrayInputStream(bytes)) ?: return null
         val side = minOf(minOf(raw.width, raw.height), MAX_SOURCE_SIDE).coerceAtLeast(1)
-        return scaleSquare(raw, side)
+        val sx = (raw.width - side) / 2
+        val sy = (raw.height - side) / 2
+        val square = toArgb(raw.getSubimage(sx, sy, side, side))
+        // 顺手填进正方形缓存：这首歌唱起来时第一次取图就不用再裁一次
+        // （原图可能有 1500²，这里的缓存键是 ≤512 的那份裁剪结果）
+        synchronized(lock) { squareCache[file.path] = square }
+        return square
     }
 
     /**
@@ -181,8 +195,13 @@ object CoverArt {
         val total = samples * samples
         val rSquared = (r * r).toDouble()
 
+        // 只有四个角需要超采样：平直区域的覆盖率恒为 1，逐像素跑 64 次采样
+        // 纯属浪费（60×60 的封面是 23 万次判定，而真正需要的只有 4×r² 个像素）。
+        // 拖动「封面圆角」时每帧都会走这里，这一刀直接让它从毫秒级降到微秒级。
         for (y in 0 until h) {
+            if (y >= r && y < h - r) continue          // 中段整行都是平直区
             for (x in 0 until w) {
+                if (x >= r && x < w - r) continue      // 上下边带的中段也是平直区
                 var covered = 0
                 for (sy in 0 until samples) {
                     for (sx in 0 until samples) {
@@ -234,25 +253,29 @@ object CoverArt {
      * 反复减半能把每一级的采样范围收窄到 2×2，逐级累积后效果接近区域平均，
      * 肉眼上明显更锐利。
      */
-    private fun scaleSquare(src: BufferedImage, size: Int): BufferedImage {
+    private fun scaleSquare(path: String, src: BufferedImage, size: Int): BufferedImage {
         val side = minOf(src.width, src.height)
         if (side <= 0) {
             return BufferedImage(size.coerceAtLeast(1), size.coerceAtLeast(1), BufferedImage.TYPE_INT_ARGB)
         }
-        val sx = (src.width - side) / 2
-        val sy = (src.height - side) / 2
+        val square = squareCache.getOrPut(path) {
+            val sx = (src.width - side) / 2
+            val sy = (src.height - side) / 2
+            toArgb(src.getSubimage(sx, sy, side, side))
+        }
 
-        var current = toArgb(src.getSubimage(sx, sy, side, side))
         // 逐级减半，直到最后只剩一小步（不超过 2 倍）。
         //
         // 循环条件必须是 `> size * 2` 而不是 `/2 >= size`：
         // 后者在 800→400→200→100→50 时会停在 50，比目标 51 还小，
         // 于是又要放大回去，白白糊一层。
+        var current = square
         while (current.width > size * 2) {
-            current = resize(current, maxOf(size, current.width / 2))
+            val target = maxOf(size, current.width / 2)
+            current = level(path, current, target)
         }
         if (current.width != size) {
-            current = resize(current, size)
+            current = level(path, current, size)
         }
 
         // 缩得太狠时补一次轻微锐化。
@@ -264,6 +287,10 @@ object CoverArt {
             current
         }
     }
+
+    /** 一层缩放，按目标宽度记忆化。同一 `path@width` 的输入永远是同一张图。 */
+    private fun level(path: String, from: BufferedImage, target: Int): BufferedImage =
+        levelCache.getOrPut("$path@$target") { resize(from, target) }
 
     /**
      * 非锐化掩模（unsharp mask）：`结果 = 原图 + 强度 × (原图 − 3×3 均值)`。
