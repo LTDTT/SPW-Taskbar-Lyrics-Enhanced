@@ -496,6 +496,7 @@ private class TaskbarPane(
                     win.pushFrame(pixelsOf(canvas), windowAlpha)
                     recordAlpha(windowAlpha, nowNanos, surfaceAnimating)
                     lastBodyMs = (System.nanoTime() - nowNanos) / 1_000_000L
+                    dumpFrameIfRequested(canvas, frame, transition, nowNanos)
 
                     if (introPending && frame != null) {
                         // 时间线的原点挪到"画面刚落地"这一刻。
@@ -617,6 +618,33 @@ private class TaskbarPane(
 
     /** 上一帧的帧内工作耗时（build+paint+push，毫秒）。 */
     private var lastBodyMs = 0L
+
+    // ── 真帧捕获（诊断）：%TEMP% 下存在 dump-lyrics-frames.flag 时，
+    // 把每一帧画布写成 PNG（含过渡进度与位置），供离线逐帧差分定位「抽搐」。
+    private var dumpSeq = 0
+    private val dumpFlag = java.io.File(System.getProperty("java.io.tmpdir"), "dump-lyrics-frames.flag")
+
+    private fun dumpFrameIfRequested(
+        canvas: java.awt.image.BufferedImage?,
+        frame: LyricsFrame?,
+        transition: LineTransition?,
+        nowNanos: Long
+    ) {
+        try {
+            if (canvas == null || !dumpFlag.exists() || dumpSeq > 600) return
+            val dir = java.io.File(System.getProperty("java.io.tmpdir"), "lyrics-frames")
+            if (!dir.isDirectory && !dir.mkdirs()) return
+            dumpSeq++
+            val progress = transition?.state(nowNanos)?.raw ?: -1.0
+            val name = "f%04d-p%03d-t%d.png".format(
+                dumpSeq,
+                (progress * 100).toInt().coerceAtLeast(-1),
+                frame?.positionMs ?: -1L
+            )
+            javax.imageio.ImageIO.write(canvas, "png", java.io.File(dir, name))
+        } catch (_: Throwable) {
+        }
+    }
     private fun buildFrame(s: RenderSettings, dpiScale: Double, windowHeight: Int): FrameUpdate {
         // 一次快照取齐：换曲瞬间 song 与 lines 是分两次写的，分两次读可能拼出
         // 「新歌封面 + 旧歌歌词」的混合帧。
