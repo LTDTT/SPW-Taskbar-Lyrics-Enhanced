@@ -125,29 +125,14 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
     private var from = 0.0
     private var startNanos = 0L
 
-    /** 已输出的最大进度（输出端单调的锚）。 */
-    private var lastOutput = 0.0
-
-    /** 当前平滑器归属的行（行起点 ms）。换了就硬切。 */
-    private var lastLineKey = Long.MIN_VALUE
-
-    /** 当前应当画出来的进度。**输出端也单调**：已画的进度永不回落。 */
+    /** 当前应当画出来的进度。 */
     fun level(nowNanos: Long = System.nanoTime()): Double {
-        val raw = if (from == target) {
-            target
-        } else {
-            val elapsed = (nowNanos - startNanos) / 1_000_000.0
-            val t = (elapsed / durationMs.toDouble()).coerceIn(0.0, 1.0)
-            from + (target - from) * t
+        if (from == target) {
+            return target
         }
-        // 兜底单调（同一行内）：插值中途改 target、或 from 取了偏低的中间值，
-        // 都可能让输出在两帧之间回落——已亮的笔画再暗一下（用户实锤的抽搐形态）。
-        // 只允许经 reset()（换行/seek）重新归零。
-        if (raw < lastOutput) {
-            return lastOutput
-        }
-        lastOutput = raw
-        return raw
+        val elapsed = (nowNanos - startNanos) / 1_000_000.0
+        val t = (elapsed / durationMs.toDouble()).coerceIn(0.0, 1.0)
+        return from + (target - from) * t
     }
 
     /**
@@ -155,30 +140,10 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
      *
      * @param nowNanos 当前时刻；渲染循环里一帧只取一次，避免同一帧内算出两个进度
      */
-    fun retarget(to: Double, lineKey: Long, nowNanos: Long = System.nanoTime()) {
-        // 行身份下沉到平滑器本体：换行必然硬切。
-        // 过去的做法是在调用方比对 (起点,文本)，但离场行/提升行不同路径会用
-        // 不同帧调用，状态互相污染——离场行的 1.0 会把 lastOutput 顶死，
-        // 新行被单调拦截卡在 1.0，整行全亮。key 内置后每行独立、互不干扰。
-        if (lineKey != lastLineKey) {
-            lastLineKey = lineKey
-            reset()
-        }
+    fun retarget(to: Double, nowNanos: Long = System.nanoTime()) {
         val previous = target
         if (previous >= 0 && kotlin.math.abs(to - previous) < 1e-9) {
             return
-        }
-        // ── 逐字扫描**永不倒退**（同一行内）──────────────────────────────
-        // 位置回调的亚秒级校正（平滑锚定每次吸收 20% 纠偏）会让瞬时进度小幅
-        // 回抽 50~100ms——在长音字上就是扫描头倒退几像素：已唱的字又暗回去
-        // 一下、再重新点亮（用户实锤：「先点亮然后快速回溯，字的一部分暗了
-        // 一下」）。卡拉OK 语义里已唱部分不该退回去；倒退只经 reset 发生
-        // （换行 / seek 走的是硬切路径，不受此约束）。
-        if (previous >= 0 && to < previous) {
-            if (previous - to < 0.25) {
-                return
-            }
-            // 行内罕见大回落：硬同步到新值，绝不允许永久卡在高位
         }
         val continuous = previous >= 0 &&
             to >= previous - WordScan.BACKWARD_TOLERANCE &&
@@ -194,7 +159,6 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
     fun reset() {
         target = -1.0
         from = 0.0
-        lastOutput = 0.0
         startNanos = System.nanoTime()
     }
 }

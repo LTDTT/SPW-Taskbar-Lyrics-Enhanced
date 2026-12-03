@@ -1,7 +1,6 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.render
 
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell
-import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
 import java.awt.AlphaComposite
 import java.awt.BasicStroke
 import java.awt.Color
@@ -43,10 +42,7 @@ data class LyricsFrame(
     val positionMs: Long,
     val lineStartMs: Long,
     val lineEndMs: Long,
-    val secondKind: SecondLineKind = SecondLineKind.NEXT,
-
-    /** 下下句文本（预热用：换行帧要以次字号画它，提前在后台把掩膜建好）。 */
-    val nextNextText: String? = null
+    val secondKind: SecondLineKind = SecondLineKind.NEXT
 )
 
 /** 一行文字排好版之后的**栅格化几何**（未做缩放/位移动画）。 */
@@ -65,9 +61,6 @@ private data class RowGeo(
  * `left/baseline`——这样同一行在整个过渡期间只栅格化一次，后面每帧只是换个
  * 变换把缓存好的掩膜贴上去。
  */
-/** 掩膜的留白：容 AA 溢出 + 阴影模糊半径。 */
-private const val MASK_PAD = 10
-
 private class Row(
     val text: String,
     val font: Font,
@@ -96,7 +89,7 @@ private class Row(
 )
 
 /** 掩膜缓存条目；阴影与掩膜同生命周期，懒生成。 */
-private class MaskEntry(val mask: BufferedImage, val ascent: Int) {
+private class MaskEntry(val mask: BufferedImage) {
     var shadow: BufferedImage? = null
 }
 
@@ -121,13 +114,17 @@ class LyricsPainter {
 
     private data class BaseFontKey(val requested: String, val bold: Boolean)
 
-    /** 字形掩膜缓存键。掩膜只随文字、字体、配色变化，不随扫描进度与**位置**变化（位置由贴图落位）。 */
+    /** 字形掩膜缓存键。掩膜只随文字、字体、位置、布局缩放变化，不随扫描进度变化。 */
     private data class MaskKey(
         val text: String,
+        val left: Int,
+        val baseline: Int,
         val family: String,
         val size: Float,
         val bold: Boolean,
         val color: Int,
+        val w: Int,
+        val h: Int,
         val gamma: Int,
         val lightOnDark: Boolean,
         val layoutMilli: Int,
@@ -143,23 +140,15 @@ class LyricsPainter {
     private var shrinkLastNanos = 0L
     private var shrinkReady = false
 
-    // 长音强调 x 区间的按行缓存（LRU 表）。单条目会被换行过渡期的双文本
-    // 逐帧互踢——每帧重测两行（过渡 30+ 帧 × 2），改表后各自命中。
-    private val emphCache = LinkedHashMap<String, Pair<IntArray, IntArray>>()
+    // 长音强调 x 区间的按行缓存（text+font 变了才算一次）
+    private var emphText: String? = null
+    private var emphFont: Font? = null
+    private var emphX0 = IntArray(0)
+    private var emphX1 = IntArray(0)
 
     private var accentSrc: BufferedImage? = null
     private var accentColor: Color? = null
     private var accentTones: Monet.Tones? = null
-
-    // ── 掩膜预热：换行帧的零构建保障 ──────────────────────────────────
-    // 换行帧要画「提升行（主字号）+ 新进次行（次字号）」两副新掩膜——首次构建
-    // 撞在换行动画那一帧就是偶发抽搐。旧行显示期间有整行时长的预告期：
-    // 把下一句（未来主行）与下下句（未来次行）的掩膜在后台线程提前建好。
-    private val prewarmPool = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-        Thread(r, "lyrics-mask-prewarm").apply { isDaemon = true }
-    }
-    private val prewarmed = java.util.Collections.synchronizedSet(HashSet<String>())
-    private val prewarmInFlight = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** 当前帧封面（供 resolveForeground/渐变掩膜取莫奈色，paint() 开头刷新）。 */
     private var frameCover: BufferedImage? = null
@@ -189,9 +178,6 @@ class LyricsPainter {
      * （第一次目标必然是硬切，见 [ScanSmoother.retarget]）。
      */
     private val scanSmoother = ScanSmoother()
-
-    /** 上一帧扫描的行身份（行起点 + 文本）；换行时把平滑器硬切到新行。 */
-
 
     /*
      * 掩膜/字体缓存已移入伴生对象，跨窗格共享（见 companion）。
@@ -223,14 +209,6 @@ class LyricsPainter {
         offsetY: Double = 0.0,
         nowNanos: Long = System.nanoTime()
     ) {
-        val frameStartNanos = System.nanoTime()
-        var phaseNanos = frameStartNanos
-        fun lap(): Long {
-            val now = System.nanoTime()
-            val d = (now - phaseNanos) / 1_000_000L
-            phaseNanos = now
-            return d
-        }
         val w = image.width
         val h = image.height
         frameCover = frame.cover
@@ -370,9 +348,6 @@ class LyricsPainter {
                 g, h, boxH, frame, s, layout, textLeft, textRight, mainFont, secondFont,
                 transition, nowNanos
             )
-            val rowsMs = lap()
-            var shadowMs = 0L
-            var drawMs = 0L
 
             // ── 文字与阴影 ────────────────────────────────────────────────
             // 阴影必须在文字之前画，让它只加深背景，不改动文字本身的亮度。
@@ -383,11 +358,9 @@ class LyricsPainter {
                 if (s.showTextShadow) {
                     drawShadows(g, w, h, layout, rows, fg, gamma, lightOnDark, offsetY)
                 }
-                shadowMs = lap()
                 for (row in rows) {
                     drawRow(g, w, h, row, fg, gamma, lightOnDark, layout, offsetY)
                 }
-                drawMs = lap()
             } finally {
                 g.clip = oldClip
             }
@@ -399,19 +372,6 @@ class LyricsPainter {
                     VizLevels.levels(s), s, coverAccent(frame.cover),
                     accentTones
                 )
-            }
-
-            // 换行预告期预热（后台，每句话只提交一次）。
-            // 过渡期**不提交**：预热线程的构建会与换行动画抢 CPU，恰是抖动时刻；
-            // 过渡结束后再补（离下个换行点还有整行时长，来得及）。
-            if (transition == null) {
-                schedulePrewarm(frame, s, layout, mainFont, secondFont, fg, gamma, lightOnDark)
-            }
-
-            // 慢帧追踪（诊断）：超 25ms 记一笔；配合 line.change / mask.build 时间线定位
-            val frameTookMs = (System.nanoTime() - frameStartNanos) / 1_000_000L
-            if (frameTookMs >= 25L) {
-                LyricsStore.trace("render.slow " + frameTookMs + " rows=" + rowsMs + " shadow=" + shadowMs + " draw=" + drawMs)
             }
         } finally {
             g.dispose()
@@ -557,8 +517,7 @@ class LyricsPainter {
             g, frame, s, layout, mainFont, promotedGeo, promotedOpacity,
             transform(promotedScale, originX, rowSecond, promotedDy),
             promotedOpacity / LINE_ELEMENT_OPACITY,
-            scanFraction(s, frame, nowNanos),
-            st.fadeIn
+            scanFraction(s, frame, nowNanos)
         )
 
         // 3) 新第二行：从视口下方随 track 一起滚入，透明度保持静止值
@@ -611,20 +570,12 @@ class LyricsPainter {
         elementOpacity: Double,
         transform: AffineTransform?,
         shadowScale: Double,
-        scanFraction: Double?,
-        promoMix: Double = 1.0
+        scanFraction: Double?
     ): Row {
         // 已唱/未唱对比：扫描行把未唱压得更暗（0.44 而非 0.60），
-        // 配合提亮的叠加层，扫过/未扫的亮度差从 0.29 拉大到 ~0.51。
-        //
-        // ⚠️ 提升行（第二行→主行）必须**渐变**：一出现 scanFraction 就从 0.60
-        // 切到 0.44，会让正在提升的那一行的字「瞬间变暗 26%」——用户看到的
-        // 「换行第一个字抽搐」就是这个亮度断崖（现场帧实锤：108 → 31）。
-        // promoMix: 1 = 已是扫描态（0.44），0 = 仍是次行色（0.60）。
-        val mix = promoMix.coerceIn(0.0, 1.0)
-        val unsungRatio = SECONDARY_TEXT_RATIO +
-            ((if (scanFraction == null) SECONDARY_TEXT_RATIO else SCAN_UNSUNG_RATIO) - SECONDARY_TEXT_RATIO) * mix
-        val unsung = unsungRatio * elementOpacity
+        // 配合提亮的叠加层，扫过/未扫的亮度差从 0.29 拉大到 ~0.51
+        val unsung =
+            (if (scanFraction == null) SECONDARY_TEXT_RATIO else SCAN_UNSUNG_RATIO) * elementOpacity
         val overlay = WORD_SCAN_OVERLAY_ALPHA * (elementOpacity / LINE_ELEMENT_OPACITY)
         // 文本被省略号截断时，进度失去参照（原版此情形也只剩匀速可走）
         val fraction = if (geo.ellipsized) proportionalFraction(frame) else scanFraction
@@ -633,15 +584,11 @@ class LyricsPainter {
         } else {
             (fraction * geo.width).coerceIn(0.0, geo.width.toDouble())
         }
-        // 羽化half宽：小 sungPx 时也保持一条**连续算法**——
-        // 之前用 feather<0.5 切成「硬切裁剪」分支，与渐变路径的落点算法不同，
-        // 分支每帧切换会让已唱边界在两套算法间跳 = 视觉上的「回抽」。
-        // 现在统一走渐变路径，只把 half 宽夹在 [0.5, 0.12em] 内。
         val feather = minOf(
             WORD_SCAN_FEATHER_EM * s.fontSize * layout,
-            sungPx.coerceAtLeast(0.5),
-            (geo.width - sungPx).coerceAtLeast(0.5)
-        ).coerceAtLeast(0.5)
+            sungPx,
+            (geo.width - sungPx)
+        )
         val emph = if (scanFraction != null) longNoteEmphasis(g, frame, font, geo) else null
         return Row(
             geo.text, font, geo.left, geo.baseline, geo.width,
@@ -668,14 +615,13 @@ class LyricsPainter {
         if (idx < 0) return null
         val cell = frame.cells[idx]
         val duration = cell.endMs - cell.startMs
-        // 长音判定走语种规则（汉字/假名/谚文 ≥1s，字母 ≥1.2s，标点空白永不）
-        if (!LongToneRules.isLongTone(cell.text, duration)) return null
-        // 单元 x 区间按行缓存（LRU）：同一行几十帧只测一次，换行过渡期双文本互不干扰
-        val emphKey = frame.mainText + '\u0001' + font.size2D + '\u0001' + font.isBold + '\u0001' + frame.cells.size
-        var emphEntry = emphCache[emphKey]
-        if (emphEntry == null) {
-            val x0 = IntArray(frame.cells.size)
-            val x1 = IntArray(frame.cells.size)
+        if (duration < LONG_NOTE_MS || cell.text.isEmpty()) return null
+        // 单元 x 区间**按行缓存**：同一行几十帧只测一次，不再逐帧 stringWidth
+        if (frame.mainText != emphText || font !== emphFont) {
+            emphText = frame.mainText
+            emphFont = font
+            emphX0 = IntArray(frame.cells.size)
+            emphX1 = IntArray(frame.cells.size)
             g.font = font
             val fm = g.fontMetrics
             var cursor = 0
@@ -683,25 +629,16 @@ class LyricsPainter {
                 val c = frame.cells[i]
                 val off = frame.mainText.indexOf(c.text, cursor)
                 if (off < 0) {
-                    x0[i] = -1
-                    x1[i] = -1
+                    emphX0[i] = -1
+                    emphX1[i] = -1
                     continue
                 }
                 cursor = off + c.text.length
-                val sx = fm.stringWidth(frame.mainText.substring(0, off))
-                x0[i] = geo.left + sx
-                x1[i] = x0[i] + fm.stringWidth(c.text)
-            }
-            emphEntry = x0 to x1
-            emphCache[emphKey] = emphEntry
-            if (emphCache.size > 16) {
-                val oldest = emphCache.keys.iterator()
-                oldest.next()
-                oldest.remove()
+                val x0 = fm.stringWidth(frame.mainText.substring(0, off))
+                emphX0[i] = geo.left + x0
+                emphX1[i] = emphX0[i] + fm.stringWidth(c.text)
             }
         }
-        val emphX0 = emphEntry.first
-        val emphX1 = emphEntry.second
         if (idx >= emphX0.size || emphX0[idx] < 0) return null
         val u = (pos - cell.startMs).toDouble() / duration
         // 弧线 0..1：进拍升起、长音中段到顶、收尾回落（AMLL 式）
@@ -752,57 +689,21 @@ class LyricsPainter {
         offsetY: Double = 0.0
     ) {
         if (row.text.isEmpty()) return
-        val entry = maskEntry(w, h, row, fg, gamma, lightOnDark, layout)
-        val mask = entry.mask
+        val mask = maskEntry(w, h, row, fg, gamma, lightOnDark, layout).mask
         val old = g.composite
 
-        // 未唱底层：整行，fg × 0.60 × 元素不透明度。
-        //
-        // 长音强调单元内的底层**随呼吸强度平滑渐隐/渐显**（alpha × (1−amp)）：
-        // · 渐隐——强调词上浮（sungLift）放大后，未上浮的底层同字会从下缘露出
-        //   错位轮廓（重影），要让它退场；
-        // · 渐显——退场必须**连续**。瞬时挖除/弹回会让字面在结束时「啪」地
-        //   下移回原处（用户反馈的卡顿）。
-        val amp = row.emphasisAmp.coerceIn(0f, 1f)
-        val emphCell = row.overlayAlpha != null && row.emphasisX0 >= 0f && amp > 0f
-        if (emphCell) {
-            val x0 = row.emphasisX0.toInt()
-            val cellW = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
-            val oldClip = g.clip
-            // 单元区间矩形也随行变换走（clipShape），否则滚动途中挖错位置
-            val cellRect = clipShape(
-                java.awt.geom.Rectangle2D.Double(x0.toDouble(), 0.0, cellW.toDouble(), h.toDouble()),
-                row.transform, offsetY
-            )
-            // ① 单元之外照常
-            val outside = java.awt.geom.Area(oldClip)
-            outside.subtract(java.awt.geom.Area(cellRect))
-            g.clip = outside
-            g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.unsungAlpha.toFloat())
-            blit(g, mask, placed(row.transform, entry, row), offsetY)
-            // ② 单元之内：底层随强调强度渐隐（amp=1 时不可见，amp→0 时连续回到常态）
-            val inside = java.awt.geom.Area(oldClip)
-            inside.intersect(java.awt.geom.Area(cellRect))
-            g.clip = inside
-            g.composite = AlphaComposite.getInstance(
-                AlphaComposite.SRC_OVER,
-                (row.unsungAlpha * (1.0 - amp)).toFloat()
-            )
-            blit(g, mask, placed(row.transform, entry, row), offsetY)
-            g.clip = oldClip
-        } else {
-            g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.unsungAlpha.toFloat())
-            blit(g, mask, placed(row.transform, entry, row), offsetY)
-        }
+        // 未唱底层：整行，fg × 0.60 × 元素不透明度
+        g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.unsungAlpha.toFloat())
+        blit(g, mask, row.transform, offsetY)
 
         // 已唱叠加层：合成后回到 fg × 0.90 × 元素不透明度
         if (row.overlayAlpha != null && row.sungPx > 0) {
-            drawScanOverlay(g, w, h, entry, row, offsetY)
+            drawScanOverlay(g, w, h, mask, row, offsetY)
         }
 
         // 长音强调：当前长音单元呼吸式增亮（只亮它那几个字）
         if (row.emphasisAmp > 0f && row.overlayAlpha != null) {
-            drawEmphasis(g, w, h, entry, row, offsetY)
+            drawEmphasis(g, w, h, mask, row, offsetY)
         }
         g.composite = old
     }
@@ -814,21 +715,6 @@ class LyricsPainter {
      * 后者是窗口层面的偏移，不该被行缩放影响。写成 `AffineTransform(row.transform)`
      * 再 `.translate()` 的话会反过来（位移被缩放吃掉），两者不同。
      */
-    /**
-     * 把「未变换坐标系」里的裁剪矩形映射到贴图后的最终位置。
-     *
-     * 裁剪是用户空间的，而贴图带行变换（换行滚动/缩放）与整体位移——矩形必须
-     * 走同一条变换链，否则行还在滚动途中时裁剪停在最终位置、字形却在半路，
-     * 扫描层会在错误的 x 上被切开：换行落定的一瞬，切口与字形突然对齐，
-     * 就是「第一个字抽搐一下」的来源。
-     */
-    private fun clipShape(rect: java.awt.geom.Rectangle2D, at: AffineTransform?, offsetY: Double): java.awt.Shape {
-        val t = AffineTransform.getTranslateInstance(0.0, offsetY)
-        if (at != null) {
-            t.concatenate(at)
-        }
-        return t.createTransformedShape(rect)
-    }
     private fun blit(g: Graphics2D, img: BufferedImage, at: AffineTransform?, offsetY: Double = 0.0) {
         if (offsetY == 0.0) {
             if (at == null) g.drawImage(img, 0, 0, null) else g.drawImage(img, at, null)
@@ -841,102 +727,45 @@ class LyricsPainter {
         g.drawImage(img, t, null)
     }
 
-    /**
-     * 把「下一句（主字号）/ 下下句（次字号）」的掩膜与阴影提交后台预建。
-     *
-     * 只在缓存未命中时提交（每句各一次）；未来几秒才用到的东西绝不在
-     * 渲染线程上现建——换行帧因此零构建、零抽搐。
-     */
-    private fun schedulePrewarm(
-        frame: LyricsFrame, s: RenderSettings, layout: Double,
-        mainFont: Font, secondFont: Font, fg: Int, gamma: Double, lightOnDark: Boolean
-    ) {
-        val upcoming = listOf(frame.secondText to mainFont, frame.secondText to secondFont, frame.nextNextText to mainFont, frame.nextNextText to secondFont)
-        for (pair in upcoming) {
-            val text = pair.first
-            val font = pair.second
-            if (text.isNullOrBlank()) continue
-            // 去重键只认 text+font：颜色/渐变抖动（莫奈取色逐帧微变）不得反复
-            // 提交——曾经每帧 4 次提交 + 4 次文件 I/O，本身就是卡顿源
-            val key = text + font.size2D + font.isBold
-            if (!prewarmed.add(key)) continue
-
-            if (prewarmed.size > 256) {
-                prewarmed.clear()
-                prewarmed.add(key)
-            }
-            if (prewarmInFlight.get() >= 4) continue
-            prewarmInFlight.incrementAndGet()
-            val shadowToo = s.showTextShadow
-            prewarmPool.execute {
-                try {
-                    // 紧致掩膜与位置无关（v1.2.5）——落点随便取 (0,0) 也能进同一缓存
-                    val probe = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
-                    probe.font = font
-                    val width = probe.fontMetrics.stringWidth(text)
-                    probe.dispose()
-                    val row = Row(
-                        text, font, 0, 0, width.coerceAtLeast(1),
-                        1.0, 1.0, 0.0, 0.0, null, 1.0, -1f, -1f, 0f
-                    )
-                    val entry = maskEntry(0, 0, row, fg, gamma, lightOnDark, layout)
-                    if (shadowToo) {
-                        shadowFor(0, 0, row, fg, gamma, lightOnDark, layout)
-                    }
-
-                } catch (t: Throwable) {
-                    LyricsStore.trace("prewarm.fail " + t.javaClass.simpleName)
-                } finally {
-                    prewarmInFlight.decrementAndGet()
-                }
-            }
-        }
-    }
-
-    /**
-     * 取（或生成并缓存）某行的掩膜条目。
-     *
-     * 紧致栅格化：只画字形（+ [MASK_PAD] 留白），位置由 [MaskEntry.placeX]/[placeY]
-     * 在贴图时落位——位置不进键，背景收缩动画期间零重建。
-     */
+    /** 取（或生成并缓存）某行的掩膜条目。 */
     private fun maskEntry(
         w: Int, h: Int, row: Row, fg: Int, gamma: Double, lightOnDark: Boolean, layout: Double
     ): MaskEntry {
         val key = MaskKey(
-            row.text, row.font.family, row.font.size2D,
-            row.font.isBold, fg, (gamma * 1000).roundToInt(), lightOnDark,
+            row.text, row.left, row.baseline, row.font.family, row.font.size2D,
+            row.font.isBold, fg, w, h, (gamma * 1000).roundToInt(), lightOnDark,
             (layout * 1000).roundToInt(), maskGradA, maskGradB
         )
         cachedMask(key)?.let { return it }
 
-
-        // 字形度量：紧致尺寸 = 文字宽 + 留白，行高 = 上下伸部 + 留白
-        val probe = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
-        probe.font = row.font
-        val metrics = probe.fontMetrics
-        probe.dispose()
-        val ascent = metrics.ascent
-        val descent = metrics.descent
-
-        val mw = (row.width + MASK_PAD * 2).coerceAtLeast(1)
-        val mh = (ascent + descent + MASK_PAD * 2).coerceAtLeast(1)
-        val out = BufferedImage(mw, mh, BufferedImage.TYPE_INT_ARGB)
-        val mg = out.createGraphics()
+        val scratch = scratch(maskScratch, w, h).also { maskScratch = it }
+        // 文字包围盒：着色只处理这一块。整窗逐像素（宽任务栏可达数千 px）
+        // 在文字只占 1/10 时纯属浪费；包围盒外全部透明，结果逐像素一致。
+        var bx = 0
+        var by = 0
+        var bw = 1
+        var bh = 1
+        val mg = scratch.createGraphics()
         try {
             mg.composite = AlphaComposite.Src
             mg.color = Color(0, 0, 0, 0)
-            mg.fillRect(0, 0, mw, mh)
+            mg.fillRect(0, 0, w, h)
             applyTextHints(mg)
             // 先画成白色，只用它的覆盖率；RGB 随后统一换成前景色
             mg.color = Color.WHITE
             mg.font = row.font
-            mg.drawString(row.text, MASK_PAD, MASK_PAD + ascent)
+            mg.drawString(row.text, row.left, row.baseline)
+            val fm = mg.fontMetrics
+            bx = (row.left - 8).coerceIn(0, w - 1)
+            by = (row.baseline - fm.ascent - 8).coerceIn(0, h - 1)
+            bw = (fm.stringWidth(row.text) + 16).coerceAtMost(w - bx).coerceAtLeast(1)
+            bh = (fm.ascent + fm.descent + 16).coerceAtMost(h - by).coerceAtLeast(1)
         } finally {
             mg.dispose()
         }
 
-        val pixels = IntArray(mw * mh)
-        out.getRGB(0, 0, mw, mh, pixels, 0, mw)
+        val pixels = IntArray(bw * bh)
+        scratch.getRGB(bx, by, bw, bh, pixels, 0, bw)
         val lut = gammaLut(gamma, lightOnDark)
         val rgb = ((fg shr 16 and 0xFF) shl 16) or ((fg shr 8 and 0xFF) shl 8) or (fg and 0xFF)
         val gradOn = maskGradA != 0 && maskGradB != 0 && maskGradA != maskGradB
@@ -945,8 +774,9 @@ class LyricsPainter {
         for (i in pixels.indices) {
             val a = (pixels[i] ushr 24) and 0xFF
             val c = if (gradOn) {
-                // 渐变沿文字区横向铺开（行左缘 → 行右缘）
-                val t = (((i % mw) - MASK_PAD).toFloat() / row.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                // 渐变沿文字区横向铺开（行左缘 → 行右缘）；x 用包围盒内的真实列
+                val x = bx + (i % bw)
+                val t = ((x - row.left).toFloat() / row.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                 val r = (gAr + (gBr - gAr) * t).toInt()
                 val gg = (gAg + (gBg - gAg) * t).toInt()
                 val b = (gAb + (gBb - gAb) * t).toInt()
@@ -956,31 +786,13 @@ class LyricsPainter {
             }
             pixels[i] = (lut[a] shl 24) or c
         }
-        out.setRGB(0, 0, mw, mh, pixels, 0, mw)
+        val out = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+        out.setRGB(bx, by, bw, bh, pixels, 0, bw)
 
-        // 落点不入缓存：条目按「文字+字体」跨行共享，位置存进去会把先创建
-        // 它的那一行的位置冻住——别的位置的行复用时就贴回老位置（叠到封面上）
-        val entry = MaskEntry(out, ascent)
+        val entry = MaskEntry(out)
         putMask(key, entry)
         return entry
     }
-
-    /**
-     * 行变换 ∘ 落位平移（落位先作用于图像，行动画在外）。
-     *
-     * 落点 = 当前行的 (left, baseline) − 掩膜留白 —— **每帧从行算**，
-     * 绝不能从缓存条目取（条目共享，位置冻结会贴回老位置）。
-     */
-    private fun placed(at: AffineTransform?, entry: MaskEntry, row: Row): AffineTransform {
-        val out = AffineTransform(at ?: AffineTransform())
-        out.translate((row.left - MASK_PAD).toDouble(), (row.baseline - entry.ascent - MASK_PAD).toDouble())
-        return out
-    }
-
-    /** 当前行的掩膜落点（离屏合成用）。 */
-    private fun placeX(row: Row): Int = row.left - MASK_PAD
-
-    private fun placeY(entry: MaskEntry, row: Row): Int = row.baseline - entry.ascent - MASK_PAD
 
     private fun scratch(current: BufferedImage?, w: Int, h: Int): BufferedImage =
         if (current != null && current.width == w && current.height == h) {
@@ -994,9 +806,8 @@ class LyricsPainter {
 
     /** 长音强调的增亮层：只裁当前单元的 x 区间，强度随长音进度呼吸。 */
     private fun drawEmphasis(
-        g: Graphics2D, w: Int, h: Int, entry: MaskEntry, row: Row, offsetY: Double
+        g: Graphics2D, w: Int, h: Int, mask: BufferedImage, row: Row, offsetY: Double
     ) {
-        val mask = entry.mask
         val base = row.overlayAlpha ?: return
         val amp = row.emphasisAmp.coerceIn(0f, 1f)
         if (amp <= 0.02f) return
@@ -1007,28 +818,21 @@ class LyricsPainter {
         // 裁剪**严丝合缝**在单元区间：绝不外扩，邻字的边缘才不会被殃及
         val x0 = row.emphasisX0.toInt()
         val width = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
-        // 与外层视口裁剪取交集（setClip 是替换语义）；矩形随行变换走（clipShape）。
-        // 两层强调缩放取最大者做外接，保证辉光与主体都在切口内
-        val emphRect = java.awt.geom.Rectangle2D.Double(x0.toDouble(), 0.0, width.toDouble(), h.toDouble())
-        val emphClip = java.awt.geom.Area(
-            clipShape(emphRect, scaled(row, cx, cy, 1.0 + 0.16 * amp), offsetY - sungLift(row))
-        )
-        if (oldClip != null) emphClip.intersect(java.awt.geom.Area(oldClip))
-        g.clip = emphClip
+        g.clip = java.awt.Rectangle(x0, 0, width, h)
         // 与扫描层**同高**（只用行自身的 sungLift）：强调层不做额外位移。
         // 多出来的位移会让同一只字出现两个错位轮廓——重影的真正根源。
         val lift = sungLift(row)
 
         // 1) 辉光：柔和光晕（裁剪限定本字区间，不外溢邻字）
         g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (0.20f * amp))
-        blit(g, mask, placed(scaled(row, cx, cy, 1.0 + 0.16 * amp), entry, row), offsetY - lift)
+        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.16 * amp), offsetY - lift)
         // 2) 主体：放大 + 近不透明——严格盖住底层同字轮廓（无双重边缘），
         //    「顶出来」的观感由放大与亮度负责
         g.composite = AlphaComposite.getInstance(
             AlphaComposite.SRC_OVER,
             (0.92f * amp + 0.08f * (base * EMPHASIS_ALPHA).toFloat()).coerceIn(0f, 1f)
         )
-        blit(g, mask, placed(scaled(row, cx, cy, 1.0 + 0.09 * amp), entry, row), offsetY - lift)
+        blit(g, mask, scaled(row, cx, cy, 1.0 + 0.09 * amp), offsetY - lift)
         g.clip = oldClip
         g.composite = old
     }
@@ -1052,11 +856,10 @@ class LyricsPainter {
     private fun drawScanOverlay(
         g: Graphics2D,
         w: Int, h: Int,
-        entry: MaskEntry,
+        mask: BufferedImage,
         row: Row,
         offsetY: Double = 0.0
     ) {
-        val mask = entry.mask
         val alpha = row.overlayAlpha ?: return
         val oldComposite = g.composite
         val constant = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha.toFloat())
@@ -1067,12 +870,19 @@ class LyricsPainter {
         // 已唱部分轻微上浮（Apple Music 式）：扫描层整体上移一点点，
         // 羽化边界让它看起来像「唱到的字轻轻浮起」。
         val lift = sungLift(row)
-        // 单一路径：整行已唱就整幅画，否则统一走下面的渐变羽化。
-        // 不再按 feather<0.5 切「硬切裁剪」——两套算法的边界算法不同，
-        // 帧间切换会造成「已唱边界在两处跳」的回抽观感。
-        if (sungWidth >= fullWidth) {
-            g.composite = constant
-            blit(g, mask, placed(row.transform, entry, row), offsetY - lift)
+        if (feather < 0.5 || sungWidth >= fullWidth) {
+            if (sungWidth < fullWidth) {
+                val oldClip = g.clip
+                // 裁剪矩形要在**未变换**的坐标里，随后整幅一起做变换
+                g.clip = java.awt.Rectangle(row.left, 0, ceil(sungWidth).toInt(), h)
+                g.composite = constant
+                blit(g, mask, row.transform, offsetY - lift)
+                g.clip = oldClip
+            } else {
+                // 整行已唱，羽化区间落到窗口外，整幅画一遍即可
+                g.composite = constant
+                blit(g, mask, row.transform, offsetY - lift)
+            }
             g.composite = oldComposite
             return
         }
@@ -1084,7 +894,7 @@ class LyricsPainter {
             lg.color = Color(0, 0, 0, 0)
             lg.fillRect(0, 0, w, h)
             lg.composite = constant
-            lg.drawImage(mask, placeX(row), placeY(entry, row), null)
+            lg.drawImage(mask, 0, 0, null)
 
             // DstIn：目标（刚画上去的掩膜）乘以源的 alpha。
             // 整个矩形都被填充，所以全图都会被处理——不会出现
@@ -1180,9 +990,8 @@ class LyricsPainter {
         val old = g.composite
         for (row in rows) {
             if (row.text.isEmpty()) continue
-            val entry = maskEntry(w, h, row, fg, gamma, lightOnDark, layout)
             val shadow = shadowFor(w, h, row, fg, gamma, lightOnDark, layout)
-            val at = shadowShift(offsetY, shadowDy, placed(row.transform, entry, row))
+            val at = shadowShift(offsetY, shadowDy, row.transform)
             g.composite = if (row.shadowScale >= 1.0) {
                 AlphaComposite.SrcOver
             } else {
@@ -1217,31 +1026,28 @@ class LyricsPainter {
         val sigma = SHADOW_BLUR_RADIUS * 0.5 * layout
         val radius = boxRadiusFor(sigma)
 
-        // 紧致掩膜：模糊在字形尺寸上做（比整窗快一个量级），落位由贴图变换负责
-        val mw = entry.mask.width
-        val mh = entry.mask.height
-        val pixels = IntArray(mw * mh)
-        entry.mask.getRGB(0, 0, mw, mh, pixels, 0, mw)
-        val alpha = IntArray(mw * mh)
+        val pixels = IntArray(w * h)
+        entry.mask.getRGB(0, 0, w, h, pixels, 0, w)
+        val alpha = IntArray(w * h)
         for (i in pixels.indices) {
             alpha[i] = (pixels[i] ushr 24) and 0xFF
         }
 
         if (radius > 0) {
-            val tmp = IntArray(mw * mh)
+            val tmp = IntArray(w * h)
             repeat(3) {
-                boxBlurH(alpha, tmp, mw, mh, radius)
-                boxBlurV(tmp, alpha, mw, mh, radius)
+                boxBlurH(alpha, tmp, w, h, radius)
+                boxBlurV(tmp, alpha, w, h, radius)
             }
         }
 
-        val out = IntArray(mw * mh)
+        val out = IntArray(w * h)
         val scale = SHADOW_ALPHA * LINE_ELEMENT_OPACITY
         for (i in alpha.indices) {
             out[i] = ((alpha[i] * scale).roundToInt().coerceIn(0, 255)) shl 24
         }
-        val shadow = BufferedImage(mw, mh, BufferedImage.TYPE_INT_ARGB)
-        shadow.setRGB(0, 0, mw, mh, out, 0, mw)
+        val shadow = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+        shadow.setRGB(0, 0, w, h, out, 0, w)
         entry.shadow = shadow
         return shadow
     }
@@ -1353,10 +1159,6 @@ class LyricsPainter {
             scanSmoother.reset()
             return null
         }
-        // ── 换行硬切 ──────────────────────────────────────────────────
-        // 行身份由 ScanSmoother 自己维护（lineKey 内置），换行必然硬切、
-        // 行内严格单调——调用方无需再做比对。
-        // 行身份交给平滑器自己判（见 ScanSmoother.retarget 的 lineKey）
         val raw = WordScan.progress(frame, frame.mainText)
         if (raw == null) {
             // 没有字级数据：退回按行内时间匀速推进。
@@ -1369,7 +1171,7 @@ class LyricsPainter {
             scanSmoother.reset()
             return proportionalFraction(frame)
         }
-        scanSmoother.retarget(raw, frame.lineStartMs, nowNanos)
+        scanSmoother.retarget(raw, nowNanos)
         return scanSmoother.level(nowNanos)
     }
 
@@ -1548,14 +1350,9 @@ class LyricsPainter {
 
         /** 掩膜 LRU（含阴影）。LinkedHashMap 非线程安全，跨窗格访问必须带锁。 */
         private val maskCacheLock = Any()
-        // 容量教训（v1.2.11）：上限 12 时，每行预热的 2 条冷条目（下句/下下句，
-        // 要活到下个换行点才被消费）约 4~5 行就把缓存挤满——被逐出的正是即将
-        // 用到的条目，换行帧缓存未命中 → 现场重建 → 首字抽搐（每 4~5 行一次）。
-        // 活跃集只有 4~8 条；紧致掩膜每条几十 KB，上限给到 48（最坏 ~5MB）
-        // 让冷条目有 20+ 行的存活期，永远逐不到「未来」。
-        private val maskCache = object : LinkedHashMap<MaskKey, MaskEntry>(64, 0.75f, true) {
+        private val maskCache = object : LinkedHashMap<MaskKey, MaskEntry>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MaskKey, MaskEntry>?): Boolean =
-                size > 48
+                size > 20
         }
 
         /** 文本宽度 LRU：背景收缩每帧量宽太浪费，同一行量一次就够。 */

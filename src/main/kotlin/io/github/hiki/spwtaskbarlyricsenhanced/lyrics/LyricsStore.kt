@@ -205,46 +205,6 @@ object LyricsStore {
     var engineChurnUntilNanos: Long = 0L
         private set
 
-    /** 平滑锚定的纠偏吸收比例：小纠偏只吸收 20%（锯齿缩 5 倍、轨迹连续）。 */
-    private const val ANCHOR_SLEW = 0.2
-
-    /** 纠偏量达到此值视为 seek / 换曲，硬对齐。 */
-    private const val ANCHOR_SNAP_MS = 500L
-
-    /** seek 确认窗口时长（观测自宿主行为：确认前会补发一发旧时钟）。 */
-    private const val SEEK_ACK_WINDOW_NS = 2_500_000_000L
-
-    /** 确认窗口内判定「旧时钟」的偏离容差。 */
-    private const val SEEK_ACK_TOLERANCE_MS = 2_000L
-
-    /** 播放速率估计（倍速适配）；外推 = 锚点 + 流逝 × rate。 */
-    private val rateEstimator = PlaybackRateEstimator()
-
-    /** seek 确认窗口：截止时刻前大幅偏离 seek 目标的回调是旧时钟尾巴，直接丢。 */
-    @Volatile
-    private var pendingSeekUntilNanos = 0L
-
-    @Volatile
-    private var pendingSeekMs = 0L
-
-    /**
-     * 宿主明确报过「暂停」。暂停期间推进回调不得翻转播放态、不得移动锚点——
-     * 否则暂停后迟到的野回调会「推进即在播放」点亮状态再锚定，冻结失效。
-     */
-    @Volatile
-    private var userPaused = false
-
-    /** seek 后的首回调需要硬锚定（位置跳变不能当推进证据）。 */
-    @Volatile
-    private var seekPending = false
-
-    /** 连续同值回调计数（≥2 判定「位置没在走」）。 */
-    private var repeatCount = 0
-
-    /** 最近一次任何位置回调的发到时刻（区分「回调断了」与「回调在来但不动」）。 */
-    @Volatile
-    private var lastCallbackAtNanos = 0L
-
     @Volatile
     private var lastStateChangeAt = 0L
     private var stateChangeBurst = 0
@@ -264,12 +224,9 @@ object LyricsStore {
     /** 播放状态机变化（Idle / Buffering / Ready / Ended）。 */
     fun onPlaybackStateChanged(state: PlaybackExtensionPoint.State) {
         if (state == PlaybackExtensionPoint.State.Idle) {
-            // Idle 是状态机的常驻毛刺（现场日志：正常播放中也频繁出现），
-            // 只软暂停（不闩 userPaused），下一发位置推进即可自愈
-            onIsPlayingChanged(false, explicit = false)
+            onIsPlayingChanged(false)
         }
         val now = nanoClock()
-        trace("state:" + state.name)
         synchronized(lock) {
             if (lastStateChangeAt != 0L && now - lastStateChangeAt <= 1_200_000_000L) {
                 stateChangeBurst += 1
@@ -279,22 +236,10 @@ object LyricsStore {
             lastStateChangeAt = now
             if (stateChangeBurst >= 2) {
                 engineChurnUntilNanos = now + 6_000_000_000L
-                trace("churn-armed")
             }
         }
     }
 
-    /**
-     * 诊断追踪：只记事件类型与时间（不记歌词内容），追加到临时文件，
-     * 超 128KB 自动清空。排查「切设备闪现」这类时序问题的现场记录。
-     */
-    internal fun trace(event: String) {
-        try {
-            val f = java.io.File(System.getProperty("java.io.tmpdir"), "spw-taskbar-lyrics-events.log")
-            if (f.length() > 131_072) f.delete()
-            f.appendText((System.currentTimeMillis() % 1_000_000_000).toString() + " " + event + "\n")
-        } catch (_: Throwable) {}
-    }
 
     val positionMs: Long get() = positionMsValue
 
@@ -495,8 +440,7 @@ object LyricsStore {
         }
     }
 
-    fun onIsPlayingChanged(isPlaying: Boolean, explicit: Boolean = true) {
-        rateEstimator.discontinuity()
+    fun onIsPlayingChanged(isPlaying: Boolean) {
         // 暂停→恢复时，positionAtNanosValue 还停在暂停前最后一次位置回调的时刻。
         // 不刷新的话，estimatedPositionMs() 会把整段暂停时间也算进外推
         // （被 MAX_EXTRAPOLATION_MS 截到 2 秒），歌词会先跳两秒再被下一次回调拽回来。
@@ -507,110 +451,31 @@ object LyricsStore {
             // 等真实的位置推进来接力，避免恢复后歌词迟迟不出现。
             playbackEvidenceAtNanos = now
         }
-        val wasPlaying = playingValue
         playingValue = isPlaying
-        // 「显式暂停」只认 true→false 的转换：宿主初始化/中性态的 false 不是
-        // 用户暂停，不能闩住「推进即在播放」的自愈（插件中途安装时靠它补状态）
-        // userPaused 只认真实 isPlaying 回调的 true→false；状态机 Idle 毛刺
-        // （explicit=false，正常播放中成对出现——现场日志实锤）不许闩锁，
-        // 否则一次毛刺就把「推进即在播放」的自愈锁死，显隐随之翻车
-        userPaused = if (isPlaying) false else if (explicit) wasPlaying else userPaused
     }
 
     fun onPositionUpdated(position: Long) {
-        val now = nanoClock()
-        // seek 确认窗口（约 2.5s，容差 2s）：SPW 会在 seek 确认前补发一发旧时钟，
-        // 窗口内大幅偏离 seek 目标的回调直接丢弃，免得画面被拽回旧位置。
-        if (pendingSeekUntilNanos != 0L && now < pendingSeekUntilNanos &&
-            kotlin.math.abs(position - pendingSeekMs) > SEEK_ACK_TOLERANCE_MS
-        ) {
-            return
-        }
-        pendingSeekUntilNanos = 0L
-        val isSeek = seekPending
-        seekPending = false
-        // 推进判定：seek 的首回调不算推进（位置会跳变）；重复回调清零计数
-        val advanced = !isSeek && lastPositionMs >= 0 && position != lastPositionMs
-        if (advanced) {
-            repeatCount = 0
-        } else if (!isSeek && lastPositionMs >= 0) {
-            repeatCount += 1
-        } else {
-            repeatCount = 0
-        }
+        // 插件启动时可能错过 onIsPlayingChanged(true)。位置在推进，说明确实在播放。
+        // 暂停时宿主即使继续回调，位置也是同一个值，不会误判。
+        val advanced = lastPositionMs >= 0 && position != lastPositionMs
         lastPositionMs = position
         seenPositionCallback = true
-        lastCallbackAtNanos = now
         if (advanced) {
-            // 「推进即在播放」只在未被显式暂停时成立：暂停后迟到的野回调
-            // 不许借推进翻转播放态（否则暂停冻结失效）
-            if (!playingValue && !userPaused) {
+            if (!playingValue) {
                 playingValue = true
             }
-            playbackEvidenceAtNanos = now
+            playbackEvidenceAtNanos = nanoClock()
             playbackAdvanceCount += 1
         }
-        // 单次同值回调 = 位置取整/量化抖动（没走满一格），继续外推、不碰锚点；
-        // 连续两次同值才认定「位置真没在走」（暂停、假播放），冻结外推。
-        // （旧行为遇一次同值就冻结 1 秒，锯齿卡顿的来源之一。）
-        positionAdvancing = advanced || repeatCount < 2
-
-        when {
-            // seek：硬锚定（含暂停中的拖动进度），并断开速率样本连续性
-            isSeek -> {
-                rateEstimator.discontinuity()
-                positionMsValue = position
-                positionAtNanosValue = now
-            }
-            // 暂停冻结：**任何**回调都不许移动锚点、抖动画面（锚点未初始化时采纳一次）
-            userPaused || !playingValue -> {
-                if (positionAtNanosValue == 0L) {
-                    positionMsValue = position
-                    positionAtNanosValue = now
-                }
-            }
-            // 正常推进：采样速率 + 平滑锚定（消除 1Hz 回调的硬回拽锯齿与平均滞后）
-            advanced -> {
-                rateEstimator.onAdvance(position, now)
-                smoothAnchor(position, now)
-            }
-            // 连续停滞 / 锚点未初始化：硬锚定；单次量化重复且在播放：不碰锚点。
-            repeatCount >= 2 || positionAtNanosValue == 0L -> {
-                positionMsValue = position
-                positionAtNanosValue = now
-            }
-        }
+        // 同值回调 = 宿主在说「位置没在走」（暂停、切音频设备后的假播放态）。
+        // 此时绝不能继续外推：估算位置会在两次回调之间往前飘、又被下一次回调拽回，
+        // 表现就是「歌词反复滚到下一句再跳回上一句」。
+        positionAdvancing = advanced
+        positionMsValue = position
         // 顺带兜一次内嵌歌词：没拿到就会停在「累加模式」，第二行永远是空的
         retryEmbeddedIfNeeded()
-    }
-
-    /**
-     * 平滑锚定（用户反馈：不够顺滑、略微滞后）。
-     *
-     * SPW 的位置回调 1Hz 一发，直接硬锚定会在每发回调把外推线拽回报告值；
-     * 而报告普遍比真实播放滞后一拍（管线延迟 / 位置取整）——每秒一次的
-     * 「回拽」造成肉眼可见的锯齿，拽回后从滞后的锚点起步又形成平均滞后。
-     *
-     * 这里只吸收纠偏量的 [ANCHOR_SLEW]（20%）：锯齿幅度缩小 5 倍、轨迹连续，
-     * 同时保留对真实漂移的持续校正；报告滞后的一拍不再拖住时间轴（外推线
-     * 保持在报告值前方约 80% 滞后量处，更贴近真实演唱）。
-     * 大跳变（≥ [ANCHOR_SNAP_MS]）视为 seek，硬对齐。
-     */
-    private fun smoothAnchor(position: Long, now: Long) {
-        val at = positionAtNanosValue
-        if (at == 0L) {
-            positionMsValue = position
-            positionAtNanosValue = now
-            return
-        }
-        val expected = positionMsValue + ((now - at) / 1_000_000.0 * rateEstimator.rate).toLong()
-        val delta = position - expected
-        if (kotlin.math.abs(delta) >= ANCHOR_SNAP_MS) {
-            positionMsValue = position
-        } else {
-            positionMsValue = expected + (delta * ANCHOR_SLEW).toLong()
-        }
-        positionAtNanosValue = now
+        // 记下这次的系统时刻：SPW 每秒才回调一次，两次之间要靠外推补出平滑进度
+        positionAtNanosValue = nanoClock()
     }
 
     /**
@@ -618,12 +483,7 @@ object LyricsStore {
      */
     fun onSeekTo(position: Long) {
         lastPositionMs = -1L
-        seekPending = true
-        rateEstimator.discontinuity()
         onPositionUpdated(position)
-        // 确认窗口登记（必须在内部调用**之后**：否则 seek 自己那发回调就把窗口清了）
-        pendingSeekMs = position
-        pendingSeekUntilNanos = nanoClock() + SEEK_ACK_WINDOW_NS
         // seek 后到下一次「推进」证据之间也允许外推，否则拖动进度条后
         // 歌词会停一秒多才开始动。
         positionAdvancing = true
@@ -644,15 +504,7 @@ object LyricsStore {
         // · playingEffective——播放证据过期（切音频设备后的「假播放」）就当没在播放；
         // · positionAdvancing——宿主连续报同一个位置就是在说「没在走」，再外推
         //   就会在回调间隙往前飘、又被拽回，歌词反复横跳。
-        if (!playingValue) {
-            return base
-        }
-        // 冻结判定只认「回调仍在来、但位置连续不动」（切设备假播放，位置真停）；
-        // 回调干旱（宿主偶发跳发/合并回调）绝不冻结——冻结再蹦回来会让换行
-        // 迟到近一秒、新行带着错误扫描状态滚入（现场实锤：あぶく 迟到 1003ms）。
-        val callbacksFresh = lastCallbackAtNanos != 0L &&
-            nanoClock() - lastCallbackAtNanos <= 1_500_000_000L
-        if (callbacksFresh && !positionAdvancing) {
+        if (!playingEffective || !positionAdvancing) {
             return base
         }
         val at = positionAtNanosValue
@@ -663,9 +515,7 @@ object LyricsStore {
         if (elapsed <= 0L) {
             return base
         }
-        // 速率感知外推：倍速播放时位置推进快于墙钟，乘 rate 才贴唱
-        val scaled = (elapsed * rateEstimator.rate).toLong()
-        return base + scaled.coerceAtMost(MAX_EXTRAPOLATION_MS)
+        return base + elapsed.coerceAtMost(MAX_EXTRAPOLATION_MS)
     }
 
     fun clear() {
@@ -690,12 +540,6 @@ object LyricsStore {
             settleScheduler = defaultSettleScheduler
             embeddedRetryCount = 0
             embeddedRetryAtMs = 0L
-            seekPending = false
-            repeatCount = 0
-            userPaused = false
-            pendingSeekUntilNanos = 0L
-            pendingSeekMs = 0L
-            rateEstimator.reset()
             songRevisionValue++
             lyricsRevisionValue++
         }

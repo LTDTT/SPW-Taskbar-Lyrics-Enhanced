@@ -105,45 +105,6 @@ private class TaskbarPane(
     /** 上一次真正显示出来的内容，淡出期间靠它把最后一帧画完。 */
     private var lastContent: LyricsFrame? = null
 
-    // ── 透明度留档（自检用） ─────────────────────────────────────────────
-    // `UpdateLayeredWindow` 的 alpha 写进去就取不出来，PrintWindow 读到的又是
-    // 合成**前**的内容（每像素恒 255），所以想证明淡入淡出真的发生过，
-    // 只能在这里留一份记录。只在数值真的变了才写：静止时一次都不写，
-    // 一次 300ms 的淡变最多也就几十次。
-    private val traceLock = Any()
-    private val traceAlpha = IntArray(TRACE_CAPACITY)
-    private val traceAt = LongArray(TRACE_CAPACITY)
-    private var traceCount = 0
-
-    /**
-     * @param force true 时无条件记一条。淡变进行中要逐帧留档：
-     *     那样才能连**起点那一帧**一起读到，从而在探针里和理论曲线对表。
-     *     平时去重是为了静止时不产生无意义的写入。
-     */
-    private fun recordAlpha(alpha: Int, nowNanos: Long, force: Boolean = false) {
-        synchronized(traceLock) {
-            val last = if (traceCount == 0) -1 else traceAlpha[(traceCount - 1) % TRACE_CAPACITY]
-            if (force || last != alpha) {
-                val slot = traceCount % TRACE_CAPACITY
-                traceAlpha[slot] = alpha
-                traceAt[slot] = nowNanos
-                traceCount++
-            }
-        }
-    }
-
-    /** 自检/探针用：最近记录的窗口整体透明度变化，按时间升序。 */
-    fun alphaTrace(): List<TaskbarRenderer.AlphaSample> = synchronized(traceLock) {
-        val available = minOf(traceCount, TRACE_CAPACITY)
-        val out = ArrayList<TaskbarRenderer.AlphaSample>(available)
-        for (i in 0 until available) {
-            // 已写满时，下一个要被覆盖的位置就是最老的那条
-            val slot = if (traceCount <= TRACE_CAPACITY) i else (traceCount + i) % TRACE_CAPACITY
-            out.add(TaskbarRenderer.AlphaSample(traceAt[slot], traceAlpha[slot]))
-        }
-        out
-    }
-
 
 
     /**
@@ -474,14 +435,6 @@ private class TaskbarPane(
                     val fadeDy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
 
                     val active = advance(update, current)
-                    // 轻量位置追踪（内存环形缓冲，零 I/O）：只记切换窗口附近的帧
-                    if (frame != null) {
-                        val posNow = frame.positionMs
-                        if (posNow in 55_000L..62_000L) {
-                            posTrace.add(longArrayOf(posNow, System.nanoTime() / 1_000_000L))
-                            if (posTrace.size > 3000) posTrace.removeAt(0)
-                        }
-                    }
                     if (frame != null) {
                         lastContent = frame
                         painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
@@ -502,8 +455,6 @@ private class TaskbarPane(
                     // 整体透明度交给分层窗口自己的 SourceConstantAlpha：由 DWM 合成，
                     // 不必为了淡出去重画任何像素
                     win.pushFrame(pixelsOf(canvas), windowAlpha)
-                    recordAlpha(windowAlpha, nowNanos, surfaceAnimating)
-                    lastBodyMs = (System.nanoTime() - nowNanos) / 1_000_000L
 
                     if (introPending && frame != null) {
                         // 时间线的原点挪到"画面刚落地"这一刻。
@@ -516,8 +467,8 @@ private class TaskbarPane(
 
                     // 过渡进行中按动画帧率走；完全看不见之后退回最省的节拍，
                     // 显示中但没有动画时走中间的省电节拍。
-                    // 逐字扫描是**持续动画**——不算进 animating 的话，播放中会掉到
-                    // 30fps 的省电节拍，逐字推进肉眼可见地一顿一顿（用户反馈的不顺滑）
+                    // 逐字扫描是持续动画：不计入 animating 的话，播放中会掉进
+                    // 30fps 省电档，逐字推进肉眼可见地一顿一顿。
                     val animating = active != null || surfaceAnimating ||
                         (current.wordScanning && LyricsStore.playingEffective)
                     // 有东西在动（或者画面还亮着）才占用整机 1ms 定时器。
@@ -603,8 +554,12 @@ private class TaskbarPane(
     }
 
     /** 抑制期间是否已记录过一次诊断日志（防每帧刷屏）。 */
-    private var suppressLogged = false
 
+    /** 本轮「没在播放」的起始时刻；0 = 证据还新鲜。 */
+    private var notPlayingSinceNanos = 0L
+
+    /** 隐藏沿宽限：播放证据连续为假这么久才真隐藏（防状态毛刺闪断）。 */
+    private val HIDE_GRACE_NANOS = 1_200_000_000L
     /** 「无播放隐藏」是否处于隐藏态（显示沿去抖用）。 */
     private var noPlaybackHidden = true
 
@@ -613,56 +568,7 @@ private class TaskbarPane(
 
     /** 显示沿确认期：隐藏态须连续看到播放证据这么久才允许亮（防假播放毛刺闪现）。 */
     private val SHOW_SETTLE_NANOS = 300_000_000L
-
-    /** 隐藏沿宽限：playingEffective 连续为假这么久才真隐藏（防状态毛刺闪断抽搐）。 */
-    private val HIDE_GRACE_NANOS = 1_200_000_000L
-
-    /** 本轮「没在播放」的起始时刻；0 = 证据还新鲜。 */
-    private var notPlayingSinceNanos = 0L
-
-    /** 上一帧开工时刻（帧间隙追踪用）。 */
-    private var lastFrameStartNanos = 0L
-
-    /** 位置追踪（毫秒级，环形缓冲）。 */
-    private val posTrace = ArrayList<LongArray>()
-
-    /** 已显示的歌词行下标（边界滞回用）：位置微抖不得让显示在边界上翻转。 */
-    private var stickyLineIndex = -1
-
-    /** 允许「跳回上一行」的最小回退幅度（真 seek 远大于此）。 */
-    private val STICKY_BACK_MARGIN_MS = 150L
-
-    /** 换曲/换歌词/大 seek 时清掉滞回锚。 */
-    private fun resetStickyLine() {
-        stickyLineIndex = -1
-    }
-
-    init {
-        Runtime.getRuntime().addShutdownHook(Thread {
-            try {
-                if (posTrace.isEmpty()) return@Thread
-                val f = java.io.File(System.getProperty("java.io.tmpdir"), "lyrics-pos-trace.txt")
-                f.bufferedWriter().use { w ->
-                    w.write("posMs,wallMs,deltaMs\n")
-                    var prev = -1L
-                    for (p in ArrayList(posTrace)) {
-                        val d = if (prev >= 0) p[0] - prev else 0L
-                        w.write("${p[0]},${p[1]},$d\n")
-                        prev = p[0]
-                    }
-                }
-            } catch (_: Throwable) {
-            }
-        }.apply { isDaemon = true })
-    }
-
-    /** 上一帧的帧内工作耗时（build+paint+push，毫秒）。 */
-    private var lastBodyMs = 0L
-
-
-
     private fun buildFrame(s: RenderSettings, dpiScale: Double, windowHeight: Int): FrameUpdate {
-        // （stickyLineIndex 在换曲/换歌词时由调用方重置，见 resetStickyLine）
         // 一次快照取齐：换曲瞬间 song 与 lines 是分两次写的，分两次读可能拼出
         // 「新歌封面 + 旧歌歌词」的混合帧。
         val (song, lines, state) = LyricsStore.contentSnapshot()
@@ -670,23 +576,21 @@ private class TaskbarPane(
         // playingEffective 而不是 playing：切换音频设备后宿主可能一直报「正在播放」，
         // 但位置早已停住——无播放隐藏要认「位置推进证据」，不然形同虚设。
         val nowNanos = System.nanoTime()
-        // 帧间隙追踪（诊断）：绘制不慢 ≠ 不卡——相邻帧断档才是「卡」的真身
-        if (lastFrameStartNanos != 0L) {
-            val gap = (nowNanos - lastFrameStartNanos) / 1_000_000L
-            if (gap >= 80L) {
-                // body = 帧内干活时间；gap - body ≈ 调度/等待时间。
-                // 一眼分清「活太慢」还是「线程被饿/定时器太粗」
-                LyricsStore.trace("frame.gap " + gap + " body=" + lastBodyMs)
-            }
-        }
-        lastFrameStartNanos = nowNanos
         if (s.autoHideWhenNoPlayback) {
             if (!LyricsStore.playingEffective) {
-                // 隐藏沿立即生效；记录此刻的推进计数，作为显示沿的基准
-                noPlaybackHidden = true
-                advanceCountAtHide = LyricsStore.playbackAdvanceCount
-                suppressLogged = false
-                return FrameUpdate(null, null)
+                // 隐藏沿宽限：SPW 状态机在正常播放中会抖（Idle/Buffering 毛刺成对出现），
+                // 一抖就把播放证据判假、随即隐藏再显示，肉眼看到的是「闪一下」。
+                // 须连续判定为假 1.2s 才真隐藏；宽限期内照常出帧，毛刺无缝吸收。
+                if (notPlayingSinceNanos == 0L) {
+                    notPlayingSinceNanos = nowNanos
+                }
+                if (nowNanos - notPlayingSinceNanos >= HIDE_GRACE_NANOS) {
+                    noPlaybackHidden = true
+                    advanceCountAtHide = LyricsStore.playbackAdvanceCount
+                    return FrameUpdate(null, null)
+                }
+            } else {
+                notPlayingSinceNanos = 0L
             }
             // 显示沿：
             // · 平时（无引擎扰动）零延迟直接亮——正常播放/恢复不受任何影响；
@@ -694,20 +598,15 @@ private class TaskbarPane(
             //   多发被 LyricsStore 识别）只认「位置推进 ≥2 次」这种不可伪造
             //   的真播放证据，isPlaying 毛刺一律不作数——毛刺最多跳 1 下就停，
             //   永远凑不齐两次推进。
-            if (noPlaybackHidden) {
-                if (System.nanoTime() < LyricsStore.engineChurnUntilNanos &&
+            if (noPlaybackHidden && LyricsStore.playingEffective) {
+                if (nowNanos < LyricsStore.engineChurnUntilNanos &&
                     !LyricsStore.playbackEvidenceTrusted
                 ) {
                     // 引擎扰动期且证据出生在扰动窗口内 = 假播放（切设备毛刺）。
                     // 真播放的证据出生在扰动平息之后，不受影响、零延迟。
-                    if (!suppressLogged) {
-                        suppressLogged = true
-                        LyricsStore.trace("suppress-show")
-                    }
                     return FrameUpdate(null, null)
                 }
                 noPlaybackHidden = false
-                LyricsStore.trace("show")
             }
         }
         // 封面解码与歌词加载并行：这一帧顺手把解码踢起来
@@ -742,28 +641,9 @@ private class TaskbarPane(
         val position = LyricsStore.estimatedPositionMs() + effectiveLyricOffsetMs(s)
         // 选行逻辑抽在 LyricLineSelector 里，这样探针能把「解析 → 选行 → 绘制」
         // 这条真实链路整条跑通来验证，而不是只看解析结果。
-        //
-        // ── 边界滞回（现场实锤）──────────────────────────────────────
-        // pick 是纯二分查找：位置在行边界处抖动 1~3ms（宿主 1Hz 回调 + 平滑锚定
-        // 的亚毫秒级纠偏）就会让「显示哪一句」在边界上翻转——新句出现、喜字点亮，
-        // 下一帧就跳回上一句、再跳回来。用户看到的是「第一个字先点亮然后快速回溯，
-        // 字的一部分暗了一下」（截图正好拍到了跳回旧句的瞬间）。
-        // 约束：切到新句后，只有位置**真回退**（超过 BACK_MARGIN）才允许跳回；
-        // 正常 seek 回退幅度远大于此，不受影响。
-        var selection = LyricLineSelector.pick(
+        val selection = LyricLineSelector.pick(
             lines, position, s.secondLine, LyricsStore.hasTranslation
         ) ?: return FrameUpdate(null, null)
-        val sticky = stickyLineIndex
-        if (sticky in lines.indices && selection.index < sticky) {
-            val backBy = lines[sticky].startMs - position
-            if (backBy < STICKY_BACK_MARGIN_MS) {
-                // 位置只是抖了一下：钉在原来那一行（用行内安全位置重取，避免再被边界判走）
-                LyricLineSelector.pick(
-                    lines, lines[sticky].startMs + 1, s.secondLine, LyricsStore.hasTranslation
-                )?.let { selection = it }
-            }
-        }
-        stickyLineIndex = selection.index
         val line = lines[selection.index]
 
         val frame = LyricsFrame(
@@ -774,8 +654,7 @@ private class TaskbarPane(
             positionMs = position,
             lineStartMs = line.startMs,
             lineEndMs = line.endMs,
-            secondKind = selection.secondKind,
-            nextNextText = lines.getOrNull(selection.index + 2)?.text?.takeIf { it.isNotBlank() }
+            secondKind = selection.secondKind
         )
         return FrameUpdate(frame, "${song.key}#${selection.index}#${selection.mainText}")
     }
@@ -794,7 +673,6 @@ private class TaskbarPane(
             displayedFrame = null
             displayedKey = null
             transition = null
-            resetStickyLine()
             return null
         }
 
@@ -802,7 +680,6 @@ private class TaskbarPane(
         val key = update.key
         if (key != displayedKey) {
             displayedKey = key
-            LyricsStore.trace("line.change")
             transition = if (!s.animateLineChange) {
                 null
             } else {
@@ -880,14 +757,12 @@ private class TaskbarPane(
             win.pushFrame(pixelsOf(canvas), alpha)
             // 拆除期间也把消息泵着：系统随时可能发 WM_DESTROY 之类的过来
             win.pumpMessages()
-            recordAlpha(alpha, System.nanoTime(), force = true)
             park(stepNanos)
         }
         // 落到 0 之后再补一帧，保证屏幕上的实际状态是"完全没了"，
         // 而不是停在一个肉眼看不出但也不彻底的中间值上
         clearFrame(canvas)
         win.pushFrame(pixelsOf(canvas), 0)
-        recordAlpha(0, System.nanoTime(), force = true)
         win.destroy()
         lastContent = null
         // 内容已经彻底消失，整机定时器粒度还回去
@@ -1102,8 +977,7 @@ private class TaskbarPane(
          */
         const val EXIT_FADE_MAX_NANOS = 700_000_000L
 
-        /** 透明度留档的环形容量。够装下一次完整的淡变再富余一倍。 */
-        const val TRACE_CAPACITY = 128
+
         const val REBUILD_DELAY_MS = 400L
 
         /**
@@ -1170,12 +1044,6 @@ class TaskbarRenderer(private val settingsProvider: () -> RenderSettings) {
 
     fun error(): String? = panes.firstNotNullOfOrNull { it.error() }
 
-    /** 自检/探针用：所有窗格的透明度留档按时间升序合并。 */
-    fun alphaTrace(): List<AlphaSample> =
-        panes.flatMap { it.alphaTrace() }.sortedBy { it.nanos }
-
-    /** 见 [alphaTrace]。时刻取自 `System.nanoTime()`，只用于求差。 */
-    data class AlphaSample(val nanos: Long, val alpha: Int)
 
     private companion object {
         /** 主屏 1 块 + 副屏最多 3 块。 */

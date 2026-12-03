@@ -26,9 +26,26 @@ object Monet {
 
     private const val HUE_FAMILIES = 12
 
+    // ── 取色缓存 ─────────────────────────────────────────────────────
+    // 取色是**整图逐像素**扫描（512² 封面约 26 万次 getRGB + RGBtoHSB），
+    // 每帧重算会让渲染线程直接跪掉。封面实例不变就复用上次结果。
+    private var cachedCover: BufferedImage? = null
+    private var cachedTones: Tones? = null
+    private var cacheValid = false
+
     /** 从封面取色；无可取色（空白/灰度）返回 null，调用方回退默认配色。 */
+    @Synchronized
     fun tones(cover: BufferedImage?): Tones? {
         if (cover == null) return null
+        if (cacheValid && cover === cachedCover) return cachedTones
+        val computed = computeTones(cover)
+        cachedCover = cover
+        cachedTones = computed
+        cacheValid = true
+        return computed
+    }
+
+    private fun computeTones(cover: BufferedImage): Tones? {
         val counts = IntArray(HUE_FAMILIES)
         val sums = LongArray(HUE_FAMILIES * 3)
         val hsb = FloatArray(3)
