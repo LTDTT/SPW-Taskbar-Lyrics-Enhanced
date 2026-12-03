@@ -304,4 +304,30 @@ class LrcParserTest {
         assertEquals(1_000L, lines[0].startMs)
         assertEquals("残缺标签", lines[0].text)
     }
+
+    // ── YRC / QQ 逐字：正文里的 (起始,时长,标志) ────────────────────────
+
+    @Test
+    fun `yrc word tuples become word timing instead of visible digits`() {
+        val lines = LrcParser.parse("[00:12.345]我(12345,500,0)们(12845,300,0)")
+        assertEquals(1, lines.size)
+        assertEquals("我们", lines[0].text, "元组里的数字不能留在正文里")
+        assertEquals(12_345L, lines[0].startMs)
+        assertEquals(listOf(12_345L, 12_845L), lines[0].cells.map { it.startMs })
+    }
+
+    @Test
+    fun `yrc keeps plain text between tuples`() {
+        val lines = LrcParser.parse("[00:01.000]Hello(1000,200,0) world(1200,300,0)")
+        assertEquals(1, lines.size)
+        assertEquals("Hello world", lines[0].text)
+        assertTrue(lines[0].cells.size >= 2)
+    }
+
+    @Test
+    fun `yrc respects the offset tag`() {
+        val lines = LrcParser.parse("[offset:500]\n[00:01.000]你(1000,200,0)好(1200,200,0)")
+        assertEquals(1, lines.size)
+        assertEquals(1_500L, lines[0].cells.first().startMs)
+    }
 }

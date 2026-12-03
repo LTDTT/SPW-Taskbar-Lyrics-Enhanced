@@ -25,8 +25,15 @@ import java.nio.charset.Charset
 object EmbeddedLyrics {
 
 
+    /** 原文候选键（按优先级）。Vorbis Comment 的键不区分大小写，解析时已统一大写。 */
     private val LYRIC_KEYS = listOf(
         "SYNCEDLYRICS", "LYRICS", "UNSYNCEDLYRICS", "LYRIC", "UNSYNCED LYRICS"
+    )
+
+    /** 显式译文键（优先级高于「原文候选里的第二份」）。 */
+    private val TRANSLATION_KEYS = listOf(
+        "LYRICS_TRANSLATION", "LYRIC_TRANSLATION", "TRANSLATION",
+        "LYRICS_TRANSLATED", "TRANSLATEDLYRICS"
     )
 
     /** 读取内嵌歌词原文；没有则返回 null。 */
@@ -96,8 +103,10 @@ object EmbeddedLyrics {
         return null
     }
 
-    private fun parseVorbisComment(data: ByteArray): Map<String, String> {
-        val tags = LinkedHashMap<String, String>()
+    private fun parseVorbisComment(data: ByteArray): Map<String, List<String>> {
+        // 保留**全部**取值：同一个键可能写了两遍（LYRICS=原文 + LYRICS=译文），
+        // 以前用 Map<String,String> 只留最后一份，另一份就丢了。
+        val tags = LinkedHashMap<String, MutableList<String>>()
         try {
             var off = 0
             val vendorLength = readLe32(data, off); off += 4
@@ -112,7 +121,8 @@ object EmbeddedLyrics {
                 val eq = item.indexOf('=')
                 if (eq > 0) {
                     // Vorbis Comment 规范要求键为 ASCII、值为 UTF-8
-                    tags[item.substring(0, eq).uppercase()] = item.substring(eq + 1)
+                    val key = item.substring(0, eq).uppercase()
+                    tags.getOrPut(key) { ArrayList(2) }.add(item.substring(eq + 1))
                 }
             }
         } catch (_: Throwable) {
@@ -177,6 +187,8 @@ object EmbeddedLyrics {
 
         var uslt: String? = null
         var txxxLyrics: String? = null
+        // 多条 USLT：不同语言的原文/译文各占一帧，别只留第一条
+        val usltTexts = ArrayList<String>(2)
 
         while (off + FRAME_HEADER_SIZE <= read) {
             val idBytes = body.decodeToString(off, off + 4)
@@ -193,12 +205,14 @@ object EmbeddedLyrics {
             when (idBytes) {
                 // SYLT 是带二进制时间戳的同步歌词：按文本解码会把时间戳字节
                 // 当歌词挤进来，还会抢先占位挤掉真正的 USLT——直接跳过。
-                "USLT" -> if (uslt == null) {
+                "USLT" -> {
                     // 编码(1) + 语言(3) + 描述(终止符) + 正文
                     val encoding = body[frame].toInt() and 0xFF
                     val afterLang = frame + 4
                     val textStart = skipTerminated(body, afterLang, encoding)
-                    uslt = decode(body, textStart, frame + frameSize, encoding)
+                    val text = decode(body, textStart, frame + frameSize, encoding)
+                    if (text.isNotBlank()) usltTexts.add(text)
+                    if (uslt == null) uslt = text
                 }
 
                 "TXXX" -> if (txxxLyrics == null) {
@@ -220,6 +234,13 @@ object EmbeddedLyrics {
             off += FRAME_HEADER_SIZE + frameSize
         }
 
+        // 多条 USLT 且时间戳对齐 = 原文 + 译文，合并成双语；否则只留第一条
+        val distinct = usltTexts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (distinct.size >= 2) {
+            for (candidate in distinct.drop(1)) {
+                LyricsMerge.merge(distinct[0], candidate)?.let { return it }
+            }
+        }
         return (uslt ?: txxxLyrics)
     }
 
@@ -255,12 +276,29 @@ object EmbeddedLyrics {
 
     // ── 公共工具 ────────────────────────────────────────────────────────────
 
-    private fun pickLyric(tags: Map<String, String>): String? {
-        for (key in LYRIC_KEYS) {
-            val value = tags[key]
-            if (!value.isNullOrBlank()) return value
+    /**
+     * 从 Vorbis Comment 里挑歌词，能合并成双语就合并。
+     *
+     * 原文候选按 [LYRIC_KEYS] 优先级取第一份；译文候选 = 显式译文键 ∪ 其余的原文候选
+     * （`LYRICS` + `UNSYNCEDLYRICS` 各放一种语言是最常见的写法）。
+     * 合并要求两份时间戳逐行对齐，否则只保留原文（见 [LyricsMerge]）。
+     */
+    private fun pickLyric(tags: Map<String, List<String>>): String? {
+        val originals = LYRIC_KEYS
+            .flatMap { tags[it].orEmpty() }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (originals.isEmpty()) return null
+        val primary = originals.first()
+        val explicit = TRANSLATION_KEYS
+            .flatMap { tags[it].orEmpty() }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        for (candidate in (explicit + originals.drop(1)).distinct()) {
+            LyricsMerge.merge(primary, candidate)?.let { return it }
         }
-        return null
+        return primary
     }
 
     /** 按 ID3 文本编码字节解码；遇到宿主不支持的字符集时降级而非抛异常。 */
@@ -459,6 +497,15 @@ object LrcParser {
     /** 扫描到的一个时间标签。 */
     private class FoundTag(val range: IntRange, val ms: Long, val angle: Boolean)
 
+    /**
+     * YRC / QQ 音乐的**逐字元组**：紧跟在字后面写 `(起始毫秒,时长毫秒,标志)`。
+     *
+     * 形如 `[00:12.345]我(12345,500,0)们(12845,300,0)`。它不是歌词内容，
+     * 不剥掉就会把括号和数字原样画到任务栏上（"满屏数字"）。
+     * 这是国内逐字歌词覆盖率最高的格式。
+     */
+    private val YRC_TUPLE = Regex("""\((\d+),(\d+),\d+\)""")
+
     /** 逐字切分点：正文内字符偏移 → 绝对时间。 */
     private class Cut(val offset: Int, val ms: Long)
 
@@ -640,6 +687,10 @@ object LrcParser {
     private fun parseLine(line: String, offsetMs: Long): ParsedLine? {
         val found = findTags(line)
         if (found.isEmpty()) return null
+        // YRC / QQ 逐字：元组是字级时间戳，先走专用路径，失败再退回通用解析
+        if (YRC_TUPLE.containsMatchIn(line)) {
+            parseTupleLine(line, found, offsetMs)?.let { return it }
+        }
         // 负偏移把开头几行推到 0 之前时抬平到 0：负的 startMs 会让选行器永远
         // 命中最后一行（"整首只显示最后一句"）。抬平后最多是开头几行挤在 0 点。
         val firstTagMs = (found.first().ms + offsetMs).coerceAtLeast(0L)
@@ -727,6 +778,64 @@ object LrcParser {
         }
 
         return ParsedLine(startTags, text, explicitEndMs, cuts, wordTimed && trustedCuts)
+    }
+
+    /**
+     * YRC 行：`[00:12.345]我(12345,500,0)们(12845,300,0)`。
+     *
+     * 元组**跟在它所标注的字后面**：`我(12345,…)` 表示「我」从 12345ms 开始。
+     * 所以每段的起点取紧随其后的元组；最后一段没有元组，用上一段的结束时间。
+     */
+    private fun parseTupleLine(line: String, found: List<FoundTag>, offsetMs: Long): ParsedLine? {
+        val startTags = ArrayList<Long>()
+        var cursor = 0
+        for (tag in found) {
+            if (line.substring(cursor, tag.range.first).isNotBlank()) break
+            startTags.add(tag.ms + offsetMs)
+            cursor = tag.range.last + 1
+        }
+        if (startTags.isEmpty()) return null
+        val body = line.substring(cursor)
+
+        val text = StringBuilder(body.length)
+        val rawCuts = ArrayList<Pair<Int, Long>>()   // 文本偏移 → 绝对毫秒
+        var nextMs = startTags.first()
+        var last = 0
+        for (m in YRC_TUPLE.findAll(body)) {
+            val piece = body.substring(last, m.range.first)
+            val tupleStart = (m.groupValues[1].toLongOrNull() ?: 0L) + offsetMs
+            if (piece.isNotEmpty()) {
+                rawCuts.add(text.length to tupleStart)
+                text.append(piece)
+            }
+            nextMs = tupleStart + (m.groupValues[2].toLongOrNull() ?: 0L)
+            last = m.range.last + 1
+        }
+        val tail = body.substring(last)
+        if (tail.isNotEmpty()) {
+            rawCuts.add(text.length to nextMs)
+            text.append(tail)
+        }
+
+        val raw = text.toString()
+        val lead = raw.indexOfFirst { !it.isWhitespace() }
+        if (lead < 0) return null
+        val visible = raw.trim()
+        if (visible.isEmpty()) return null
+
+        val cuts = ArrayList<Cut>()
+        for ((offset, ms) in rawCuts) {
+            val shifted = offset - lead
+            if (shifted >= visible.length) continue
+            val at = shifted.coerceAtLeast(0)
+            if (cuts.isNotEmpty() && (ms <= cuts.last().ms || at <= cuts.last().offset)) continue
+            cuts.add(Cut(at, ms))
+        }
+        // 正文起始处必须有一个切分点，否则首字会落空
+        if (cuts.isEmpty() || cuts[0].offset > 0) {
+            cuts.add(0, Cut(0, startTags.first()))
+        }
+        return ParsedLine(startTags, visible, null, cuts, true)
     }
 
     /** 按位置合并行内 `[..]` 与 `<..>` 两类时间标签（含三段式小时写法）。 */
