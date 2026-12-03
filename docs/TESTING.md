@@ -45,7 +45,7 @@ CI 机器上的字体与作者机器不同，比对必然全红——那不是�
 
 ## 探针（历史说明）
 
-`docs/DESIGN.md` 引用了十几个 `tools/probe/*.java` 探针（`RenderProbe`、`PerfProbe`、
+`DESIGN.md` 引用了十几个 `tools/probe/*.java` 探针（`RenderProbe`、`PerfProbe`、
 `TransitionProbe` …）。它们是**作者本地的验证工具，从未进仓库**，`.gitignore` 里
 却留着 `tools/probe/out/`。现在这些探针的能力被上面两层替代：
 
@@ -53,7 +53,7 @@ CI 机器上的字体与作者机器不同，比对必然全红——那不是�
 - 「某个具体进度的动画画得对不对」→ `RenderGoldenTest` 里由 `LineTransition` 子类
   钉住进度的场景；
 - 「性能有没有退化」→ 用临时探针测完即弃（v1.2.36 的拖动耗时就是这样测的），
-  结论写进 `RELEASE-NOTES.md`。
+  结论写进 `CHANGELOG.md`。
 
 如果将来要把性能也纳入机器验证，做法是：在 `RendererInvariantTest` 里加
 「同一帧重复绘制 N 次的中位耗时不超过阈值」，阈值取宽松值（例如 3ms），

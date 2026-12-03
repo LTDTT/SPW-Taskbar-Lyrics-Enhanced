@@ -21,7 +21,12 @@ class DocsConsistencyTest {
 
     private val root = File(".")
 
-    private val readmes = listOf("README.md", "README.en.md", "README.ja.md", "README.zh-TW.md")
+    private val readmes = listOf(
+        "README.md",
+        "docs/i18n/README.en.md",
+        "docs/i18n/README.zh-TW.md",
+        "docs/i18n/README.ja.md"
+    )
 
     private fun read(name: String): String = File(root, name).readText()
 

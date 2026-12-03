@@ -2,7 +2,7 @@
 
 # タスクバー歌詞 · 拡張版
 
-![タスクバー歌詞 拡張版](docs/banner-v1.1.0.png)
+![タスクバー歌詞 拡張版](../assets/banner.png)
 
 **Salt Player の歌詞を Windows のタスクバーに——ワード単位の歌詞、リアルタイム音声スペクトラム、Apple Music 風モーション。**
 
@@ -10,9 +10,9 @@
 [![CI](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml/badge.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml)
 ![JDK](https://img.shields.io/badge/JDK-25%2B-orange)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-blue)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../../LICENSE)
 
-言語：[简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md) · **日本語**
+言語：[简体中文](../../README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md) · **日本語**
 
 [概要](#-概要) · [機能](#-機能) · [インストール](#-インストール) · [設定](#-設定) · [アーキテクチャ](#-アーキテクチャ) · [開発](#-開発) · [トラブルシューティング](#-トラブルシューティング) · [FAQ](#-faq)
 
@@ -50,7 +50,7 @@
 | 修正 | 曲送りの引っかかり、カバーが中央だけ表示される問題、一時停止/再生のちらつき、BOM と `hh:mm:ss` 歌詞 |
 | 品質 | レンダリング構造の不変条件・設定コントラクト・ドキュメント整合性テスト（CI 実行） |
 
-> 詳細：[RELEASE-NOTES.md](RELEASE-NOTES.md)
+> 詳細：[CHANGELOG.md](../CHANGELOG.md)
 
 ## ✨ 機能
 
@@ -214,7 +214,7 @@ VizBars（グラデバー + ピークキャップ + 任意グロー）
 | JDK | **25+**（Temurin） |
 | Gradle | 9.8.0（Wrapper 同梱） |
 | OS | Windows 10 / 11 x64 |
-- 3 層の検証（ユニットテスト / レンダリング不変条件 / ピクセル基準）の役割と実行方法：[docs/TESTING.md](docs/TESTING.md)
+- 3 層の検証（ユニットテスト / レンダリング不変条件 / ピクセル基準）の役割と実行方法：[docs/TESTING.md](../TESTING.md)
 - コードとドキュメントのズレは `DocsConsistencyTest` が監視：キー名・テスト数・対応形式の記述を自動照合
 
 ### ビルドとテスト
@@ -237,7 +237,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ### リリースフローとバージョニング
 1. コード変更 + テスト → `test plugin` 全緑
 2. **バージョン番号を更新**（`build.gradle.kts` の `version`、パッケージごとに必ず更新）
-3. `RELEASE-NOTES.md` を更新
+3. `docs/CHANGELOG.md` を更新
 4. プッシュ → GitHub Release（`.spmod` 添付）→ Steam ワークショップ同期
 
 バージョン `x.y.z`：`y` が機能、`z` が修正。Salt Player の `1.19.x` 系に追従。
@@ -303,9 +303,9 @@ Windows 10 / 11 x64、Salt Player for Windows 1.19.x が必要です。
 
 ## 📄 ライセンス
 
-**MIT** ライセンス（[LICENSE](LICENSE)）。
-サードパーティの版権と声明は [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)、
-更新履歴は [RELEASE-NOTES.md](RELEASE-NOTES.md)。
+**MIT** ライセンス（[LICENSE](../../LICENSE)）。
+サードパーティの版権と声明は [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)、
+更新履歴は [CHANGELOG.md](../CHANGELOG.md)。
 
 ---
 

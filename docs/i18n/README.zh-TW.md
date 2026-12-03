@@ -2,7 +2,7 @@
 
 # 工作列歌詞 · 增強版
 
-![工作列歌詞 · 增強版](docs/banner-v1.1.0.png)
+![工作列歌詞 · 增強版](../assets/banner.png)
 
 **把 Salt Player 的歌詞顯示到 Windows 工作列上——逐字歌詞、即時音訊頻譜、Apple Music 式動效。**
 
@@ -10,9 +10,9 @@
 [![CI](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml/badge.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml)
 ![JDK](https://img.shields.io/badge/JDK-25%2B-orange)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-blue)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../../LICENSE)
 
-語言：[简体中文](README.md) · [English](README.en.md) · **繁體中文** · [日本語](README.ja.md)
+語言：[简体中文](../../README.md) · [English](README.en.md) · **繁體中文** · [日本語](README.ja.md)
 
 [簡介](#-簡介) · [功能](#-功能亮點) · [安裝](#-安裝) · [配置參考](#-配置參考) · [架構](#-架構) · [開發](#-開發與構建) · [疑難排解](#-疑難排解) · [FAQ](#-常見問題)
 
@@ -50,7 +50,7 @@
 | 修正 | 切歌卡頓（換曲被誤判成引擎擾動）、封面只顯示中間一塊、暫停/播放顯隱抖動、BOM 與 `hh:mm:ss` 歌詞 |
 | 品質 | 渲染結構不變量、設定契約、文件一致性測試，全部進 CI |
 
-> 完整逐版記錄見 [RELEASE-NOTES.md](RELEASE-NOTES.md)。
+> 完整逐版記錄見 [CHANGELOG.md](../CHANGELOG.md)。
 
 ## ✨ 功能亮點
 
@@ -214,7 +214,7 @@ VizBars（漸層柱身 + 峰值帽 + 可選輝光）
 | JDK | **25+**（Temurin） |
 | Gradle | 9.8.0（Wrapper 自帶） |
 | 作業系統 | Windows 10 / 11 x64 |
-- 三層驗證（單元測試 / 渲染結構不變量 / 像素基準）的分工與執行方式見 [docs/TESTING.md](docs/TESTING.md)
+- 三層驗證（單元測試 / 渲染結構不變量 / 像素基準）的分工與執行方式見 [docs/TESTING.md](../TESTING.md)
 - 文件與程式碼的一致性由 `DocsConsistencyTest` 把關：README 的鍵名、測試數量、格式宣告都會自動核對
 
 ### 構建與測試
@@ -237,7 +237,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ### 發布流程與版本策略
 1. 修改程式碼並補測試 → `test plugin` 全綠
 2. **遞增版本號**（`build.gradle.kts` 的 `version`，每次打包必遞增）
-3. 更新 `RELEASE-NOTES.md`
+3. 更新 `docs/CHANGELOG.md`
 4. 提交推送 → GitHub Release（附 `.spmod`）→ Steam 工坊同步
 
 版本號 `x.y.z`：`y` 為功能版本，`z` 為修復版本；對 `1.19.x` 的支援隨 Salt Player 主版本演進。
@@ -303,9 +303,9 @@ Windows 10 / 11 x64，需要 Salt Player for Windows 1.19.x。
 
 ## 📄 授權
 
-本專案採用 **MIT** 授權（見 [LICENSE](LICENSE)）。
-第三方版權與聲明見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)；
-更新記錄見 [RELEASE-NOTES.md](RELEASE-NOTES.md)。
+本專案採用 **MIT** 授權（見 [LICENSE](../../LICENSE)）。
+第三方版權與聲明見 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)；
+更新記錄見 [CHANGELOG.md](../CHANGELOG.md)。
 
 ---
 

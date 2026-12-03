@@ -1,5 +1,18 @@
 # 更新记录
 
+## 仓库结构整理（2026-12-04）
+
+不是功能版本，只动文件位置和链接，代码零改动（`test` 全绿）。
+
+- 根目录只留 `README.md`（简体中文）：英文、繁體中文、日本語三份移到 `docs/i18n/`
+- `RELEASE-NOTES.md` → `docs/CHANGELOG.md`
+- Steam 创意工坊文案统一进 `docs/workshop/`，按语言命名为 `zh-CN` / `en` / `zh-TW` / `ja`
+- 发行说明 → `docs/release/1.3.1.md`（以后每个版本一个文件）
+- 横幅图 → `docs/assets/banner.png`，去掉文件名里的版本号，换图不必改文件名
+- 新增 `docs/README.md` 作文档索引，先看它再进具体文件
+- 四份 README、文档之间的跳转、`DocsConsistencyTest` 里的路径全部同步；
+  用脚本核对过所有相对链接，0 处失效
+
 ## v1.3.1（2026-12-04）
 
 **新增 TTML 逐字歌词**
@@ -14,15 +27,15 @@
   译文段合并 / 坏块跳过 / `LrcParser` 转交（210 → 218）
 
 **文档**
-- 新增 [docs/RELEASE-1.3.1.md](docs/RELEASE-1.3.1.md)：**对照 v1.2.2** 的完整新增内容
+- 新增 [release/1.3.1.md](release/1.3.1.md)：**对照 v1.2.2** 的完整新增内容
   （稳定性 / 歌词格式 / 渲染性能 / 交互体验 / 配置 / 无障碍 / 可验证性）
-- 新增 [docs/STEAM-WORKSHOP.md](docs/STEAM-WORKSHOP.md)：创意工坊详情页文案（BBCode 格式，可直接粘贴）
+- 新增 [workshop/zh-CN.md](workshop/zh-CN.md)：创意工坊详情页文案（BBCode 格式，可直接粘贴）
 - README 四语补回 TTML（这次是真的实现了）；`DocsConsistencyTest` 的规则从
   「不许声称 TTML」改成「**声称支持的格式必须有实现文件**」
 
 ## v1.3.0（2026-12-04）
 
-**里程碑：1.2.32 起 18 个版本的收口。** 面向用户的发布说明见 [docs/RELEASE-1.3.1.md](docs/RELEASE-1.3.1.md)（对照 v1.2.2）。
+**里程碑：1.2.32 起 18 个版本的收口。** 面向用户的发布说明见 [release/1.3.1.md](release/1.3.1.md)（对照 v1.2.2）。
 
 本版在 1.2.49 基础上补了最后三件事，并把版本号提到 1.3.0：
 
@@ -56,7 +69,7 @@
   `LayeredPaneLayer` → `TaskbarLayerWindow`、`FontMetricsTextMeasurer` → `FontMetrics`
 - 「68+ 项设置」→ **50 项（75 个控件）**
 - 故障排查新增两行：切歌卡顿、封面只显示中间一块（都指向对应版本的修复）
-- 开发段指向 `docs/TESTING.md` 与 `DocsConsistencyTest`
+- 开发段指向 `TESTING.md` 与 `DocsConsistencyTest`
 
 **测试**
 - 207 → 210（无障碍 3 项）
@@ -82,10 +95,10 @@
 - JDK 26+ → **25+**（`sourceCompatibility` / `jvmTarget` 都是 25）
 - 权限：「三项」→ **只有 `library-read`**（配置文件由宿主代写）
 - 逐字歌词去掉 **TTML**（从未实现），换成实际支持的 **YRC**
-- `docs/DESIGN.md` 加「现状对照」表：dev20 → 现依赖、手工打包 → `gradlew plugin`、
+- `DESIGN.md` 加「现状对照」表：dev20 → 现依赖、手工打包 → `gradlew plugin`、
   JDK 21 → 25、三项权限 → 一项、`GET /api/v1/...` 协议与 ANYNC 清单**从未采用**、
   测试 121 → 207。旧内容保留作历史（它记录了"为什么选 A 不选 B"）
-- `RELEASE-NOTES.md` 里两条同号 `v1.2.2` 之一改为「回滚到 v1.2.2（重建）」
+- `CHANGELOG.md` 里两条同号 `v1.2.2` 之一改为「回滚到 v1.2.2（重建）」
 
 **新增：`DocsConsistencyTest`（4 项，进 CI）**
 - README 表格里提到的每个配置键**必须真实存在于** JSON
@@ -134,7 +147,7 @@
 - **阴影方向**：开阴影后差集应主要落在文字下方，上方外扩不超过模糊半径
 - **背景收缩**：短歌词时胶囊宽度应明显小于画布（实测 54 / 900）
 
-**新增：`docs/TESTING.md`**
+**新增：`TESTING.md`**
 写清三层验证（单测 / 结构不变量 / 像素基线）各跑在哪、抓什么、怎么更新基线，
 以及 `tools/probe/*.java` 那批探针的历史与现状（它们从未入库，能力已被上面两层替代）。
 

@@ -2,7 +2,7 @@
 
 # Taskbar Lyrics · Enhanced
 
-![Taskbar Lyrics Enhanced](docs/banner-v1.1.0.png)
+![Taskbar Lyrics Enhanced](../assets/banner.png)
 
 **Bring Salt Player lyrics to the Windows taskbar — word-by-word lyrics, real-time audio spectrum, Apple Music-style motion.**
 
@@ -10,9 +10,9 @@
 [![CI](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml/badge.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml)
 ![JDK](https://img.shields.io/badge/JDK-25%2B-orange)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-blue)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../../LICENSE)
 
-Language：[简体中文](README.md) · **English** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
+Language：[简体中文](../../README.md) · **English** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
 [Intro](#-intro) · [Features](#-features) · [Install](#-install) · [Configuration](#-configuration) · [Architecture](#-architecture) · [Development](#-development) · [Troubleshooting](#-troubleshooting) · [FAQ](#-faq)
 
@@ -51,7 +51,7 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 | Fixes | Track-switch stutter, cover cropped to its centre, pause/play flicker, BOM and `hh:mm:ss` lyrics |
 | Quality | Renderer structural invariants, config contract and docs-consistency tests, all in CI |
 
-> Full history: [RELEASE-NOTES.md](RELEASE-NOTES.md).
+> Full history: [CHANGELOG.md](../CHANGELOG.md).
 
 ## ✨ Features
 
@@ -216,7 +216,7 @@ VizBars (gradient body + peak caps + optional glow)
 | JDK | **25+** (Temurin) |
 | Gradle | 9.8.0 (wrapper bundled) |
 | OS | Windows 10 / 11 x64 |
-- The three verification layers (unit tests / renderer invariants / pixel goldens) and how to run them: [docs/TESTING.md](docs/TESTING.md)
+- The three verification layers (unit tests / renderer invariants / pixel goldens) and how to run them: [docs/TESTING.md](../TESTING.md)
 - Code/docs drift is guarded by `DocsConsistencyTest`: config keys, test counts and format claims in the READMEs are checked automatically
 
 ### Build & test
@@ -239,7 +239,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ### Release process & versioning
 1. Change code with tests → `test plugin` green
 2. **Bump the version** (`version` in `build.gradle.kts`; every packaging bumps it)
-3. Update `RELEASE-NOTES.md`
+3. Update `docs/CHANGELOG.md`
 4. Push → GitHub Release (attach `.spmod`) → sync the Steam Workshop
 
 Versioning `x.y.z`: `y` = feature, `z` = fix; support tracks Salt Player's `1.19.x` line.
@@ -305,9 +305,9 @@ None. Zero network requests, zero uploads — see [Security & Permissions](#-sec
 
 ## 📄 License
 
-Released under the **MIT** license (see [LICENSE](LICENSE)).
-Third-party copyright and notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md);
-changelog: [RELEASE-NOTES.md](RELEASE-NOTES.md).
+Released under the **MIT** license (see [LICENSE](../../LICENSE)).
+Third-party copyright and notices: [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md);
+changelog: [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 

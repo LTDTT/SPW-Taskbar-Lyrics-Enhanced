@@ -2,7 +2,7 @@
 
 # 任务栏歌词 · 增强版
 
-![任务栏歌词 · 增强版](docs/banner-v1.1.0.png)
+![任务栏歌词 · 增强版](docs/assets/banner.png)
 
 **把 Salt Player 的歌词显示到 Windows 任务栏上——逐字歌词、实时音频频谱、Apple Music 式动效。**
 
@@ -12,7 +12,7 @@
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-语言：**简体中文** · [English](README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
+语言：**简体中文** · [English](docs/i18n/README.en.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md)
 
 [简介](#-简介) · [功能](#-功能亮点) · [安装](#-安装) · [配置参考](#-配置参考) · [架构](#-架构) · [开发](#-开发与构建) · [故障排查](#-故障排查) · [FAQ](#-常见问题)
 
@@ -50,7 +50,7 @@
 | 修复 | 切歌卡顿（换曲被误判成引擎扰动）、封面只显示中间一块、暂停/播放显隐抖动、BOM 与 `hh:mm:ss` 歌词 |
 | 质量 | 渲染结构不变量、配置契约、文档一致性测试，全部进 CI |
 
-> 完整逐版记录见 [RELEASE-NOTES.md](RELEASE-NOTES.md)。
+> 完整逐版记录见 [CHANGELOG.md](docs/CHANGELOG.md)。
 
 ## ✨ 功能亮点
 
@@ -237,7 +237,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ### 发布流程与版本策略
 1. 修改代码并补测试 → `test plugin` 全绿
 2. **递增版本号**（`build.gradle.kts` 的 `version`，每次打包必递增）
-3. 更新 `RELEASE-NOTES.md`
+3. 更新 `docs/CHANGELOG.md`
 4. 提交推送 → GitHub Release（附 `.spmod`）→ Steam 工坊同步
 
 版本号 `x.y.z`：`y` 为功能版本，`z` 为修复版本；对 `1.19.x` 的支持随 Salt Player 主版本演进。
@@ -305,7 +305,7 @@ Windows 10 / 11 x64，需要 Salt Player for Windows 1.19.x。
 
 本项目采用 **MIT** 许可证（见 [LICENSE](LICENSE)）。
 第三方版权与声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)；
-更新记录见 [RELEASE-NOTES.md](RELEASE-NOTES.md)。
+更新记录见 [CHANGELOG.md](docs/CHANGELOG.md)。
 
 ---
 
