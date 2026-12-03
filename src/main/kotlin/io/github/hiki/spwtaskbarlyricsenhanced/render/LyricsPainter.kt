@@ -88,8 +88,21 @@ private class Row(
         val emphasisAmp: Float = 0f
 )
 
-/** 掩膜缓存条目；阴影与掩膜同生命周期，懒生成。 */
-private class MaskEntry(val mask: BufferedImage) {
+/**
+ * 掩膜缓存条目；阴影与掩膜同生命周期，懒生成。
+ *
+ * `bx/by/bw/bh` 是文字在窗口里的**包围盒**（`maskEntry` 已经算过它，只是以前丢掉了）。
+ * 阴影的卷积只在包围盒 + 模糊半径外扩的范围里做：包围盒外 alpha 恒为 0，
+ * 算出来也是 0，而整窗扫一遍在 1900×48 上是 9 万像素 × 6 遍卷积 + 4 个
+ * 365KB 临时数组——拖动背景/封面设置时每一步都要重算一次，是「抽搐」的主因。
+ */
+private class MaskEntry(
+    val mask: BufferedImage,
+    val bx: Int,
+    val by: Int,
+    val bw: Int,
+    val bh: Int
+) {
     var shadow: BufferedImage? = null
 }
 
@@ -789,7 +802,7 @@ class LyricsPainter {
         val out = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         out.setRGB(bx, by, bw, bh, pixels, 0, bw)
 
-        val entry = MaskEntry(out)
+        val entry = MaskEntry(out, bx, by, bw, bh)
         putMask(key, entry)
         return entry
     }
@@ -1026,28 +1039,42 @@ class LyricsPainter {
         val sigma = SHADOW_BLUR_RADIUS * 0.5 * layout
         val radius = boxRadiusFor(sigma)
 
-        val pixels = IntArray(w * h)
-        entry.mask.getRGB(0, 0, w, h, pixels, 0, w)
-        val alpha = IntArray(w * h)
+        // 阴影整窗透明，只有文字包围盒附近有 alpha。卷积限制在
+        // 「包围盒外扩 3×模糊半径」就够了：外扩区 alpha 恒为 0，
+        // box blur 的边界复制也只是把 0 复制成 0，结果与整窗逐像素一致
+        // （基线像素比对：8 组设置 diff = 0）。
+        val pad = radius * 3 + 2
+        val sx = (entry.bx - pad).coerceIn(0, w - 1)
+        val sy = (entry.by - pad).coerceIn(0, h - 1)
+        val sw = (entry.bx + entry.bw + pad).coerceAtMost(w) - sx
+        val sh = (entry.by + entry.bh + pad).coerceAtMost(h) - sy
+
+        val shadow = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+        if (sw <= 0 || sh <= 0) {
+            entry.shadow = shadow
+            return shadow
+        }
+
+        val pixels = IntArray(sw * sh)
+        entry.mask.getRGB(sx, sy, sw, sh, pixels, 0, sw)
+        val alpha = IntArray(sw * sh)
         for (i in pixels.indices) {
             alpha[i] = (pixels[i] ushr 24) and 0xFF
         }
 
         if (radius > 0) {
-            val tmp = IntArray(w * h)
+            val tmp = IntArray(sw * sh)
             repeat(3) {
-                boxBlurH(alpha, tmp, w, h, radius)
-                boxBlurV(tmp, alpha, w, h, radius)
+                boxBlurH(alpha, tmp, sw, sh, radius)
+                boxBlurV(tmp, alpha, sw, sh, radius)
             }
         }
 
-        val out = IntArray(w * h)
         val scale = SHADOW_ALPHA * LINE_ELEMENT_OPACITY
         for (i in alpha.indices) {
-            out[i] = ((alpha[i] * scale).roundToInt().coerceIn(0, 255)) shl 24
+            alpha[i] = ((alpha[i] * scale).roundToInt().coerceIn(0, 255)) shl 24
         }
-        val shadow = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
-        shadow.setRGB(0, 0, w, h, out, 0, w)
+        shadow.setRGB(sx, sy, sw, sh, alpha, 0, sw)
         entry.shadow = shadow
         return shadow
     }

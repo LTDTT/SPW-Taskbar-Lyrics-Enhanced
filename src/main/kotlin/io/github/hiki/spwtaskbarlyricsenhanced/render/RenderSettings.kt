@@ -444,13 +444,12 @@ enum class VizColorMode { THEME, GRADIENT, COVER, MONET, MONET_GRADIENT, CUSTOM 
 /**
  * 实际生效的歌词偏移（毫秒）。
  *
- * 与「逐字节奏自适应」**正交**，因此恒等于 [RenderSettings.lyricOffsetMs]：
+ * 「逐字节奏自适应」开启时恒为 0：自动适配已经按歌曲节奏对齐了时间轴，
+ * 用户的手动偏移只会和它打架（约定：自适应开启即禁用「歌词偏移」设置）。
+ * 关闭自适应后偏移原样生效。
  *
- * - 偏移改的是"整条时间轴往前/往后挪"，管的是**选哪一句**；
- * - 自适应只改"句内按字数合成的推进速度"，管的是**一句里字与字的快慢**。
- *
- * 两者作用在不同维度，叠加不会打架。曾经写成"自适应开启时偏移归零"，
- * 后果是默认配置下那个 ±5000ms 的滑块**可拖、可存、完全不起作用**——
- * 而"整首歌词比唱得快半秒"恰恰只能靠偏移解决，自适应救不了行级错位。
+ * ⚠️ v1.2.32 曾按"两者正交"改成始终生效，真机验证后**回退**：
+ * 用户明确要求自适应开启时由自适应接管、不被手动偏移覆盖。
+ * 若将来要再放开，务必同步改 `AdaptiveOffsetGateTest` 与两处设置说明文案。
  */
-fun effectiveLyricOffsetMs(s: RenderSettings): Int = s.lyricOffsetMs
+fun effectiveLyricOffsetMs(s: RenderSettings): Int = if (s.adaptiveWordTiming) 0 else s.lyricOffsetMs

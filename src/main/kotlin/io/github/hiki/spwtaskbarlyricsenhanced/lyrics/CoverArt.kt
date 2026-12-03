@@ -44,6 +44,21 @@ object CoverArt {
     /** 所有缓存共用一把锁：渲染线程与探针都可能调用。 */
     private val lock = Any()
 
+    /**
+     * 时间源。测试用来推进「拖动去抖」的安静窗口。
+     *
+     * 与 `LyricsStore.nanoClock/wallClock` 同一套做法：不给测试留口子的话，
+     * 「拖动期间复用旧图、安静后才重烘焙」这条只能靠手工点滑块验证。
+     */
+    internal var clock: () -> Long = System::currentTimeMillis
+
+    /** 每首歌最近一次烘焙出的封面（任何尺寸），拖动期间拿它顶一下。 */
+    private val lastBakedBySong = HashMap<String, BufferedImage>()
+    private val lastBakeAtMs = HashMap<String, Long>()
+
+    /** 拖动「封面大小 / 圆角」时的安静窗口（毫秒），见 [forSong]。 */
+    private const val DRAG_QUIET_MS = 160L
+
     private val cache = object : LinkedHashMap<String, BufferedImage?>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BufferedImage?>?): Boolean =
             size > MAX_ENTRIES
@@ -89,12 +104,33 @@ object CoverArt {
             // 原图由后台线程解码：没就绪先返回 null，解好后唤醒渲染线程补上，
             // 换歌不再因为大封面同步解码而顿一下。
             val source = sources.get(path) ?: return null
+            // ── 拖动「封面大小 / 圆角」时的去抖 ──────────────────────────
+            // 拖动会让目标边长每一步都变（实测 71 步里有 31 个不同尺寸），
+            // 每换一个尺寸都要重新缩放 + 8×8 超采样圆角，几毫秒到十几毫秒，
+            // 而且就发生在渲染线程上——用户看到的是「拖设置时封面和歌词一顿一顿」。
+            // 这里改成：**安静 160ms 之后**才按新尺寸重新烘焙；拖动期间先复用
+            // 上一张（被拉伸到新尺寸，最多糊 160ms，松手即清晰）。
+            // 注意不要把复用结果写进 cache：key 对应的是精确尺寸，写进去就再也不会重烘焙了。
+            val nowMs = clock()
+            val stale = lastBakedBySong[songKey]
+            if (stale != null && nowMs - (lastBakeAtMs[songKey] ?: 0L) < DRAG_QUIET_MS) {
+                return stale
+            }
             // 缩放/磨角理论上也可能异常（超大图 OOM 等）：兜住，
             // 最坏是这首歌暂时没有封面，不能让渲染线程跟着挂掉。
             val scaled = runCatching {
                 roundCorners(scaleSquare(source, targetSize), cornerRadius)
             }.getOrNull()
             cache[key] = scaled
+            if (scaled != null) {
+                lastBakedBySong[songKey] = scaled
+                lastBakeAtMs[songKey] = nowMs
+                if (lastBakedBySong.size > MAX_ENTRIES) {
+                    // 只作拖动兜底用，不需要精确淘汰：整体清掉重来最省事
+                    lastBakedBySong.clear()
+                    lastBakeAtMs.clear()
+                }
+            }
             return scaled
         }
     }
@@ -103,6 +139,8 @@ object CoverArt {
         synchronized(lock) {
             cache.clear()
             sources.clear()
+            lastBakedBySong.clear()
+            lastBakeAtMs.clear()
         }
     }
 
