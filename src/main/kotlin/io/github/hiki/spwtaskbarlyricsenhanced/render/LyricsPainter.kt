@@ -633,11 +633,15 @@ class LyricsPainter {
         } else {
             (fraction * geo.width).coerceIn(0.0, geo.width.toDouble())
         }
+        // 羽化half宽：小 sungPx 时也保持一条**连续算法**——
+        // 之前用 feather<0.5 切成「硬切裁剪」分支，与渐变路径的落点算法不同，
+        // 分支每帧切换会让已唱边界在两套算法间跳 = 视觉上的「回抽」。
+        // 现在统一走渐变路径，只把 half 宽夹在 [0.5, 0.12em] 内。
         val feather = minOf(
             WORD_SCAN_FEATHER_EM * s.fontSize * layout,
-            sungPx,
-            (geo.width - sungPx)
-        )
+            sungPx.coerceAtLeast(0.5),
+            (geo.width - sungPx).coerceAtLeast(0.5)
+        ).coerceAtLeast(0.5)
         val emph = if (scanFraction != null) longNoteEmphasis(g, frame, font, geo) else null
         return Row(
             geo.text, font, geo.left, geo.baseline, geo.width,
@@ -1063,28 +1067,12 @@ class LyricsPainter {
         // 已唱部分轻微上浮（Apple Music 式）：扫描层整体上移一点点，
         // 羽化边界让它看起来像「唱到的字轻轻浮起」。
         val lift = sungLift(row)
-        if (feather < 0.5 || sungWidth >= fullWidth) {
-            if (sungWidth < fullWidth) {
-                val oldClip = g.clip
-                // 裁剪矩形要在**未变换**的坐标里，随后整幅一起做变换；
-                // 但 setClip 是**替换**语义——必须与外层视口裁剪取交集，
-                // 直接赋值会把视口裁剪顶掉，行过渡时扫描层会画出歌词视口外
-                // （偶发重影的另一个来源）。
-                // 矩形随行变换一起走（见 clipShape）：滚动途中切口跟着字形
-                val rect = java.awt.geom.Rectangle2D.Double(
-                    row.left.toDouble(), 0.0, ceil(sungWidth), h.toDouble()
-                )
-                val clip = java.awt.geom.Area(clipShape(rect, row.transform, offsetY - lift))
-                if (oldClip != null) clip.intersect(java.awt.geom.Area(oldClip))
-                g.clip = clip
-                g.composite = constant
-                blit(g, mask, placed(row.transform, entry, row), offsetY - lift)
-                g.clip = oldClip
-            } else {
-                // 整行已唱，羽化区间落到窗口外，整幅画一遍即可
-                g.composite = constant
-                blit(g, mask, placed(row.transform, entry, row), offsetY - lift)
-            }
+        // 单一路径：整行已唱就整幅画，否则统一走下面的渐变羽化。
+        // 不再按 feather<0.5 切「硬切裁剪」——两套算法的边界算法不同，
+        // 帧间切换会造成「已唱边界在两处跳」的回抽观感。
+        if (sungWidth >= fullWidth) {
+            g.composite = constant
+            blit(g, mask, placed(row.transform, entry, row), offsetY - lift)
             g.composite = oldComposite
             return
         }
