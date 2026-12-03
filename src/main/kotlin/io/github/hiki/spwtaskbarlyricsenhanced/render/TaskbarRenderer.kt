@@ -633,6 +633,25 @@ private class TaskbarPane(
     ) {
         try {
             if (canvas == null || !dumpFlag.exists()) return
+            // 定点窗口：flag 文件内容为两行毫秒（起、止）。只转储位置落在窗口内的帧，
+            // 不管从哪里开始播放，只要经过该段落就必然录到（解决「窗口对不准」）。
+            var winFrom = -1L
+            var winTo = -1L
+            try {
+                val cfg = dumpFlag.readText().trim()
+                if (cfg.isNotEmpty()) {
+                    val parts = cfg.split("\n")
+                    if (parts.size >= 2) {
+                        winFrom = parts[0].trim().toLongOrNull() ?: -1L
+                        winTo = parts[1].trim().toLongOrNull() ?: -1L
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+            val posMs = frame?.positionMs ?: -1L
+            if (winFrom >= 0 && winTo > winFrom) {
+                if (posMs < winFrom || posMs > winTo) return
+            }
             // 配额每「碰一次标记」重置：否则一次会话用满 600 帧后，整个进程
             // 余生都不再转储（诊断时踩过：删文件没用，计数活在插件实例里）
             val stamp = dumpFlag.lastModified()
