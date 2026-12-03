@@ -209,7 +209,7 @@ object LyricsStore {
     private const val ANCHOR_SLEW = 0.2
 
     /** 纠偏量达到此值视为 seek / 换曲，硬对齐。 */
-    private const val ANCHOR_SNAP_MS = 2_000L
+    private const val ANCHOR_SNAP_MS = 500L
 
     /** seek 后的首回调需要硬锚定（位置跳变不能当推进证据）。 */
     @Volatile
@@ -511,7 +511,7 @@ object LyricsStore {
             // 正常推进：平滑锚定（消除 1Hz 回调的硬回拽锯齿与平均滞后）
             advanced -> smoothAnchor(position, now)
             // seek / 连续停滞 / 未在播放：硬锚定（保留原语义）
-            isSeek || repeatCount >= 2 || !playingValue -> {
+            isSeek || repeatCount >= 2 || !playingValue || positionAtNanosValue == 0L -> {
                 positionMsValue = position
                 positionAtNanosValue = now
             }

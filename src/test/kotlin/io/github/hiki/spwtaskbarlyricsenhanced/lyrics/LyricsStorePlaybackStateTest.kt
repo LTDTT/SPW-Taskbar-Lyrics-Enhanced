@@ -45,7 +45,7 @@ class LyricsStorePlaybackStateTest {
     )
 
     @Test
-    fun `same position callbacks stop extrapolation immediately`() {
+    fun `same position callbacks freeze extrapolation after two repeats`() {
         LyricsStore.onSongChanged(item())
         LyricsStore.onIsPlayingChanged(true)
         LyricsStore.onPositionUpdated(1000)
@@ -53,8 +53,13 @@ class LyricsStorePlaybackStateTest {
         advance(500)
         assertEquals(2500L, LyricsStore.estimatedPositionMs(), "推进中：两次回调之间应该外推")
 
-        // 切音频设备后宿主继续报同一个位置：估算位置必须立刻停住，
-        // 而不是每秒往前飘 1 秒再被拽回（歌词反复横跳的来源）。
+        // 单次同值 = 位置取整/量化抖动：不冻结，外推继续（v1.2.3 顺滑语义）
+        LyricsStore.onPositionUpdated(2000)
+        advance(500)
+        assertEquals(3000L, LyricsStore.estimatedPositionMs(), "单次同值不冻结（顺滑）")
+
+        // 连续同值 = 位置真没在走（暂停 / 切设备假播放）：冻结，
+        // 不再每秒往前飘 1 秒再被拽回（歌词反复横跳的来源）。
         LyricsStore.onPositionUpdated(2000)
         assertEquals(2000L, LyricsStore.estimatedPositionMs())
         advance(500)
