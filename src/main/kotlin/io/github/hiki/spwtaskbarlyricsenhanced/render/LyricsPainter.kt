@@ -191,7 +191,7 @@ class LyricsPainter {
     private val scanSmoother = ScanSmoother()
 
     /** 上一帧扫描的行身份（行起点 + 文本）；换行时把平滑器硬切到新行。 */
-    private var scanLineKey: Pair<Long, String>? = null
+
 
     /*
      * 掩膜/字体缓存已移入伴生对象，跨窗格共享（见 companion）。
@@ -1363,25 +1363,12 @@ class LyricsPainter {
     private fun scanFraction(s: RenderSettings, frame: LyricsFrame, nowNanos: Long): Double? {
         if (!s.wordScanning) {
             scanSmoother.reset()
-            scanLineKey = null
             return null
         }
-        // ── 换行硬切平滑器 ──────────────────────────────────────────────
-        // 跨行沿用追赶器是「重影 + 换行卡顿」的同一根因：上一行收尾时目标
-        // 停在 1.0，换行后新目标是 0.x，平滑输出会**倒着爬回来**——新行瞬间
-        // 被画成几乎全亮（像第二份重影），随后高亮回缩再前进（第一字、第二字
-        // 衔接卡顿）。按行身份（起点 + 文本）识别换行，换行即 reset：
-        // 首次 retarget 是硬切（见 ScanSmoother.retarget 的约定），新行从
-        // 真实进度起步。
-        // 换行识别只认「行起点前进」：翻译行模式下主行文本与行起点是两次写入，
-        // 若用 (起点,文本) 元组做 key，文本先变的那几帧会被误判成换行 → reset →
-        // 平滑器归零 → 扫描头从 0 重爬 = 用户看到的「先点亮然后快速回溯」
-        // （现场帧实锤：R 从 517 断崖到 241 再爬回）。
-        val newLine = scanLineKey == null || frame.lineStartMs > scanLineKey!!.first
-        if (newLine) {
-            scanLineKey = frame.lineStartMs to frame.mainText
-            scanSmoother.reset()
-        }
+        // ── 换行硬切 ──────────────────────────────────────────────────
+        // 行身份由 ScanSmoother 自己维护（lineKey 内置），换行必然硬切、
+        // 行内严格单调——调用方无需再做比对。
+        // 行身份交给平滑器自己判（见 ScanSmoother.retarget 的 lineKey）
         val raw = WordScan.progress(frame, frame.mainText)
         if (raw == null) {
             // 没有字级数据：退回按行内时间匀速推进。
@@ -1394,7 +1381,7 @@ class LyricsPainter {
             scanSmoother.reset()
             return proportionalFraction(frame)
         }
-        scanSmoother.retarget(raw, nowNanos)
+        scanSmoother.retarget(raw, frame.lineStartMs, nowNanos)
         return scanSmoother.level(nowNanos)
     }
 

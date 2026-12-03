@@ -128,6 +128,9 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
     /** 已输出的最大进度（输出端单调的锚）。 */
     private var lastOutput = 0.0
 
+    /** 当前平滑器归属的行（行起点 ms）。换了就硬切。 */
+    private var lastLineKey = Long.MIN_VALUE
+
     /** 当前应当画出来的进度。**输出端也单调**：已画的进度永不回落。 */
     fun level(nowNanos: Long = System.nanoTime()): Double {
         val raw = if (from == target) {
@@ -152,7 +155,15 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
      *
      * @param nowNanos 当前时刻；渲染循环里一帧只取一次，避免同一帧内算出两个进度
      */
-    fun retarget(to: Double, nowNanos: Long = System.nanoTime()) {
+    fun retarget(to: Double, lineKey: Long, nowNanos: Long = System.nanoTime()) {
+        // 行身份下沉到平滑器本体：换行必然硬切。
+        // 过去的做法是在调用方比对 (起点,文本)，但离场行/提升行不同路径会用
+        // 不同帧调用，状态互相污染——离场行的 1.0 会把 lastOutput 顶死，
+        // 新行被单调拦截卡在 1.0，整行全亮。key 内置后每行独立、互不干扰。
+        if (lineKey != lastLineKey) {
+            lastLineKey = lineKey
+            reset()
+        }
         val previous = target
         if (previous >= 0 && kotlin.math.abs(to - previous) < 1e-9) {
             return
@@ -164,7 +175,10 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
         // 一下」）。卡拉OK 语义里已唱部分不该退回去；倒退只经 reset 发生
         // （换行 / seek 走的是硬切路径，不受此约束）。
         if (previous >= 0 && to < previous) {
-            return
+            if (previous - to < 0.25) {
+                return
+            }
+            // 行内罕见大回落：硬同步到新值，绝不允许永久卡在高位
         }
         val continuous = previous >= 0 &&
             to >= previous - WordScan.BACKWARD_TOLERANCE &&
