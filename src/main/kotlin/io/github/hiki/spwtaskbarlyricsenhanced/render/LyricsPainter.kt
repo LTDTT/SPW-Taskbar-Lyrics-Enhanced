@@ -1,6 +1,7 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.render
 
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
 import java.awt.AlphaComposite
 import java.awt.BasicStroke
 import java.awt.Color
@@ -142,11 +143,9 @@ class LyricsPainter {
     private var shrinkLastNanos = 0L
     private var shrinkReady = false
 
-    // 长音强调 x 区间的按行缓存（text+font 变了才算一次）
-    private var emphText: String? = null
-    private var emphFont: Font? = null
-    private var emphX0 = IntArray(0)
-    private var emphX1 = IntArray(0)
+    // 长音强调 x 区间的按行缓存（LRU 表）。单条目会被换行过渡期的双文本
+    // 逐帧互踢——每帧重测两行（过渡 30+ 帧 × 2），改表后各自命中。
+    private val emphCache = LinkedHashMap<String, Pair<IntArray, IntArray>>()
 
     private var accentSrc: BufferedImage? = null
     private var accentColor: Color? = null
@@ -223,6 +222,7 @@ class LyricsPainter {
         offsetY: Double = 0.0,
         nowNanos: Long = System.nanoTime()
     ) {
+        val frameStartNanos = System.nanoTime()
         val w = image.width
         val h = image.height
         frameCover = frame.cover
@@ -388,8 +388,18 @@ class LyricsPainter {
                 )
             }
 
-            // 换行预告期预热（后台，每句话只提交一次）
-            schedulePrewarm(frame, s, layout, mainFont, secondFont, fg, gamma, lightOnDark)
+            // 换行预告期预热（后台，每句话只提交一次）。
+            // 过渡期**不提交**：预热线程的构建会与换行动画抢 CPU，恰是抖动时刻；
+            // 过渡结束后再补（离下个换行点还有整行时长，来得及）。
+            if (transition == null) {
+                schedulePrewarm(frame, s, layout, mainFont, secondFont, fg, gamma, lightOnDark)
+            }
+
+            // 慢帧追踪（诊断）：超 25ms 记一笔；配合 line.change / mask.build 时间线定位
+            val frameTookMs = (System.nanoTime() - frameStartNanos) / 1_000_000L
+            if (frameTookMs >= 25L) {
+                LyricsStore.trace("render.slow " + frameTookMs)
+            }
         } finally {
             g.dispose()
         }
@@ -634,12 +644,12 @@ class LyricsPainter {
         val duration = cell.endMs - cell.startMs
         // 长音判定走语种规则（汉字/假名/谚文 ≥1s，字母 ≥1.2s，标点空白永不）
         if (!LongToneRules.isLongTone(cell.text, duration)) return null
-        // 单元 x 区间**按行缓存**：同一行几十帧只测一次，不再逐帧 stringWidth
-        if (frame.mainText != emphText || font !== emphFont) {
-            emphText = frame.mainText
-            emphFont = font
-            emphX0 = IntArray(frame.cells.size)
-            emphX1 = IntArray(frame.cells.size)
+        // 单元 x 区间按行缓存（LRU）：同一行几十帧只测一次，换行过渡期双文本互不干扰
+        val emphKey = frame.mainText + '\u0001' + font.size2D + '\u0001' + font.isBold + '\u0001' + frame.cells.size
+        var emphEntry = emphCache[emphKey]
+        if (emphEntry == null) {
+            val x0 = IntArray(frame.cells.size)
+            val x1 = IntArray(frame.cells.size)
             g.font = font
             val fm = g.fontMetrics
             var cursor = 0
@@ -647,16 +657,25 @@ class LyricsPainter {
                 val c = frame.cells[i]
                 val off = frame.mainText.indexOf(c.text, cursor)
                 if (off < 0) {
-                    emphX0[i] = -1
-                    emphX1[i] = -1
+                    x0[i] = -1
+                    x1[i] = -1
                     continue
                 }
                 cursor = off + c.text.length
-                val x0 = fm.stringWidth(frame.mainText.substring(0, off))
-                emphX0[i] = geo.left + x0
-                emphX1[i] = emphX0[i] + fm.stringWidth(c.text)
+                val sx = fm.stringWidth(frame.mainText.substring(0, off))
+                x0[i] = geo.left + sx
+                x1[i] = x0[i] + fm.stringWidth(c.text)
+            }
+            emphEntry = x0 to x1
+            emphCache[emphKey] = emphEntry
+            if (emphCache.size > 16) {
+                val oldest = emphCache.keys.iterator()
+                oldest.next()
+                oldest.remove()
             }
         }
+        val emphX0 = emphEntry.first
+        val emphX1 = emphEntry.second
         if (idx >= emphX0.size || emphX0[idx] < 0) return null
         val u = (pos - cell.startMs).toDouble() / duration
         // 弧线 0..1：进拍升起、长音中段到顶、收尾回落（AMLL 式）
@@ -836,6 +855,7 @@ class LyricsPainter {
             (layout * 1000).roundToInt(), maskGradA, maskGradB
         )
         cachedMask(key)?.let { return it }
+        LyricsStore.trace("mask.build")
 
         // 字形度量：紧致尺寸 = 文字宽 + 留白，行高 = 上下伸部 + 留白
         val probe = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()

@@ -711,6 +711,7 @@ private class TaskbarPane(
         val key = update.key
         if (key != displayedKey) {
             displayedKey = key
+            LyricsStore.trace("line.change")
             transition = if (!s.animateLineChange) {
                 null
             } else {
