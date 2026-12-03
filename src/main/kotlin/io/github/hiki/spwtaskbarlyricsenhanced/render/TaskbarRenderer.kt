@@ -626,6 +626,17 @@ private class TaskbarPane(
     /** 位置追踪（毫秒级，环形缓冲）。 */
     private val posTrace = ArrayList<LongArray>()
 
+    /** 已显示的歌词行下标（边界滞回用）：位置微抖不得让显示在边界上翻转。 */
+    private var stickyLineIndex = -1
+
+    /** 允许「跳回上一行」的最小回退幅度（真 seek 远大于此）。 */
+    private val STICKY_BACK_MARGIN_MS = 150L
+
+    /** 换曲/换歌词/大 seek 时清掉滞回锚。 */
+    private fun resetStickyLine() {
+        stickyLineIndex = -1
+    }
+
     init {
         Runtime.getRuntime().addShutdownHook(Thread {
             try {
@@ -651,6 +662,7 @@ private class TaskbarPane(
 
 
     private fun buildFrame(s: RenderSettings, dpiScale: Double, windowHeight: Int): FrameUpdate {
+        // （stickyLineIndex 在换曲/换歌词时由调用方重置，见 resetStickyLine）
         // 一次快照取齐：换曲瞬间 song 与 lines 是分两次写的，分两次读可能拼出
         // 「新歌封面 + 旧歌歌词」的混合帧。
         val (song, lines, state) = LyricsStore.contentSnapshot()
@@ -730,9 +742,28 @@ private class TaskbarPane(
         val position = LyricsStore.estimatedPositionMs() + effectiveLyricOffsetMs(s)
         // 选行逻辑抽在 LyricLineSelector 里，这样探针能把「解析 → 选行 → 绘制」
         // 这条真实链路整条跑通来验证，而不是只看解析结果。
-        val selection = LyricLineSelector.pick(
+        //
+        // ── 边界滞回（现场实锤）──────────────────────────────────────
+        // pick 是纯二分查找：位置在行边界处抖动 1~3ms（宿主 1Hz 回调 + 平滑锚定
+        // 的亚毫秒级纠偏）就会让「显示哪一句」在边界上翻转——新句出现、喜字点亮，
+        // 下一帧就跳回上一句、再跳回来。用户看到的是「第一个字先点亮然后快速回溯，
+        // 字的一部分暗了一下」（截图正好拍到了跳回旧句的瞬间）。
+        // 约束：切到新句后，只有位置**真回退**（超过 BACK_MARGIN）才允许跳回；
+        // 正常 seek 回退幅度远大于此，不受影响。
+        var selection = LyricLineSelector.pick(
             lines, position, s.secondLine, LyricsStore.hasTranslation
         ) ?: return FrameUpdate(null, null)
+        val sticky = stickyLineIndex
+        if (sticky in lines.indices && selection.index < sticky) {
+            val backBy = lines[sticky].startMs - position
+            if (backBy < STICKY_BACK_MARGIN_MS) {
+                // 位置只是抖了一下：钉在原来那一行（用行内安全位置重取，避免再被边界判走）
+                LyricLineSelector.pick(
+                    lines, lines[sticky].startMs + 1, s.secondLine, LyricsStore.hasTranslation
+                )?.let { selection = it }
+            }
+        }
+        stickyLineIndex = selection.index
         val line = lines[selection.index]
 
         val frame = LyricsFrame(
@@ -763,6 +794,7 @@ private class TaskbarPane(
             displayedFrame = null
             displayedKey = null
             transition = null
+            resetStickyLine()
             return null
         }
 
