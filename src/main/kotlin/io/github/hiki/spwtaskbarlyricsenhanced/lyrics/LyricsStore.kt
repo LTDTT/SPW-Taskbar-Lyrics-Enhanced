@@ -241,6 +241,10 @@ object LyricsStore {
     /** 连续同值回调计数（≥2 判定「位置没在走」）。 */
     private var repeatCount = 0
 
+    /** 最近一次任何位置回调的发到时刻（区分「回调断了」与「回调在来但不动」）。 */
+    @Volatile
+    private var lastCallbackAtNanos = 0L
+
     @Volatile
     private var lastStateChangeAt = 0L
     private var stateChangeBurst = 0
@@ -536,6 +540,7 @@ object LyricsStore {
         }
         lastPositionMs = position
         seenPositionCallback = true
+        lastCallbackAtNanos = now
         if (advanced) {
             // 「推进即在播放」只在未被显式暂停时成立：暂停后迟到的野回调
             // 不许借推进翻转播放态（否则暂停冻结失效）
@@ -639,7 +644,15 @@ object LyricsStore {
         // · playingEffective——播放证据过期（切音频设备后的「假播放」）就当没在播放；
         // · positionAdvancing——宿主连续报同一个位置就是在说「没在走」，再外推
         //   就会在回调间隙往前飘、又被拽回，歌词反复横跳。
-        if (!playingEffective || !positionAdvancing) {
+        if (!playingValue) {
+            return base
+        }
+        // 冻结判定只认「回调仍在来、但位置连续不动」（切设备假播放，位置真停）；
+        // 回调干旱（宿主偶发跳发/合并回调）绝不冻结——冻结再蹦回来会让换行
+        // 迟到近一秒、新行带着错误扫描状态滚入（现场实锤：あぶく 迟到 1003ms）。
+        val callbacksFresh = lastCallbackAtNanos != 0L &&
+            nanoClock() - lastCallbackAtNanos <= 1_500_000_000L
+        if (callbacksFresh && !positionAdvancing) {
             return base
         }
         val at = positionAtNanosValue

@@ -477,6 +477,7 @@ private class TaskbarPane(
                     if (frame != null) {
                         lastContent = frame
                         painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
+                        dumpFrameIfRequested(canvas, frame, active, System.nanoTime())
                     } else {
                         // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
                         val tail = lastContent
@@ -496,7 +497,6 @@ private class TaskbarPane(
                     win.pushFrame(pixelsOf(canvas), windowAlpha)
                     recordAlpha(windowAlpha, nowNanos, surfaceAnimating)
                     lastBodyMs = (System.nanoTime() - nowNanos) / 1_000_000L
-                    dumpFrameIfRequested(canvas, frame, transition, nowNanos)
 
                     if (introPending && frame != null) {
                         // 时间线的原点挪到"画面刚落地"这一刻。
