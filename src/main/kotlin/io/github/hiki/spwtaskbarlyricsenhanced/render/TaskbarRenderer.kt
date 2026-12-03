@@ -495,6 +495,7 @@ private class TaskbarPane(
                     // 不必为了淡出去重画任何像素
                     win.pushFrame(pixelsOf(canvas), windowAlpha)
                     recordAlpha(windowAlpha, nowNanos, surfaceAnimating)
+                    lastBodyMs = (System.nanoTime() - nowNanos) / 1_000_000L
 
                     if (introPending && frame != null) {
                         // 时间线的原点挪到"画面刚落地"这一刻。
@@ -507,7 +508,10 @@ private class TaskbarPane(
 
                     // 过渡进行中按动画帧率走；完全看不见之后退回最省的节拍，
                     // 显示中但没有动画时走中间的省电节拍。
-                    val animating = active != null || surfaceAnimating
+                    // 逐字扫描是**持续动画**——不算进 animating 的话，播放中会掉到
+                    // 30fps 的省电节拍，逐字推进肉眼可见地一顿一顿（用户反馈的不顺滑）
+                    val animating = active != null || surfaceAnimating ||
+                        (current.wordScanning && LyricsStore.playingEffective)
                     // 有东西在动（或者画面还亮着）才占用整机 1ms 定时器。
                     // 完全隐藏时还回去：刚启动还没播放、以及暂停淡出结束之后，
                     // 都不该继续把全系统的定时器粒度按在 1000Hz。
@@ -610,6 +614,9 @@ private class TaskbarPane(
 
     /** 上一帧开工时刻（帧间隙追踪用）。 */
     private var lastFrameStartNanos = 0L
+
+    /** 上一帧的帧内工作耗时（build+paint+push，毫秒）。 */
+    private var lastBodyMs = 0L
     private fun buildFrame(s: RenderSettings, dpiScale: Double, windowHeight: Int): FrameUpdate {
         // 一次快照取齐：换曲瞬间 song 与 lines 是分两次写的，分两次读可能拼出
         // 「新歌封面 + 旧歌歌词」的混合帧。
@@ -622,7 +629,9 @@ private class TaskbarPane(
         if (lastFrameStartNanos != 0L) {
             val gap = (nowNanos - lastFrameStartNanos) / 1_000_000L
             if (gap >= 80L) {
-                LyricsStore.trace("frame.gap " + gap)
+                // body = 帧内干活时间；gap - body ≈ 调度/等待时间。
+                // 一眼分清「活太慢」还是「线程被饿/定时器太粗」
+                LyricsStore.trace("frame.gap " + gap + " body=" + lastBodyMs)
             }
         }
         lastFrameStartNanos = nowNanos
