@@ -223,6 +223,13 @@ class LyricsPainter {
         nowNanos: Long = System.nanoTime()
     ) {
         val frameStartNanos = System.nanoTime()
+        var phaseNanos = frameStartNanos
+        fun lap(): Long {
+            val now = System.nanoTime()
+            val d = (now - phaseNanos) / 1_000_000L
+            phaseNanos = now
+            return d
+        }
         val w = image.width
         val h = image.height
         frameCover = frame.cover
@@ -362,6 +369,9 @@ class LyricsPainter {
                 g, h, boxH, frame, s, layout, textLeft, textRight, mainFont, secondFont,
                 transition, nowNanos
             )
+            val rowsMs = lap()
+            var shadowMs = 0L
+            var drawMs = 0L
 
             // ── 文字与阴影 ────────────────────────────────────────────────
             // 阴影必须在文字之前画，让它只加深背景，不改动文字本身的亮度。
@@ -372,9 +382,11 @@ class LyricsPainter {
                 if (s.showTextShadow) {
                     drawShadows(g, w, h, layout, rows, fg, gamma, lightOnDark, offsetY)
                 }
+                shadowMs = lap()
                 for (row in rows) {
                     drawRow(g, w, h, row, fg, gamma, lightOnDark, layout, offsetY)
                 }
+                drawMs = lap()
             } finally {
                 g.clip = oldClip
             }
@@ -398,7 +410,7 @@ class LyricsPainter {
             // 慢帧追踪（诊断）：超 25ms 记一笔；配合 line.change / mask.build 时间线定位
             val frameTookMs = (System.nanoTime() - frameStartNanos) / 1_000_000L
             if (frameTookMs >= 25L) {
-                LyricsStore.trace("render.slow " + frameTookMs)
+                LyricsStore.trace("render.slow " + frameTookMs + " rows=" + rowsMs + " shadow=" + shadowMs + " draw=" + drawMs)
             }
         } finally {
             g.dispose()
@@ -805,8 +817,9 @@ class LyricsPainter {
         frame: LyricsFrame, s: RenderSettings, layout: Double,
         mainFont: Font, secondFont: Font, fg: Int, gamma: Double, lightOnDark: Boolean
     ) {
-        val upcoming = listOf(frame.secondText to mainFont, frame.nextNextText to secondFont)
+        val upcoming = listOf(frame.secondText to mainFont, frame.secondText to secondFont, frame.nextNextText to mainFont, frame.nextNextText to secondFont)
         for (pair in upcoming) {
+            LyricsStore.trace("prewarm.submit " + (pair.first?.length ?: 0))
             val text = pair.first
             val font = pair.second
             if (text.isNullOrBlank()) continue
@@ -833,8 +846,9 @@ class LyricsPainter {
                     if (shadowToo) {
                         shadowFor(0, 0, row, fg, gamma, lightOnDark, layout)
                     }
-                } catch (_: Throwable) {
-                    // 预热失败无碍：届时现场构建兜底
+                    LyricsStore.trace("prewarm.done " + text.length)
+                } catch (t: Throwable) {
+                    LyricsStore.trace("prewarm.fail " + t.javaClass.simpleName)
                 }
             }
         }
@@ -855,7 +869,7 @@ class LyricsPainter {
             (layout * 1000).roundToInt(), maskGradA, maskGradB
         )
         cachedMask(key)?.let { return it }
-        LyricsStore.trace("mask.build")
+        LyricsStore.trace("mask.build " + row.text.length + "/" + row.font.size2D.toInt())
 
         // 字形度量：紧致尺寸 = 文字宽 + 留白，行高 = 上下伸部 + 留白
         val probe = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
