@@ -525,6 +525,16 @@ private class TaskbarPane(
             window?.destroy()
             // 兜底归还：整机定时器粒度不能因为异常退出留在 1ms
             setHiResTimer(false)
+            // 线程退出必须把 running 复位，否则这个窗格永远起不来了：
+            // start() 看见 running == true 直接返回，而线程已经不在了——
+            // 用户只能停用再启用插件（或关掉播放器）才能恢复。
+            //
+            // ⚠️ 这里**只写 volatile、不取窗格锁**：stop() 是持锁 join 本线程的，
+            // 收尾时再去抢同一把锁就是死锁（要一直卡到 join 超时）。
+            // generation 比对是为了防止"旧线程的收尾"抹掉新一代的状态。
+            if (gen == generation) {
+                running = false
+            }
         }
     }
 

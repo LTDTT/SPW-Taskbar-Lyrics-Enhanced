@@ -617,7 +617,9 @@ object LrcParser {
     private fun parseLine(line: String, offsetMs: Long): ParsedLine? {
         val found = findTags(line)
         if (found.isEmpty()) return null
-        val firstTagMs = found.first().ms + offsetMs
+        // 负偏移把开头几行推到 0 之前时抬平到 0：负的 startMs 会让选行器永远
+        // 命中最后一行（"整首只显示最后一句"）。抬平后最多是开头几行挤在 0 点。
+        val firstTagMs = (found.first().ms + offsetMs).coerceAtLeast(0L)
 
         val startTags = ArrayList<Long>()
         val chunks = ArrayList<Pair<String, Long>>()
@@ -629,7 +631,7 @@ object LrcParser {
         var cursor = 0
 
         for (tag in found) {
-            val ms = tag.ms + offsetMs
+            val ms = (tag.ms + offsetMs).coerceAtLeast(0L)
             val chunk = stripChunk(line.substring(cursor, tag.range.first))
             cursor = tag.range.last + 1
 
@@ -813,10 +815,17 @@ object LrcParser {
         return t.none { it.isLetterOrDigit() }
     }
 
-    /** `[offset:]` 单位毫秒。注意各家播放器对该值的正负方向实现不一致，此处按「加到时间轴」处理。 */
+    /**
+     * `[offset:]` 单位毫秒。注意各家播放器对该值的正负方向实现不一致，此处按「加到时间轴」处理。
+     *
+     * 必须夹取：`[offset:9223372036854775807]` 会让 `startMs` 溢出成负数，
+     * 而选行器取的是"最后一个 `startMs <= 位置`"——全负时位置 0 直接命中**最后一行**，
+     * 表现为整首歌从头到尾只显示最后一句。
+     */
     private fun readOffset(raw: String): Long {
         val match = Regex("""\[offset:\s*([+-]?\d+)]""", RegexOption.IGNORE_CASE).find(raw) ?: return 0L
-        return match.groupValues[1].toLongOrNull() ?: 0L
+        return (match.groupValues[1].toLongOrNull() ?: 0L)
+            .coerceIn(-MAX_LYRIC_OFFSET_MS, MAX_LYRIC_OFFSET_MS)
     }
 
     private fun toMillis(tag: MatchResult): Long {
@@ -866,6 +875,9 @@ object LrcParser {
 
     /** 超过这个长度就不再当成「无翻译」占位符——真歌词也可能只有一个符号。 */
     private const val MAX_PLACEHOLDER_LENGTH = 6
+
+    /** `[offset:]` 的合理范围：±60 秒。超出的一律夹住。 */
+    private const val MAX_LYRIC_OFFSET_MS = 60_000L
 }
 
 /**
@@ -894,10 +906,16 @@ object SyllableSynthesizer {
         // · 单字上限 [MAX_MS_PER_CHAR] 只用于**超长间奏**时提前收尾（不让
         //   最后一个字冻住），上限放到 700ms 后慢歌长音不再被压缩（此前
         //   400ms/字 会把慢歌压进过短窗口，高亮跑得比唱得快）。
-        val naturalSpan = (naturalEndMs - startMs).coerceAtLeast(1)
+        // ⚠️ 宿主对最后一句 / 间奏占位句可能给出 endTime <= startTime（甚至 0）。
+        // 此时 coerceIn(startMs + 1, naturalEndMs) 的 min > max，Kotlin 会直接抛
+        // IllegalArgumentException，而这里跑在宿主的行回调线程上、没有任何兜底——
+        // 最坏表现是"某首歌播到某一句后歌词彻底不动"。
+        // 先把结束时间抬到"至少 1ms 之后"，再走正常分配。
+        val safeEnd = if (naturalEndMs <= startMs) startMs + 1 else naturalEndMs
+        val naturalSpan = (safeEnd - startMs).coerceAtLeast(1)
         val maxSpan = maxOf(MIN_LINE_SPAN_MS, text.length * perCharCapMs)
         val breath = minOf(BREATH_MS, naturalSpan / 4)
-        val endMs = (startMs + minOf(naturalSpan - breath, maxSpan)).coerceIn(startMs + 1, naturalEndMs)
+        val endMs = (startMs + minOf(naturalSpan - breath, maxSpan)).coerceIn(startMs + 1, safeEnd)
 
         val weights = text.map { weight(it) }
         val totalWeight = weights.sum().coerceAtLeast(1)

@@ -31,6 +31,16 @@ object CoverArt {
      */
     private const val MAX_SOURCE_SIDE = 512
 
+    /**
+     * 单张内嵌封面的字节上限（32MB）。
+     *
+     * ID3 头的 syncsafe 长度最多能声明到 256MB，而封面侧此前**没有任何上限**：
+     * 一个畸形（或只是超大）的 APIC 就是一次 256MB 的 `ByteArray` 分配，
+     * 且分配发生在后台 IO 线程上——`runCatching` 兜得住异常，兜不住堆炸。
+     * 歌词侧早有 4MB 夹取（`LyricsSource.MAX_ID3_BYTES`），这里对齐。
+     */
+    private const val MAX_COVER_BYTES = 32 * 1024 * 1024
+
     /** 所有缓存共用一把锁：渲染线程与探针都可能调用。 */
     private val lock = Any()
 
@@ -378,6 +388,9 @@ object CoverArt {
             }
             val size = syncSafe(head, 6)
             if (size <= 0) return null
+            // 超过上限的标签直接放弃（不是截断）：截断后帧遍历会在中途 break，
+            // 半截 APIC 里的图片数据也是残缺的，没必要为这种病态文件冒 OOM 的险。
+            if (size > MAX_COVER_BYTES) return null
             val body = readFully(raf, size) ?: return null
             return id3Cover(body, head[3].toInt() and 0xFF)
         }
@@ -457,8 +470,10 @@ object CoverArt {
      */
     private fun readFully(raf: RandomAccessFile, count: Int): ByteArray? {
         if (count <= 0) return null
-        val buffer = ByteArray(count)
+        // 分配本身放进 try：count 来自文件里的声明长度，越界/超大的分配异常
+        // 也要按"读不到"处理，而不是抛给调用方。
         return try {
+            val buffer = ByteArray(count)
             raf.readFully(buffer)
             buffer
         } catch (_: Throwable) {

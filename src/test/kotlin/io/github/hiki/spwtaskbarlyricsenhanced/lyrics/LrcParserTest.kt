@@ -236,4 +236,38 @@ class LrcParserTest {
         assertEquals(2, lines.size)
         assertEquals("Hello", lines[0].translation)
     }
+
+    @Test
+    fun `absurd offset is clamped instead of wrapping the timeline negative`() {
+        // 曾经：[offset:9223372036854775807] 让 startMs 溢出成负数，
+        // 选行器"取最后一个 startMs <= 位置"于是永远命中最后一行——
+        // 整首歌只显示最后一句。
+        val raw = "[offset:9223372036854775807]\n[00:01.00]第一句\n[00:02.00]第二句"
+        val lines = LrcParser.parse(raw)
+        assertEquals(2, lines.size, "行不能丢")
+        assertTrue(lines.all { it.startMs >= 0 }, "startMs 不允许为负")
+        assertTrue(lines[0].startMs <= lines[1].startMs, "顺序必须保持")
+    }
+
+    @Test
+    fun `negative offset never pushes the timeline before zero`() {
+        val raw = "[offset:-5000]\n[00:01.00]第一句\n[00:09.00]第二句"
+        val lines = LrcParser.parse(raw)
+        assertEquals(listOf(0L, 4000L), lines.map { it.startMs })
+    }
+
+    @Test
+    fun `synthesized cells tolerate a line that ends before it starts`() {
+        // 宿主对最后一句 / 间奏占位句可能给 endTime == startTime（甚至 0）。
+        // 旧实现会在这里抛 IllegalArgumentException（coerceIn 空区间），
+        // 而调用点在宿主的行回调线程上，没人兜。
+        val sameTime = SyllableSynthesizer.synthesize("测试", 1_000L, 1_000L)
+        assertEquals(2, sameTime.size)
+        assertTrue(sameTime.all { it.endMs >= it.startMs })
+        assertEquals(1_000L, sameTime.first().startMs)
+
+        val zeroEnd = SyllableSynthesizer.synthesize("测试", 5_000L, 0L)
+        assertEquals(2, zeroEnd.size)
+        assertTrue(zeroEnd.all { it.endMs >= 5_000L })
+    }
 }
