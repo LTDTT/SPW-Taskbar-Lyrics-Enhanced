@@ -633,13 +633,16 @@ private class TaskbarPane(
         }
         // 封面解码与歌词加载并行：这一帧顺手把解码踢起来
         val cover = coverFor(song, s, dpiScale, windowHeight)
-        val coverPending = s.showCover && cover == null && CoverArt.isDecoding(song.path)
         if (lines.isEmpty()) {
-            // 切歌接棒：歌词还在加载、或封面还在解码时，冻结住上一帧（不淡出、
-            // 不闪提示）；就绪后用行切换滚动接上——切歌是一次流畅的换行动画。
+            // 切歌接棒：**只**冻结「歌词还在加载」的那一小段。
+            //
+            // 不再把「封面还在解码」算进等待条件：封面是异步解码的，冷读文件 +
+            // ImageIO 解码要几十到几百毫秒——用户自己在曲库里点歌时最明显
+            // （程序预设切歌通常素材已预热，所以看起来顺）。等封面 = 画面冻住
+            // 不动，观感就是「卡顿一下然后显示」。封面晚到没关系，
+            // CoverCrossfade 会让它自己化进来。
             val held = lastContent
-            val busy = state == LyricsState.PENDING || coverPending
-            if (held != null && switchHold.hold(busy, true, System.currentTimeMillis())) {
+            if (held != null && switchHold.hold(state == LyricsState.PENDING, true, System.currentTimeMillis())) {
                 return FrameUpdate(held, displayedKey ?: "${song.key}#held")
             }
             // 纯音乐 / 无歌词曲目：加载确认无歌词后给封面 + 「无歌词」提示，
@@ -651,12 +654,7 @@ private class TaskbarPane(
             val frame = NoLyricsFrame.compose(song, s, cover)
             return FrameUpdate(frame, "${song.key}#nolyrics")
         }
-        // 歌词就绪但封面还在解码：接棒等封面就位再落地——否则滚动落到无封面的
-        // 新帧、封面过一会儿又"啪"地补上，比不等更糟。
-        val heldFrame = lastContent
-        if (heldFrame != null && coverPending && switchHold.hold(true, true, System.currentTimeMillis())) {
-            return FrameUpdate(heldFrame, displayedKey ?: "${song.key}#held")
-        }
+        // 歌词就绪就可以滚入，不再等封面（见上面的说明）。
         switchHold.reset()
 
         // 生效偏移：逐字节奏自适应开启时「歌词偏移」被禁用（归零），两者不叠加

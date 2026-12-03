@@ -157,12 +157,21 @@ object CoverArt {
         if (!file.isFile) return null
         val bytes = readEmbeddedPicture(file) ?: return null
         val raw = ImageIO.read(ByteArrayInputStream(bytes)) ?: return null
-        val side = minOf(minOf(raw.width, raw.height), MAX_SOURCE_SIDE).coerceAtLeast(1)
-        val sx = (raw.width - side) / 2
-        val sy = (raw.height - side) / 2
-        val square = toArgb(raw.getSubimage(sx, sy, side, side))
+
+        // ⚠️ 先取**完整的居中正方形**（边长 = min(宽,高)），再等比缩到 MAX_SOURCE_SIDE。
+        //
+        // 这里曾经写反了：`side = min(min(w,h), MAX_SOURCE_SIDE)`，然后从原图裁
+        // `side×side`——对 1000×1000 的封面等于只取中间 512×512 那块，再放大到
+        // 任务栏尺寸，观感就是「封面被裁成中间一小块」。MAX_SOURCE_SIDE 的本意
+        // 只是限制内存里的原图边长，不是裁剪范围。
+        val full = minOf(raw.width, raw.height).coerceAtLeast(1)
+        val sx = (raw.width - full) / 2
+        val sy = (raw.height - full) / 2
+        var square = toArgb(raw.getSubimage(sx, sy, full, full))
+        if (full > MAX_SOURCE_SIDE) {
+            square = resize(square, MAX_SOURCE_SIDE)
+        }
         // 顺手填进正方形缓存：这首歌唱起来时第一次取图就不用再裁一次
-        // （原图可能有 1500²，这里的缓存键是 ≤512 的那份裁剪结果）
         synchronized(lock) { squareCache[file.path] = square }
         return square
     }
