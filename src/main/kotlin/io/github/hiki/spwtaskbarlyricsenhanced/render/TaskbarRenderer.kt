@@ -607,6 +607,9 @@ private class TaskbarPane(
 
     /** 本轮「没在播放」的起始时刻；0 = 证据还新鲜。 */
     private var notPlayingSinceNanos = 0L
+
+    /** 上一帧开工时刻（帧间隙追踪用）。 */
+    private var lastFrameStartNanos = 0L
     private fun buildFrame(s: RenderSettings, dpiScale: Double, windowHeight: Int): FrameUpdate {
         // 一次快照取齐：换曲瞬间 song 与 lines 是分两次写的，分两次读可能拼出
         // 「新歌封面 + 旧歌歌词」的混合帧。
@@ -615,6 +618,14 @@ private class TaskbarPane(
         // playingEffective 而不是 playing：切换音频设备后宿主可能一直报「正在播放」，
         // 但位置早已停住——无播放隐藏要认「位置推进证据」，不然形同虚设。
         val nowNanos = System.nanoTime()
+        // 帧间隙追踪（诊断）：绘制不慢 ≠ 不卡——相邻帧断档才是「卡」的真身
+        if (lastFrameStartNanos != 0L) {
+            val gap = (nowNanos - lastFrameStartNanos) / 1_000_000L
+            if (gap >= 80L) {
+                LyricsStore.trace("frame.gap " + gap)
+            }
+        }
+        lastFrameStartNanos = nowNanos
         if (s.autoHideWhenNoPlayback) {
             if (!LyricsStore.playingEffective) {
                 // 隐藏沿立即生效；记录此刻的推进计数，作为显示沿的基准

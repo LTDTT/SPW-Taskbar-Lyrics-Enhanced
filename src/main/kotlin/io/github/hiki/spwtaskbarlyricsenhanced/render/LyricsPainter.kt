@@ -159,6 +159,7 @@ class LyricsPainter {
         Thread(r, "lyrics-mask-prewarm").apply { isDaemon = true }
     }
     private val prewarmed = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val prewarmInFlight = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** 当前帧封面（供 resolveForeground/渐变掩膜取莫奈色，paint() 开头刷新）。 */
     private var frameCover: BufferedImage? = null
@@ -819,17 +820,20 @@ class LyricsPainter {
     ) {
         val upcoming = listOf(frame.secondText to mainFont, frame.secondText to secondFont, frame.nextNextText to mainFont, frame.nextNextText to secondFont)
         for (pair in upcoming) {
-            LyricsStore.trace("prewarm.submit " + (pair.first?.length ?: 0))
             val text = pair.first
             val font = pair.second
             if (text.isNullOrBlank()) continue
-            val key = text + '\u0001' + font.size2D + '\u0001' + font.isBold + '\u0001' + fg + '\u0001' +
-                (gamma * 1000).toLong() + '\u0001' + lightOnDark + '\u0001' + maskGradA + '\u0001' + maskGradB
+            // 去重键只认 text+font：颜色/渐变抖动（莫奈取色逐帧微变）不得反复
+            // 提交——曾经每帧 4 次提交 + 4 次文件 I/O，本身就是卡顿源
+            val key = text + font.size2D + font.isBold
             if (!prewarmed.add(key)) continue
+            LyricsStore.trace("prewarm.new " + text.length)
             if (prewarmed.size > 256) {
                 prewarmed.clear()
                 prewarmed.add(key)
             }
+            if (prewarmInFlight.get() >= 4) continue
+            prewarmInFlight.incrementAndGet()
             val shadowToo = s.showTextShadow
             prewarmPool.execute {
                 try {
@@ -849,6 +853,8 @@ class LyricsPainter {
                     LyricsStore.trace("prewarm.done " + text.length)
                 } catch (t: Throwable) {
                     LyricsStore.trace("prewarm.fail " + t.javaClass.simpleName)
+                } finally {
+                    prewarmInFlight.decrementAndGet()
                 }
             }
         }
