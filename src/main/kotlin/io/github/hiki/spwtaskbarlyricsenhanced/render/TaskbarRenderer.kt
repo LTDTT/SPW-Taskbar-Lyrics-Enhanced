@@ -667,7 +667,8 @@ private class TaskbarPane(
         }
         switchHold.reset()
 
-        val position = LyricsStore.estimatedPositionMs() + s.lyricOffsetMs
+        // 生效偏移：逐字节奏自适应开启时「歌词偏移」被禁用（归零），两者不叠加
+        val position = LyricsStore.estimatedPositionMs() + effectiveLyricOffsetMs(s)
         // 选行逻辑抽在 LyricLineSelector 里，这样探针能把「解析 → 选行 → 绘制」
         // 这条真实链路整条跑通来验证，而不是只看解析结果。
         val selection = LyricLineSelector.pick(

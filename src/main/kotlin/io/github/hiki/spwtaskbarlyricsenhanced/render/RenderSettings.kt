@@ -142,6 +142,7 @@ data class RenderSettings(
     val wordScanning: Boolean = true,
 
     /** 歌词时间偏移，毫秒。负=提前，正=延后。 */
+    /** 歌词偏移（逐字节奏自适应开启时不生效，见 [effectiveLyricOffsetMs]）。 */
     val lyricOffsetMs: Int = 0,
 
     // ── 外观 ─────────────────────────────────────────────────────────────
@@ -439,3 +440,12 @@ enum class SecondaryAnchorMode {
 enum class VizSlot { COVER_TEXT, LEFT_EDGE, RIGHT_EDGE }
 
 enum class VizColorMode { THEME, GRADIENT, COVER, MONET, MONET_GRADIENT, CUSTOM }
+
+/**
+ * 实际生效的歌词偏移（毫秒）。
+ *
+ * 「逐字节奏自适应」开启时恒为 0：自动适配已经按歌曲节奏对齐了时间轴，
+ * 用户的手动偏移只会和它打架（约定：自适应开启即禁用「歌词偏移」设置）。
+ * 关闭自适应后偏移原样生效。
+ */
+fun effectiveLyricOffsetMs(s: RenderSettings): Int = if (s.adaptiveWordTiming) 0 else s.lyricOffsetMs
