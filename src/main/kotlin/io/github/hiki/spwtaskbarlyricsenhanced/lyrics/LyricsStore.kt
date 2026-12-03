@@ -194,6 +194,27 @@ object LyricsStore {
         private set
 
     /**
+     * 本次插件启用以来是否**真的播放过**。
+     *
+     * 用处：刚启动、还没播任何东西时，宿主也会推歌词行 / 位置 0，
+     * 渲染器如果照常出帧，就会「打开播放器时任务栏闪一下歌词然后消失」。
+     * 只有见过真正的播放（宿主报 isPlaying=true 或位置在推进），才允许出画面。
+     */
+    @Volatile
+    var hasPlayedEver: Boolean = false
+        private set
+
+    /**
+     * 用户**显式**暂停的时刻（纳秒）；0 = 不是显式暂停。
+     *
+     * 与状态机的 Idle/Buffering 毛刺区分开：后者仍走 1.2s 宽限，
+     * 前者要让画面立刻淡出（用户按了暂停却等 1.2s 才消失，观感就是"卡了一下"）。
+     */
+    @Volatile
+    var userPausedAtNanos: Long = 0L
+        private set
+
+    /**
      * 引擎扰动抑制截止时刻（纳秒）；0 = 无扰动。
      *
      * 在 SPW 音频引擎界面切换输出设备时，播放状态机会在 1 秒内连打多发
@@ -224,7 +245,10 @@ object LyricsStore {
     /** 播放状态机变化（Idle / Buffering / Ready / Ended）。 */
     fun onPlaybackStateChanged(state: PlaybackExtensionPoint.State) {
         if (state == PlaybackExtensionPoint.State.Idle) {
-            onIsPlayingChanged(false)
+            // ⚠️ 这里不能走 [onIsPlayingChanged]：那条路会把「显式暂停」标记打上，
+            // 而 Idle 只是状态机的毛刺（缓冲、切输出设备都会连打）。毛刺仍走
+            // 渲染器的 1.2s 宽限，只有用户真的按暂停才立即淡出。
+            setPlaying(false)
         }
         val now = nanoClock()
         synchronized(lock) {
@@ -444,14 +468,31 @@ object LyricsStore {
         // 暂停→恢复时，positionAtNanosValue 还停在暂停前最后一次位置回调的时刻。
         // 不刷新的话，estimatedPositionMs() 会把整段暂停时间也算进外推
         // （被 MAX_EXTRAPOLATION_MS 截到 2 秒），歌词会先跳两秒再被下一次回调拽回来。
-        if (isPlaying && !playingValue) {
-            val now = nanoClock()
-            positionAtNanosValue = now
-            // 恢复播放算「在播放」的证据：给停滞判定一个新鲜起点，
-            // 等真实的位置推进来接力，避免恢复后歌词迟迟不出现。
-            playbackEvidenceAtNanos = now
+        if (isPlaying) {
+            hasPlayedEver = true
+            userPausedAtNanos = 0L
+            if (!playingValue) {
+                val now = nanoClock()
+                positionAtNanosValue = now
+                // 恢复播放算「在播放」的证据：给停滞判定一个新鲜起点，
+                // 等真实的位置推进来接力，避免恢复后歌词迟迟不出现。
+                playbackEvidenceAtNanos = now
+            }
+        } else {
+            // 宿主明确报「暂停」= 用户按的（或等价的显式动作）。
+            // 渲染器据此跳过 1.2s 宽限，立刻淡出。
+            userPausedAtNanos = nanoClock()
         }
         playingValue = isPlaying
+    }
+
+    /** 只改播放值，不标记「显式暂停」（状态机毛刺走这条）。 */
+    private fun setPlaying(value: Boolean) {
+        if (value) {
+            hasPlayedEver = true
+            userPausedAtNanos = 0L
+        }
+        playingValue = value
     }
 
     fun onPositionUpdated(position: Long) {
@@ -464,6 +505,8 @@ object LyricsStore {
             if (!playingValue) {
                 playingValue = true
             }
+            hasPlayedEver = true
+            userPausedAtNanos = 0L
             playbackEvidenceAtNanos = nanoClock()
             playbackAdvanceCount += 1
         }
@@ -527,6 +570,9 @@ object LyricsStore {
             linesValue = emptyList()
             hasTranslationValue = false
             playingValue = false
+            hasPlayedEver = false
+            userPausedAtNanos = 0L
+            playbackAdvanceCount = 0L
             positionMsValue = 0L
             positionAtNanosValue = 0L
             songChangedAtMs = 0L

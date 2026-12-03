@@ -40,6 +40,22 @@ object PluginRuntime {
     @Volatile
     private var pluginVersion: String = "unknown"
 
+    /** 配置重读的单飞锁：同时只允许一条线程去 stat / reload / snapshot。 */
+    private val refreshLock = Any()
+
+    /** 吸附线程的启停锁（与 [refreshLock] 分开，避免和宿主配置锁纠缠）。 */
+    private val workerLock = Any()
+
+    /** 最近一次配置变更的纳秒时刻；0 = 没有待吸附的变更。 */
+    @Volatile
+    private var lastChangeNanos: Long = 0L
+
+    @Volatile
+    private var snapWorker: Thread? = null
+
+    @Volatile
+    private var snapWorkerRunning: Boolean = false
+
     fun attach(settings: PluginSettings, pluginVersion: String) {
         this.settings = settings
         this.pluginVersion = pluginVersion
@@ -67,12 +83,7 @@ object PluginRuntime {
 
         // 注册配置监听：改设置后立刻让缓存失效，下一帧就用新值，不必等轮询
         if (listeners.isEmpty()) {
-            listeners = current.observe {
-                cacheStamp = 0L
-                // 界面的滑块是连续浮点，拖动会存下 13.025173 这种值；
-                // 趁它刚落盘把整数写回去，界面上的数字也跟着变成整数
-                current.snapNumericSettings()
-            }
+            listeners = current.observe { onSettingsChanged() }
         }
 
         // 显示位置从四档收成三档，老配置里的 "widest" 要改写成 "center"，
@@ -157,6 +168,7 @@ object PluginRuntime {
             current.stopObserving(listeners)
         }
         listeners = emptyList()
+        stopSnapWorker()
         LyricsStore.clear()
         CoverArt.clear()
     }
@@ -189,18 +201,84 @@ object PluginRuntime {
             return cachedSettings
         }
 
-        // 只有缓存过期时才比对文件时间戳。渲染线程每帧至少取一次设置，
-        // 写在真循环外的 stat 就会变成每帧 6 次系统调用（30fps 下约 150 次/秒），
-        // 而 250ms 的节奏完全够用——配置监听器还会让缓存立即失效。
-        if (current.reloadIfFilesChanged()) {
-            // 变更可能来自输入框写入的字符串值（滑块只认数字）；宿主的变更通知也可能丢，
-            // 这里顺手吸附一次，保证数值键始终是取整后的数字。
-            current.snapNumericSettings()
+        // 只有**一条**线程真正去重读配置，其余线程等它发布结果。
+        //
+        // 以前每条窗格线程都会各自 `reloadIfFilesChanged()` + `snapshot()`：
+        // 那是 7 次 stat + 一次读 typography.json（bold 兜底），
+        // 4 条线程 × 每次拖动一格 = 每秒上百次文件系统调用，还会并发改
+        // `lastStamps` 这个 IdentityHashMap。
+        synchronized(refreshLock) {
+            val afterWait = System.currentTimeMillis()
+            if (afterWait - cacheStamp <= CACHE_TTL_MS) {
+                return cachedSettings
+            }
+            if (current.reloadIfFilesChanged()) {
+                // 宿主的通知可能丢（漏一次就是「改了设置要重启才生效」）。
+                // 这里只**安排**一次延后吸附，绝不在渲染线程上写盘。
+                lastChangeNanos = System.nanoTime()
+                ensureSnapWorker()
+            }
+            cachedSettings = current.snapshot()
+            I18n.language = cachedSettings.language
+            cacheStamp = afterWait
+            return cachedSettings
         }
-        cachedSettings = current.snapshot()
-        I18n.language = cachedSettings.language
-        cacheStamp = now
-        return cachedSettings
+    }
+
+    // ── 配置变更：脏标记 + 延后吸附 ──────────────────────────────────────
+
+    /**
+     * 配置变更回调（宿主线程）。
+     *
+     * ⚠️ 这里绝不能直接调 [PluginSettings.snapNumericSettings]：
+     * 它逐键 `set + save()`，是**磁盘写入**。宿主每拖一格滑块就回调一次，
+     * 于是拖动时等于每一步都写一次文件——宿主 UI 和我们的渲染线程一起被拖住，
+     * 表现就是「拖任何设置都卡」，与拖的是哪一项、拖多快都无关。
+     *
+     * 改成：只打脏标记 + 记时间；停手 [SNAP_DEBOUNCE_NANOS] 之后由后台线程补一次。
+     */
+    private fun onSettingsChanged() {
+        cacheStamp = 0L
+        lastChangeNanos = System.nanoTime()
+        ensureSnapWorker()
+    }
+
+    private fun ensureSnapWorker() {
+        // 用独立锁：宿主线程可能在持有自己的配置锁的情况下回调我们，
+        // 这里绝不能再卷进 refreshLock（渲染线程那侧）。
+        synchronized(workerLock) {
+            if (snapWorker != null) {
+                return
+            }
+            snapWorkerRunning = true
+            val t = Thread({
+                while (snapWorkerRunning) {
+                    try {
+                        Thread.sleep(SNAP_POLL_MS)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                    val at = lastChangeNanos
+                    if (at == 0L) continue
+                    if (System.nanoTime() - at < SNAP_DEBOUNCE_NANOS) continue
+                    lastChangeNanos = 0L
+                    // 写盘失败不影响功能：读取侧本来就会取整
+                    runCatching { settings?.snapNumericSettings() }
+                }
+            }, "spw-taskbar-lyrics-snap")
+            t.isDaemon = true
+            t.start()
+            snapWorker = t
+        }
+    }
+
+    private fun stopSnapWorker() {
+        synchronized(workerLock) {
+            snapWorkerRunning = false
+            snapWorker?.interrupt()
+            snapWorker = null
+            lastChangeNanos = 0L
+        }
     }
 
     private fun refreshSettings(source: PluginSettings) {
@@ -210,4 +288,10 @@ object PluginRuntime {
     }
 
     private const val CACHE_TTL_MS = 250L
+
+    /** 吸附线程的轮询间隔。 */
+    private const val SNAP_POLL_MS = 60L
+
+    /** 停手多久之后才把浮点设置吸附成整数并写盘。 */
+    private const val SNAP_DEBOUNCE_NANOS = 250_000_000L
 }

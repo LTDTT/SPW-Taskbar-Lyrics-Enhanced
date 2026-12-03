@@ -133,16 +133,18 @@ object VizBars {
 
     /**
      * 画 4 根柱子。[x] 为整组左缘，[y] 为内容盒顶，[h] 为内容盒高；
-     * 柱子以内容盒垂直中心对称生长，静默（能量 < 0.02）时干脆不画。
+     * 柱子以内容盒垂直中心对称生长。
+     *
+     * ⚠️ 静默时**不隐藏**：安静段落里柱子应该收敛成一条水平的小平条
+     * （高度 = `2*sc` 的底座），而不是整组消失。以前这里有一句
+     * `if (peak < 0.02f) return`，于是副歌间的安静片段里频谱条凭空消失、
+     * 下一段又冒出来——观感像坏了。
      */
     fun paint(
         g: Graphics2D, x: Double, y: Double, w: Double, h: Double,
         levels: FloatArray, s: RenderSettings, accent: Color? = null, monetTones: Monet.Tones? = null
     ) {
         val n = levels.size.coerceIn(1, 9)
-        var peak = 0f
-        for (v in levels) peak = maxOf(peak, v)
-        if (peak < 0.02f) return
         val sc = h / BASE_SIZE * (s.vizSizePercent / 100.0)
         // 图一的纤细比例：柱宽 3 : 间距 5（小间距、克制）
         val barW = 3.0 * sc
@@ -190,7 +192,8 @@ object VizBars {
             )
             g.paint = null
             // 峰值帽：细亮片停在峰值处，按重力慢慢落下（可关）
-            if (s.vizPeakCaps) {
+            // 静默时（峰值归零）不画——否则平条上方会浮着一排小点
+            if (s.vizPeakCaps && peaks[i] > 0.02f) {
                 val peakH = 2.0 * sc + peaks[i] * (maxH - 2.0 * sc)
                 val capH = (1.2 * sc).coerceAtLeast(1.0)
                 val capY = cy - peakH / 2.0 - capH

@@ -102,12 +102,39 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
      * 解析失败（文件正在写、格式异常）返回 null，调用方回退到 helper 的旧值；
      * 下一个 250ms 周期会再试一次。
      */
-    private fun boldFromDisk(): Boolean? = try {
-        val text = java.nio.file.Files.readString(typography.getConfigPath())
-        BOLD_PATTERN.find(text)?.groupValues?.get(1)?.trim('"')?.toBooleanStrictOrNull()
-    } catch (_: Throwable) {
-        null
+    private fun boldFromDisk(): Boolean? {
+        // 只在 typography.json 的 mtime 变了之后才真读文件。
+        // 以前每取一次快照就读一遍——而快照在每次配置变更后的
+        // 每个渲染线程上都会跑一次（拖动滑块 = 每步 4 次磁盘读）。
+        val path = typography.getConfigPath()
+        val mtime = try {
+            java.nio.file.Files.getLastModifiedTime(path).toMillis()
+        } catch (_: Throwable) {
+            -1L
+        }
+        if (mtime <= 0) {
+            // 读不到 mtime（文件缺失/被占用）：沿用上一次结果，绝不把错误态缓存进 mtime
+            return boldCacheValue
+        }
+        if (mtime == boldCacheMtime) {
+            return boldCacheValue
+        }
+        val value = try {
+            val text = java.nio.file.Files.readString(path)
+            BOLD_PATTERN.find(text)?.groupValues?.get(1)?.trim('"')?.toBooleanStrictOrNull()
+        } catch (_: Throwable) {
+            null
+        }
+        boldCacheMtime = mtime
+        boldCacheValue = value
+        return value
     }
+
+    /** [boldFromDisk] 的缓存：文件 mtime + 解析结果（null = 读失败，下次重试）。 */
+    @Volatile
+    private var boldCacheMtime: Long = -2L
+    @Volatile
+    private var boldCacheValue: Boolean? = null
 
     /** 取一份渲染设置快照。每次重绘前取一次，避免绘制中配置变化导致状态撕裂。 */
     fun snapshot(): RenderSettings = RenderSettings(

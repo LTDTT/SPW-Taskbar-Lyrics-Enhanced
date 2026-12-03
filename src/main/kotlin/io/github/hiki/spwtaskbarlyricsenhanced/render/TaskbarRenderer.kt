@@ -588,6 +588,18 @@ private class TaskbarPane(
         val nowNanos = System.nanoTime()
         if (s.autoHideWhenNoPlayback) {
             if (!LyricsStore.playingEffective) {
+                // ① 启动后还没播放过：根本不该出画面。
+                //    宿主打开时会推歌词行 / 位置 0，以前这里被 1.2s 宽限期兜住，
+                //    于是「每次打开 SPW，任务栏先闪一下歌词再消失」。
+                // ② 用户显式暂停：立即淡出。宽限期只是为了吸收状态机毛刺
+                //    （Idle/Buffering 连打），不该让暂停也等 1.2 秒。
+                //    毛刺走的是 LyricsStore.setPlaying，不会打上 userPaused 标记。
+                if (!LyricsStore.hasPlayedEver || LyricsStore.userPausedAtNanos != 0L) {
+                    noPlaybackHidden = true
+                    advanceCountAtHide = LyricsStore.playbackAdvanceCount
+                    notPlayingSinceNanos = 0L
+                    return FrameUpdate(null, null)
+                }
                 // 隐藏沿宽限：SPW 状态机在正常播放中会抖（Idle/Buffering 毛刺成对出现），
                 // 一抖就把播放证据判假、随即隐藏再显示，肉眼看到的是「闪一下」。
                 // 须连续判定为假 1.2s 才真隐藏；宽限期内照常出帧，毛刺无缝吸收。
