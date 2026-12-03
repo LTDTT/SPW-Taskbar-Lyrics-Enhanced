@@ -476,18 +476,18 @@
                                             {
                                                 "type":  "seekbar",
                                                 "key":  "cover.cornerRadius",
-                                                "title":  "封面圆角（半径像素）",
+                                                "title":  "封面圆角（占封面边长百分比）",
                                                 "default_value":  18,
                                                 "min":  0,
                                                 "max":  50,
-                                                "summary":  "封面圆角；0 = 直角"
+                                                "summary":  "圆角半径占封面边长的百分比；0 = 直角，50 = 正圆（跟着封面大小走）"
                                             },
                                             {
                                                 "type":  "edittext",
                                                 "key":  "cover.cornerRadius",
-                                                "title":  "封面圆角（半径像素）：手动输入数值",
+                                                "title":  "封面圆角（百分比）：手动输入数值",
                                                 "default_value":  "18",
-                                                "summary":  "封面圆角；0 = 直角"
+                                                "summary":  "圆角半径占封面边长的百分比；0 = 直角，50 = 正圆（跟着封面大小走）"
                                             },
                                             {
                                                 "type":  "list",
@@ -624,7 +624,8 @@
                                                 "key":  "viz.bars",
                                                 "title":  "频谱条数量：手动输入数值",
                                                 "summary":  "与上方滑块是同一设置；输入后自动取整并限制在 1..9",
-                                                "input_type":  "int"
+                                                "input_type":  "int",
+                                                "default_value":  "4"
                                             },
                                             {
                                                 "type":  "edittext",

@@ -51,27 +51,18 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
      * 界面上的数字也就跟着吸附到整数了。
      */
     private val numberKeys: List<NumberKey> by lazy {
-        listOf(
-            NumberKey(general, KEY_X_OFFSET, MIN_X_OFFSET..MAX_X_OFFSET),
-            NumberKey(general, KEY_Y_OFFSET, MIN_Y_OFFSET..MAX_Y_OFFSET),
-            NumberKey(display, KEY_WIDTH_PERCENT, MIN_WIDTH_PERCENT..MAX_WIDTH_PERCENT),
-            NumberKey(display, KEY_FIXED_WIDTH, 0..MAX_FIXED_WIDTH),
-            NumberKey(display, KEY_LAYOUT_SCALE, MIN_LAYOUT_SCALE..MAX_LAYOUT_SCALE),
-            NumberKey(typography, KEY_FONT_SIZE, MIN_FONT_SIZE..MAX_FONT_SIZE),
-            NumberKey(typography, KEY_TEXT_GAMMA, MIN_TEXT_GAMMA..MAX_TEXT_GAMMA),
-            NumberKey(typography, KEY_LYRIC_OFFSET, MIN_LYRIC_OFFSET..MAX_LYRIC_OFFSET),
-            NumberKey(appearance, KEY_BG_OPACITY, 0..100),
-            NumberKey(appearance, KEY_CORNER, 0..MAX_CORNER),
-            NumberKey(appearance, KEY_BG_WIDTH, MIN_BG_WIDTH..100),
-            NumberKey(appearance, KEY_BG_HEIGHT, MIN_BG_HEIGHT..MAX_BG_HEIGHT),
-            NumberKey(cover, KEY_COVER_SIZE, MIN_COVER_SIZE..MAX_COVER_SIZE),
-            NumberKey(cover, KEY_COVER_GAP, 0..MAX_COVER_GAP),
-            NumberKey(cover, KEY_COVER_CORNER, 0..MAX_COVER_CORNER),
-            NumberKey(secondary, KEY_SECONDARY_X, MIN_X_OFFSET..MAX_X_OFFSET),
-            NumberKey(secondary, KEY_SECONDARY_Y, MIN_Y_OFFSET..MAX_Y_OFFSET),
-            NumberKey(viz, KEY_VIZ_SENSITIVITY, MIN_VIZ..MAX_VIZ),
-            NumberKey(viz, KEY_VIZ_SIZE, MIN_VIZ..MAX_VIZ)
-        )
+        NUMERIC_KEYS.map { (key, range) -> NumberKey(helperOf(key), key, range) }
+    }
+
+    /** 按 key 的分组前缀找它所在的配置文件（`viz.bars` → viz.json）。 */
+    private fun helperOf(key: String): ConfigHelper = when (key.substringBefore('.')) {
+        "general" -> general
+        "display" -> display
+        "typography" -> typography
+        "appearance" -> appearance
+        "cover" -> cover
+        "secondary" -> secondary
+        else -> viz
     }
 
     /** 一次数值键的定义：[helper] 是它所在的分组，[range] 取自配置界面的 min/max。 */
@@ -327,13 +318,17 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         if (cover.get(KEY_COVER_SIZE_MODE, "") == "percent") {
             return false
         }
-        val legacy = readNum(cover, KEY_COVER_SIZE, 34f)
-        if (legacy.isNaN()) {
-            return false
+        val raw = cover.get(KEY_COVER_SIZE, Float.NaN)
+        val percent = if (raw.isNaN()) {
+            // ⚠️ 键**根本不存在** = 全新安装（用户从没动过这一项）。
+            // 以前这里拿 `readNum(…, 34f)` 的旧默认值当像素换算，
+            // 34/44 → 77%，于是首装看到的封面比界面/代码默认的 80% 小一圈。
+            RenderSettings().coverSizePercent
+        } else {
+            // 44 = 默认盒高（48 逻辑像素任务栏 - 上下留白）；两边都是逻辑像素，与 DPI 无关
+            (raw / LEGACY_BOX_HEIGHT_LOGICAL * 100.0).toInt()
+                .coerceIn(MIN_COVER_SIZE, MAX_COVER_SIZE)
         }
-        // 44 = 默认盒高（48 逻辑像素任务栏 - 上下留白）；两边都是逻辑像素，与 DPI 无关
-        val percent = (legacy / LEGACY_BOX_HEIGHT_LOGICAL * 100.0).toInt()
-            .coerceIn(MIN_COVER_SIZE, MAX_COVER_SIZE)
         cover.set(KEY_COVER_SIZE, percent)
         cover.set(KEY_COVER_SIZE_MODE, "percent")
         cover.save()
@@ -350,22 +345,25 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         if (cover.get(KEY_COVER_CORNER_MODE, "") == "percent") {
             return false
         }
-        val radiusPx = readNum(cover, KEY_COVER_CORNER, 6f)
-        if (radiusPx.isNaN()) {
-            return false
-        }
-        // 还原旧封面边长（尺寸迁移是 px -> 百分比，除以 44，反推即可）
-        val sizeVal = readNum(cover, KEY_COVER_SIZE, 34f)
-        val legacySizePx = if (cover.get(KEY_COVER_SIZE_MODE, "") == "percent") {
-            sizeVal / 100f * LEGACY_BOX_HEIGHT_LOGICAL.toFloat()
+        val radiusRaw = cover.get(KEY_COVER_CORNER, Float.NaN)
+        val percent = if (radiusRaw.isNaN()) {
+            // 键不存在 = 全新安装：直接落新默认值（18%），
+            // 不要拿旧默认的 6px 去换算（会得到 17%，与界面默认不一致）
+            RenderSettings().coverRadiusPercent
         } else {
-            sizeVal
+            // 还原旧封面边长（尺寸迁移是 px -> 百分比，除以 44，反推即可）
+            val sizeVal = readNum(cover, KEY_COVER_SIZE, 34f)
+            val legacySizePx = if (cover.get(KEY_COVER_SIZE_MODE, "") == "percent") {
+                sizeVal / 100f * LEGACY_BOX_HEIGHT_LOGICAL.toFloat()
+            } else {
+                sizeVal
+            }
+            (if (legacySizePx > 0f) {
+                (radiusRaw / legacySizePx * 100f).toInt()
+            } else {
+                6
+            }).coerceIn(0, MAX_COVER_CORNER)
         }
-        val percent = (if (legacySizePx > 0f) {
-            (radiusPx / legacySizePx * 100f).toInt()
-        } else {
-            6
-        }).coerceIn(0, MAX_COVER_CORNER)
         cover.set(KEY_COVER_CORNER, percent)
         cover.set(KEY_COVER_CORNER_MODE, "percent")
         cover.save()
@@ -398,7 +396,8 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_ANCHOR to d.anchor.name.lowercase(),
                 KEY_AUTO_HIDE to d.autoHideWhenNoPlayback,
                 KEY_NO_LYRICS_HINT to d.showNoLyricsHint,
-                KEY_ADAPTIVE_WORD_TIMING to d.adaptiveWordTiming,
+                // 语言以前漏了：点「还原默认设置」之后语言保持不变，提示却说全重置了
+                KEY_LANGUAGE to d.language.value,
                 KEY_X_OFFSET to d.xOffset,
                 KEY_Y_OFFSET to d.yOffset
             ),
@@ -415,7 +414,10 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_TEXT_GAMMA to d.textGammaPercent,
                 KEY_ALIGN to d.textAlign.name.lowercase(),
                 KEY_WORD_SCAN to d.wordScanning,
-                KEY_LYRIC_OFFSET to d.lyricOffsetMs
+                KEY_LYRIC_OFFSET to d.lyricOffsetMs,
+                // 键是 typography.adaptiveWordTiming，以前被放进了 general 组，
+                // 于是重置写进了错的文件、typography.json 里那一项根本没被重置
+                KEY_ADAPTIVE_WORD_TIMING to d.adaptiveWordTiming
             ),
             appearance to listOf(
                 KEY_BG_SHRINK to d.bgShrink,
@@ -612,6 +614,36 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         const val FILE_TYPOGRAPHY = "typography.json"
         const val FILE_APPEARANCE = "appearance.json"
         const val FILE_COVER = "cover.json"
+
+        /**
+         * 需要吸附到整数的键 + 允许范围。
+         *
+         * **吸附逻辑与契约测试共用这一份**：以后在 preference_config.json 里加了
+         * 滑块却忘了在这里登记，`PreferenceConfigContractTest` 会直接变红——
+         * `viz.bars` 当年就是这样漏掉的（滑块浮点长期留在盘上，界面显示小数）。
+         */
+        internal val NUMERIC_KEYS: List<Pair<String, IntRange>> = listOf(
+            KEY_X_OFFSET to (MIN_X_OFFSET..MAX_X_OFFSET),
+            KEY_Y_OFFSET to (MIN_Y_OFFSET..MAX_Y_OFFSET),
+            KEY_WIDTH_PERCENT to (MIN_WIDTH_PERCENT..MAX_WIDTH_PERCENT),
+            KEY_FIXED_WIDTH to (0..MAX_FIXED_WIDTH),
+            KEY_LAYOUT_SCALE to (MIN_LAYOUT_SCALE..MAX_LAYOUT_SCALE),
+            KEY_FONT_SIZE to (MIN_FONT_SIZE..MAX_FONT_SIZE),
+            KEY_TEXT_GAMMA to (MIN_TEXT_GAMMA..MAX_TEXT_GAMMA),
+            KEY_LYRIC_OFFSET to (MIN_LYRIC_OFFSET..MAX_LYRIC_OFFSET),
+            KEY_BG_OPACITY to (0..100),
+            KEY_CORNER to (0..MAX_CORNER),
+            KEY_BG_WIDTH to (MIN_BG_WIDTH..100),
+            KEY_BG_HEIGHT to (MIN_BG_HEIGHT..MAX_BG_HEIGHT),
+            KEY_COVER_SIZE to (MIN_COVER_SIZE..MAX_COVER_SIZE),
+            KEY_COVER_GAP to (0..MAX_COVER_GAP),
+            KEY_COVER_CORNER to (0..MAX_COVER_CORNER),
+            KEY_SECONDARY_X to (MIN_X_OFFSET..MAX_X_OFFSET),
+            KEY_SECONDARY_Y to (MIN_Y_OFFSET..MAX_Y_OFFSET),
+            KEY_VIZ_SENSITIVITY to (MIN_VIZ..MAX_VIZ),
+            KEY_VIZ_SIZE to (MIN_VIZ..MAX_VIZ),
+            KEY_VIZ_BARS to (1..9)
+        )
 
         private const val KEY_LANGUAGE = "general.language"
         private const val KEY_BG_SHRINK = "appearance.bgShrink"
