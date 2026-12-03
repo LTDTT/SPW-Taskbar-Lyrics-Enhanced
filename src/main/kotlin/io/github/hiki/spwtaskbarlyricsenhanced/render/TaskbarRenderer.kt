@@ -574,6 +574,30 @@ private class TaskbarPane(
 
     /** 隐藏沿宽限：播放证据连续为假这么久才真隐藏（防状态毛刺闪断）。 */
     private val HIDE_GRACE_NANOS = 1_200_000_000L
+
+    /**
+     * 换曲保护窗口：换曲之后的这段时间里**不因"没在播放"而隐藏**。
+     *
+     * 宿主换曲的时序是 `Idle(playing=false)` → `song.change` → `Buffering` → `Ready`，
+     * 前后只差 1~60ms。要是按暂停处理，就会淡出 0.3s 再淡入 0.3s——
+     * 这正是「点歌后卡一下才出现」，而程序预设切歌不走这条 Idle 序列，所以显得顺。
+     */
+    private val SWITCH_HIDE_WINDOW_MS = 800L
+
+    /**
+     * 诊断：空帧的原因（只在原因变化时记一条，避免每帧刷屏）。
+     *
+     * 空帧 = 这一帧什么都不画（淡出/无歌词/选行失败），是"歌词消失一下"的直接信号。
+     */
+    private var lastNullReason: String? = null
+
+    private fun nullFrame(reason: String): FrameUpdate {
+        if (lastNullReason != reason) {
+            lastNullReason = reason
+            Diag.mark("frame.null", reason)
+        }
+        return FrameUpdate(null, null)
+    }
     /** 「无播放隐藏」是否处于隐藏态（显示沿去抖用）。 */
     private var noPlaybackHidden = true
 
@@ -586,34 +610,41 @@ private class TaskbarPane(
         // 一次快照取齐：换曲瞬间 song 与 lines 是分两次写的，分两次读可能拼出
         // 「新歌封面 + 旧歌歌词」的混合帧。
         val (song, lines, state) = LyricsStore.contentSnapshot()
-        if (song == null) return FrameUpdate(null, null)
+        if (song == null) return nullFrame("no song")
         // playingEffective 而不是 playing：切换音频设备后宿主可能一直报「正在播放」，
         // 但位置早已停住——无播放隐藏要认「位置推进证据」，不然形同虚设。
         val nowNanos = System.nanoTime()
         if (s.autoHideWhenNoPlayback) {
             if (!LyricsStore.playingEffective) {
                 // ① 启动后还没播放过：根本不该出画面。
-                //    宿主打开时会推歌词行 / 位置 0，以前这里被 1.2s 宽限期兜住，
-                //    于是「每次打开 SPW，任务栏先闪一下歌词再消失」。
-                // ② 用户显式暂停：立即淡出。宽限期只是为了吸收状态机毛刺
-                //    （Idle/Buffering 连打），不该让暂停也等 1.2 秒。
-                //    毛刺走的是 LyricsStore.setPlaying，不会打上 userPaused 标记。
-                if (!LyricsStore.hasPlayedEver || LyricsStore.userPausedAtNanos != 0L) {
+                if (!LyricsStore.hasPlayedEver) {
                     noPlaybackHidden = true
                     advanceCountAtHide = LyricsStore.playbackAdvanceCount
                     notPlayingSinceNanos = 0L
-                    return FrameUpdate(null, null)
+                    return nullFrame("never played")
                 }
-                // 隐藏沿宽限：SPW 状态机在正常播放中会抖（Idle/Buffering 毛刺成对出现），
-                // 一抖就把播放证据判假、随即隐藏再显示，肉眼看到的是「闪一下」。
-                // 须连续判定为假 1.2s 才真隐藏；宽限期内照常出帧，毛刺无缝吸收。
-                if (notPlayingSinceNanos == 0L) {
-                    notPlayingSinceNanos = nowNanos
-                }
-                if (nowNanos - notPlayingSinceNanos >= HIDE_GRACE_NANOS) {
+                // ② 正在换曲：宿主换曲时会先报 Idle / isPlaying=false，
+                //    紧接着才 song.change。那时若走隐藏路径，就是
+                //    「淡出 0.3s + 新歌淡入 0.3s」= 用户说的「点歌后卡一下才出现」。
+                //    换曲窗口内一律不隐藏，让接棒那条路径去处理。
+                if (LyricsStore.sinceSongChangeMs < SWITCH_HIDE_WINDOW_MS) {
+                    notPlayingSinceNanos = 0L
+                } else if (LyricsStore.userPausedAtNanos != 0L) {
+                    // ③ 用户显式暂停（换曲窗口之外）：立即淡出
                     noPlaybackHidden = true
                     advanceCountAtHide = LyricsStore.playbackAdvanceCount
-                    return FrameUpdate(null, null)
+                    notPlayingSinceNanos = 0L
+                    return nullFrame("user paused")
+                } else {
+                    // ④ 状态机毛刺：须连续判定为假 1.2s 才真隐藏
+                    if (notPlayingSinceNanos == 0L) {
+                        notPlayingSinceNanos = nowNanos
+                    }
+                    if (nowNanos - notPlayingSinceNanos >= HIDE_GRACE_NANOS) {
+                        noPlaybackHidden = true
+                        advanceCountAtHide = LyricsStore.playbackAdvanceCount
+                        return nullFrame("idle (grace elapsed)")
+                    }
                 }
             } else {
                 notPlayingSinceNanos = 0L
@@ -630,7 +661,7 @@ private class TaskbarPane(
                 ) {
                     // 引擎扰动期且证据出生在扰动窗口内 = 假播放（切设备毛刺）。
                     // 真播放的证据出生在扰动平息之后，不受影响、零延迟。
-                    return FrameUpdate(null, null)
+                    return nullFrame("churn")
                 }
                 noPlaybackHidden = false
             }
@@ -666,7 +697,7 @@ private class TaskbarPane(
             // 纯音乐 / 无歌词曲目：加载确认无歌词后给封面 + 「无歌词」提示，
             // 不再整条任务栏一声不吭。加载中（PENDING）不闪提示，避免误报。
             if (state != LyricsState.NONE || !s.showNoLyricsHint) {
-                return FrameUpdate(null, null)
+                return nullFrame("loading/no-hint")
             }
             switchHold.reset()
             val frame = NoLyricsFrame.compose(song, s, cover)
@@ -681,7 +712,7 @@ private class TaskbarPane(
         // 这条真实链路整条跑通来验证，而不是只看解析结果。
         val selection = LyricLineSelector.pick(
             lines, position, s.secondLine, LyricsStore.hasTranslation
-        ) ?: return FrameUpdate(null, null)
+        ) ?: return nullFrame("pick null")
         val line = lines[selection.index]
 
         val frame = LyricsFrame(
@@ -713,6 +744,10 @@ private class TaskbarPane(
             displayedKey = null
             transition = null
             return null
+        }
+        if (lastNullReason != null) {
+            lastNullReason = null
+            Diag.mark("frame.ok", "")
         }
 
         val previous = displayedFrame

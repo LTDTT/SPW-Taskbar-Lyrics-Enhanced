@@ -74,6 +74,15 @@ object LyricsStore {
     @Volatile private var positionAtNanosValue: Long = 0L
     @Volatile private var songChangedAtMs: Long = 0L
 
+    /**
+     * 距最近一次换曲过去了多少毫秒。
+     *
+     * 渲染器用它判断「现在是不是正在换曲」：宿主换曲时会先报 Idle
+     * （连带 isPlaying=false），若据此走无播放隐藏，就会先淡出再淡入，
+     * 观感是「点歌后卡一下才出现」。
+     */
+    val sinceSongChangeMs: Long get() = wallClock() - songChangedAtMs
+
     /** 上一次位置回调的值，用于判断位置是否真的在前进（补启动时漏掉的 isPlaying=true）。 */
     @Volatile private var lastPositionMs: Long = -1L
 
