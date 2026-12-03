@@ -334,7 +334,16 @@ class LyricsPainter {
                     (textRight - size).toInt().also { textRight = it - gap }
                 }
                 // 封面不参与换行滚动：换图用旧出新入的交叉淡化，别硬切
-                fade.previous?.let { drawCover(g, it, cx, cy, size, 1f - fade.mix) }
+                //
+                // ⚠️ 旧图必须**全不透明**，新图才按 mix 叠上去。
+                // 写成「旧图 1-mix + 新图 mix」看着像对称淡化，但两层 SRC_OVER 的
+                // 总不透明度是 (1-m) + m(1-(1-m)) = 1 - m + m²，中点只有 0.75——
+                // 封面会透出任务栏背景，肉眼就是「亮度明暗闪烁」。
+                // 拖动「封面大小 / 圆角」时每次重烘焙都会起一次淡化，所以特别明显。
+                // 旧图全不透明时总不透明度恒为 1；只有「封面消失」（current == null）
+                // 才需要让旧图按 1-mix 淡出。
+                val prevAlpha = if (fade.current != null) 1f else (1f - fade.mix)
+                fade.previous?.let { drawCover(g, it, cx, cy, size, prevAlpha) }
                 fade.current?.let { drawCover(g, it, cx, cy, size, fade.mix) }
             }
             if (vizOn && s.vizSlot == VizSlot.COVER_TEXT && textRight - textLeft > vizW + vizGap * 2) {
