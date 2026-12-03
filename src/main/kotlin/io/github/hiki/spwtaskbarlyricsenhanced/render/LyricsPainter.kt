@@ -697,7 +697,27 @@ class LyricsPainter {
 
         // 未唱底层：整行，fg × 0.60 × 元素不透明度
         g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.unsungAlpha.toFloat())
-        blit(g, mask, placed(row.transform, entry, row), offsetY)
+        if (row.emphasisAmp > 0.02f && row.overlayAlpha != null && row.emphasisX0 >= 0f) {
+            // 长音强调期：底层**挖掉当前单元区间**。强调词整体上浮（sungLift）并
+            // 放大后，未上浮、未放大的底层同字副本会从下缘露出一圈错位轮廓——
+            // 就是「强调词与下层同字重影」的来源。强调层本来就在这个区间整带
+            // 重绘（辉光 + 近不透明主体），挖掉底层不留空洞。
+            val oldClip = g.clip
+            val band = java.awt.geom.Area(oldClip)
+            band.subtract(
+                java.awt.geom.Area(
+                    java.awt.Rectangle(
+                        row.emphasisX0.toInt(), 0,
+                        (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1), h
+                    )
+                )
+            )
+            g.clip = band
+            blit(g, mask, placed(row.transform, entry, row), offsetY)
+            g.clip = oldClip
+        } else {
+            blit(g, mask, placed(row.transform, entry, row), offsetY)
+        }
 
         // 已唱叠加层：合成后回到 fg × 0.90 × 元素不透明度
         if (row.overlayAlpha != null && row.sungPx > 0) {
