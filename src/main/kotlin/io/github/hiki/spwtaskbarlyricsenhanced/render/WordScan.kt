@@ -145,6 +145,15 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
         if (previous >= 0 && kotlin.math.abs(to - previous) < 1e-9) {
             return
         }
+        // ── 逐字扫描**永不倒退**（同一行内）──────────────────────────────
+        // 位置回调的亚秒级校正（平滑锚定每次吸收 20% 纠偏）会让瞬时进度小幅
+        // 回抽 50~100ms——在长音字上就是扫描头倒退几像素：已唱的字又暗回去
+        // 一下、再重新点亮（用户实锤：「先点亮然后快速回溯，字的一部分暗了
+        // 一下」）。卡拉OK 语义里已唱部分不该退回去；倒退只经 reset 发生
+        // （换行 / seek 走的是硬切路径，不受此约束）。
+        if (previous >= 0 && to < previous) {
+            return
+        }
         val continuous = previous >= 0 &&
             to >= previous - WordScan.BACKWARD_TOLERANCE &&
             to - previous <= WordScan.MAX_SMOOTH_STEP
