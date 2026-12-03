@@ -601,6 +601,12 @@ private class TaskbarPane(
 
     /** 显示沿确认期：隐藏态须连续看到播放证据这么久才允许亮（防假播放毛刺闪现）。 */
     private val SHOW_SETTLE_NANOS = 300_000_000L
+
+    /** 隐藏沿宽限：playingEffective 连续为假这么久才真隐藏（防状态毛刺闪断抽搐）。 */
+    private val HIDE_GRACE_NANOS = 1_200_000_000L
+
+    /** 本轮「没在播放」的起始时刻；0 = 证据还新鲜。 */
+    private var notPlayingSinceNanos = 0L
     private fun buildFrame(s: RenderSettings, dpiScale: Double, windowHeight: Int): FrameUpdate {
         // 一次快照取齐：换曲瞬间 song 与 lines 是分两次写的，分两次读可能拼出
         // 「新歌封面 + 旧歌歌词」的混合帧。

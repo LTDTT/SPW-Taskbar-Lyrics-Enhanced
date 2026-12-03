@@ -260,7 +260,9 @@ object LyricsStore {
     /** 播放状态机变化（Idle / Buffering / Ready / Ended）。 */
     fun onPlaybackStateChanged(state: PlaybackExtensionPoint.State) {
         if (state == PlaybackExtensionPoint.State.Idle) {
-            onIsPlayingChanged(false)
+            // Idle 是状态机的常驻毛刺（现场日志：正常播放中也频繁出现），
+            // 只软暂停（不闩 userPaused），下一发位置推进即可自愈
+            onIsPlayingChanged(false, explicit = false)
         }
         val now = nanoClock()
         trace("state:" + state.name)
@@ -489,7 +491,7 @@ object LyricsStore {
         }
     }
 
-    fun onIsPlayingChanged(isPlaying: Boolean) {
+    fun onIsPlayingChanged(isPlaying: Boolean, explicit: Boolean = true) {
         rateEstimator.discontinuity()
         // 暂停→恢复时，positionAtNanosValue 还停在暂停前最后一次位置回调的时刻。
         // 不刷新的话，estimatedPositionMs() 会把整段暂停时间也算进外推
@@ -505,7 +507,10 @@ object LyricsStore {
         playingValue = isPlaying
         // 「显式暂停」只认 true→false 的转换：宿主初始化/中性态的 false 不是
         // 用户暂停，不能闩住「推进即在播放」的自愈（插件中途安装时靠它补状态）
-        userPaused = if (isPlaying) false else wasPlaying
+        // userPaused 只认真实 isPlaying 回调的 true→false；状态机 Idle 毛刺
+        // （explicit=false，正常播放中成对出现——现场日志实锤）不许闩锁，
+        // 否则一次毛刺就把「推进即在播放」的自愈锁死，显隐随之翻车
+        userPaused = if (isPlaying) false else if (explicit) wasPlaying else userPaused
     }
 
     fun onPositionUpdated(position: Long) {
