@@ -277,7 +277,8 @@
                                                 "key":  "typography.adaptiveWordTiming",
                                                 "title":  "逐字节奏自适应",
                                                 "summary":  "按歌曲节奏自动校准逐字推进速度（快歌不拖、慢歌不赶）",
-                                                "default_value":  true,
+                                                "default_value":  true
+                                            },
                                             {
                                                 "type":  "edittext",
                                                 "key":  "typography.lyricOffsetMs",
