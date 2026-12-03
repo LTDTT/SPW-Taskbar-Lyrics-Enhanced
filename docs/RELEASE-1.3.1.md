@@ -59,12 +59,6 @@
 
 系统里关闭「在 Windows 中显示动画」时，插件的淡入淡出和换行滚动会直接切换，不再有动画。
 
-## 设置与文档
-
-- README 四份的配置表之前用的是旧项目的键名（`text.textSize`、`align.horizontalAlign` 等），
-  这些键在这个插件里不存在。现在按真实的 7 个分组和 50 项设置重写。
-- 架构文档里过时的类名和「D3D 零拷贝推帧」的描述已更正。
-
 ## 升级注意
 
 配置键没有改名，旧配置可以直接用。新增 `display.frameRate` 和 `display.lowPerformance` 两项。
