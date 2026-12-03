@@ -36,6 +36,15 @@ public final class Win32 {
 
         Pointer FindWindowW(WString cls, WString name);
 
+        /**
+         * 读系统设置（无障碍）。
+         *
+         * `SPI_GETCLIENTAREAANIMATION`（0x1042）在「在 Windows 中显示动画」关闭时
+         * 把 pvParam 置 0 —— 我们据此把淡入淡出与换行滚动改成瞬切。
+         */
+        boolean SystemParametersInfoW(int uiAction, int uiParam,
+            com.sun.jna.ptr.IntByReference pvParam, int fWinIni);
+
         Pointer FindWindowExW(Pointer parent, Pointer after, WString cls, WString name);
 
         int GetClassNameW(Pointer hwnd, char[] buf, int maxCount);

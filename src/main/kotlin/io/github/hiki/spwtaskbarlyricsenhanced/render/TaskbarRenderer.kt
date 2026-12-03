@@ -109,6 +109,9 @@ private class TaskbarPane(
     /** 诊断用：这一轮「接棒冻结」的起始时刻，0 = 当前没有冻结。 */
     private var diagHeldAt = 0L
 
+    /** 上一帧推进去的画面是否已经是全透明；用于完全隐藏时跳过多余的重画与推图。 */
+    private var hiddenPushed = false
+
 
 
     /**
@@ -416,6 +419,8 @@ private class TaskbarPane(
                             image = resized
                             canvas = resized
                             win.setBounds(g.x, g.y, g.width, g.height)
+                            // 尺寸变了 DIB 是新的，里面是空白：下一帧必须推上去
+                            hiddenPushed = false
                             statusText = paneLabel() + describeState(taskbar, g, current)
                         }
                     }
@@ -439,26 +444,34 @@ private class TaskbarPane(
                     val fadeDy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
 
                     val active = advance(update, current)
-                    if (frame != null) {
-                        lastContent = frame
-                        painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
-                    } else {
-                        // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
-                        val tail = lastContent
-                        if (tail != null) {
-                            painter.paint(canvas, tail, current, dpiScale, null, fadeDy)
+                    // 已经完全不可见（透明度 0）且上一帧已经推过全透明时，
+                    // 这一拍既不必重画也不必再调 UpdateLayeredWindow。
+                    // 暂停 / 播放结束之后这是常态：以前每 33ms 仍会把整块画布重画一遍
+                    // 再推一次图（两层 235KB 的拷贝 + 一次系统调用），纯浪费。
+                    val fullyHidden = surfaceFade.hidden(nowNanos) && windowAlpha == 0
+                    if (!(fullyHidden && hiddenPushed)) {
+                        if (frame != null) {
+                            lastContent = frame
+                            painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
                         } else {
-                            clearFrame(canvas)
+                            // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
+                            val tail = lastContent
+                            if (tail != null) {
+                                painter.paint(canvas, tail, current, dpiScale, null, fadeDy)
+                            } else {
+                                clearFrame(canvas)
+                            }
                         }
-                    }
-                    if (surfaceFade.hidden(nowNanos)) {
-                        // 内容放掉：封面位图没必要为了一个看不见的画面继续占着
-                        lastContent = null
-                    }
+                        if (surfaceFade.hidden(nowNanos)) {
+                            // 内容放掉：封面位图没必要为了一个看不见的画面继续占着
+                            lastContent = null
+                        }
 
-                    // 整体透明度交给分层窗口自己的 SourceConstantAlpha：由 DWM 合成，
-                    // 不必为了淡出去重画任何像素
-                    win.pushFrame(pixelsOf(canvas), windowAlpha)
+                        // 整体透明度交给分层窗口自己的 SourceConstantAlpha：由 DWM 合成，
+                        // 不必为了淡出去重画任何像素
+                        win.pushFrame(pixelsOf(canvas), windowAlpha)
+                        hiddenPushed = fullyHidden
+                    }
 
                     if (introPending && frame != null) {
                         // 时间线的原点挪到"画面刚落地"这一刻。

@@ -4,6 +4,7 @@ package io.github.hiki.spwtaskbarlyricsenhanced.config
 
 import io.github.hiki.spwtaskbarlyricsenhanced.AppLanguage
 import io.github.hiki.spwtaskbarlyricsenhanced.I18n
+import io.github.hiki.spwtaskbarlyricsenhanced.WindowsA11y
 import io.github.hiki.spwtaskbarlyricsenhanced.Str
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
 import io.github.hiki.spwtaskbarlyricsenhanced.render.AnimationFrameRate
@@ -155,6 +156,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         // 动效档位：以前固定 AUTO，现在由用户选（低性能模式还会再封顶 30fps）
         animationFrameRate = AnimationFrameRate.of(display.get(KEY_FRAME_RATE, "auto")),
         lowPerformance = display.get(KEY_LOW_PERF, false),
+        // 无障碍：系统里关掉「在 Windows 中显示动画」时，淡入淡出与换行滚动一律瞬切
+        animateAutoHide = !WindowsA11y.reduceMotion(),
+        animateLineChange = !WindowsA11y.reduceMotion(),
 
         fontFamily = typography.get(KEY_FONT_FAMILY, RenderSettings.DEFAULT_FONT_FAMILY)
             .takeIf { it.isNotBlank() } ?: RenderSettings.DEFAULT_FONT_FAMILY,

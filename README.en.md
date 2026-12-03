@@ -38,6 +38,19 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 
 ---
 
+## 🆕 What's new in v1.3.0
+
+| Area | Change |
+|---|---|
+| Formats | Embedded lyrics & cover for **mp3 / flac / m4a / ogg / opus / ape / wv / aiff / dsf / wav**, plus a sidecar `.lrc` |
+| Word timing | **YRC / QQ** word tuples; bilingual merge for multi-value tags and multiple `USLT` frames |
+| Performance | **Low-performance mode** and **frame-rate tiers** (auto / 30 / 60 / 120); no repaint while fully hidden |
+| Accessibility | Follows the Windows "show animations" setting: instant switches when it is off |
+| Fixes | Track-switch stutter, cover cropped to its centre, pause/play flicker, BOM and `hh:mm:ss` lyrics |
+| Quality | Renderer structural invariants, config contract and docs-consistency tests, all in CI |
+
+> Full history: [RELEASE-NOTES.md](RELEASE-NOTES.md).
+
 ## ✨ Features
 
 ### 📖 Word-by-word lyrics
@@ -65,9 +78,17 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 - Hot-plug auto-detection; follows the player's display
 
 ### 🧩 Configuration
-- **68+ settings in 7 groups**, every item documented; type exact values beside any slider
+- **50 settings in 7 groups (75 controls)**, every item documented; type exact values beside any slider
 - **Settings search**: instant keyword filtering
 - Instant apply: color, layout and motion changes take effect without restart
+
+
+### ⚡ Performance & accessibility
+- **Frame-rate tiers**: follow the display / 30 / 60 / 120 fps
+- **Low-performance mode**: 30 fps cap, no spin-wait, no cover crossfade, no shrink easing (text and layout unchanged)
+- **Reduced motion**: follows the Windows "show animations" setting; instant switches when it is off
+- **Zero drawing while hidden**: no canvas repaint and no `UpdateLayeredWindow` call
+- **Diagnostics button**: Settings → General → "Copy diagnostics" puts the recent event timeline on the clipboard (memory only, nothing written or uploaded)
 
 ---
 
@@ -138,7 +159,7 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 | Package | Responsibility |
 |---|---|
 | `PluginRuntime` | Lifecycle, per-display render thread, progress/word/motion/spectrum state machines, IPC dispatch |
-| `config` | Read, validate and persist 68+ settings |
+| `config` | Read, validate and persist 50 settings |
 | `cover` | Image loading, thumbnails, cover cache (tri-state invalidation) |
 | `lyrics` | Playback state machine, line/word parsing, three-level lyric sources, lyric store |
 | `render` | Layout / measuring / painting / frame push, motion engine, spectrum, Monet colors, Win32 bindings |
@@ -149,12 +170,12 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 ```
 PluginRuntime (one render thread per display, display refresh rate 60–120fps)
    │  line selector + transition/word/long-note/spectrum state machines
-   │  text measurement (FontMetricsTextMeasurer, per-line cache + LRU width cache)
+   │  text measurement (FontMetrics, per-line cache + LRU width cache)
    ▼
-TaskbarPainter (offscreen compose: sung mask / background pill / spectrum bars / cover)
+LyricsPainter (offscreen compose: sung mask / background pill / spectrum bars / cover)
    │  BufferedImage mask cache (rebuilt on size/state change; plain fill in quiet passages)
    ▼
-LayeredPaneLayer (D3D layered-window zero-copy frame push, brightness-aware dodge,
+TaskbarLayerWindow (WS_EX_LAYERED layered-window frame push (DIB + UpdateLayeredWindow), brightness-aware dodge,
                   auto-rebuild on Win+P / hot-plug / backdrop change)
 ```
 
@@ -193,6 +214,8 @@ VizBars (gradient body + peak caps + optional glow)
 | JDK | **25+** (Temurin) |
 | Gradle | 9.8.0 (wrapper bundled) |
 | OS | Windows 10 / 11 x64 |
+- The three verification layers (unit tests / renderer invariants / pixel goldens) and how to run them: [docs/TESTING.md](docs/TESTING.md)
+- Code/docs drift is guarded by `DocsConsistencyTest`: config keys, test counts and format claims in the READMEs are checked automatically
 
 ### Build & test
 
@@ -207,7 +230,7 @@ VizBars (gradient body + peak caps + optional glow)
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **207 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
+- **210 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
   cache tri-state, tone mapping, spectrum aggregation, config round-trips plus a **config contract test**, secondary persistence, and **renderer structural invariants**
 - GitHub Actions builds and packages on every push / PR
 
@@ -232,10 +255,12 @@ Versioning `x.y.z`: `y` = feature, `z` = fix; support tracks Salt Player's `1.19
 
 ## 📊 Performance
 
-- Rendering at display refresh rate (60–120fps) with D3D layered-window zero-copy frame push
-- Per-line text measurement cache, LRU width cache, mask cache — rebuilt only on size/state change
-- Quiet passages use a plain-fill fast path; band aggregation is zero-copy
-- Spectrum helper CPU usage <1% (measured at 44.1kHz on an i5-class machine)
+- Rendering follows the display refresh rate by default; can be lowered to 30 fps, and low-performance mode caps it at 30 fps
+- Layered-window push: rows written bottom-up into a DIB, then `UpdateLayeredWindow`; overall opacity is applied by DWM
+- Per-line text metrics cache, LRU text-width cache and mask cache; rebuilt only when size/state changes
+- **No repaint while fully hidden**: after pausing or playback ending, the canvas is no longer redrawn every 33 ms
+- Solid-colour fast path for short silent bars; zero-copy band aggregation
+- Spectrum helper stays under 1% CPU (measured on an i5 at 44.1 kHz)
 
 ---
 
@@ -249,6 +274,8 @@ Versioning `x.y.z`: `y` = feature, `z` = fix; support tracks Salt Player's `1.19
 | Conflicts with other lyric plugins | Competing for the taskbar | Enable only one |
 | Word timing off | No word-level timestamps | Use lyrics with word tags, or plain line mode |
 | Secondary display silent | Beta limits | Check secondary toggle and which display hosts the player |
+| Lyrics lag briefly on track switch | Old builds mistook switching for engine churn (fixed in 1.2.44) | Update to 1.3.0; if it persists, use "copy diagnostics" and share the timeline |
+| Cover shows only its centre | Old builds used the memory cap as the crop size (fixed in 1.2.40) | Update to 1.3.0 |
 
 ---
 
