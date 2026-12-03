@@ -756,15 +756,20 @@ class LyricsPainter {
             val x0 = row.emphasisX0.toInt()
             val cellW = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
             val oldClip = g.clip
+            // 单元区间矩形也随行变换走（clipShape），否则滚动途中挖错位置
+            val cellRect = clipShape(
+                java.awt.geom.Rectangle2D.Double(x0.toDouble(), 0.0, cellW.toDouble(), h.toDouble()),
+                row.transform, offsetY
+            )
             // ① 单元之外照常
             val outside = java.awt.geom.Area(oldClip)
-            outside.subtract(java.awt.geom.Area(java.awt.Rectangle(x0, 0, cellW, h)))
+            outside.subtract(java.awt.geom.Area(cellRect))
             g.clip = outside
             g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.unsungAlpha.toFloat())
             blit(g, mask, placed(row.transform, entry, row), offsetY)
             // ② 单元之内：底层随强调强度渐隐（amp=1 时不可见，amp→0 时连续回到常态）
             val inside = java.awt.geom.Area(oldClip)
-            inside.intersect(java.awt.geom.Area(java.awt.Rectangle(x0, 0, cellW, h)))
+            inside.intersect(java.awt.geom.Area(cellRect))
             g.clip = inside
             g.composite = AlphaComposite.getInstance(
                 AlphaComposite.SRC_OVER,
@@ -796,6 +801,21 @@ class LyricsPainter {
      * 后者是窗口层面的偏移，不该被行缩放影响。写成 `AffineTransform(row.transform)`
      * 再 `.translate()` 的话会反过来（位移被缩放吃掉），两者不同。
      */
+    /**
+     * 把「未变换坐标系」里的裁剪矩形映射到贴图后的最终位置。
+     *
+     * 裁剪是用户空间的，而贴图带行变换（换行滚动/缩放）与整体位移——矩形必须
+     * 走同一条变换链，否则行还在滚动途中时裁剪停在最终位置、字形却在半路，
+     * 扫描层会在错误的 x 上被切开：换行落定的一瞬，切口与字形突然对齐，
+     * 就是「第一个字抽搐一下」的来源。
+     */
+    private fun clipShape(rect: java.awt.geom.Rectangle2D, at: AffineTransform?, offsetY: Double): java.awt.Shape {
+        val t = AffineTransform.getTranslateInstance(0.0, offsetY)
+        if (at != null) {
+            t.concatenate(at)
+        }
+        return t.createTransformedShape(rect)
+    }
     private fun blit(g: Graphics2D, img: BufferedImage, at: AffineTransform?, offsetY: Double = 0.0) {
         if (offsetY == 0.0) {
             if (at == null) g.drawImage(img, 0, 0, null) else g.drawImage(img, at, null)
@@ -974,8 +994,12 @@ class LyricsPainter {
         // 裁剪**严丝合缝**在单元区间：绝不外扩，邻字的边缘才不会被殃及
         val x0 = row.emphasisX0.toInt()
         val width = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
-        // 与外层视口裁剪取交集（setClip 是替换语义，直接赋值会顶掉视口裁剪）
-        val emphClip = java.awt.geom.Area(java.awt.Rectangle(x0, 0, width, h))
+        // 与外层视口裁剪取交集（setClip 是替换语义）；矩形随行变换走（clipShape）。
+        // 两层强调缩放取最大者做外接，保证辉光与主体都在切口内
+        val emphRect = java.awt.geom.Rectangle2D.Double(x0.toDouble(), 0.0, width.toDouble(), h.toDouble())
+        val emphClip = java.awt.geom.Area(
+            clipShape(emphRect, scaled(row, cx, cy, 1.0 + 0.16 * amp), offsetY - sungLift(row))
+        )
         if (oldClip != null) emphClip.intersect(java.awt.geom.Area(oldClip))
         g.clip = emphClip
         // 与扫描层**同高**（只用行自身的 sungLift）：强调层不做额外位移。
@@ -1037,8 +1061,11 @@ class LyricsPainter {
                 // 但 setClip 是**替换**语义——必须与外层视口裁剪取交集，
                 // 直接赋值会把视口裁剪顶掉，行过渡时扫描层会画出歌词视口外
                 // （偶发重影的另一个来源）。
-                val rect = java.awt.Rectangle(row.left, 0, ceil(sungWidth).toInt(), h)
-                val clip = java.awt.geom.Area(rect)
+                // 矩形随行变换一起走（见 clipShape）：滚动途中切口跟着字形
+                val rect = java.awt.geom.Rectangle2D.Double(
+                    row.left.toDouble(), 0.0, ceil(sungWidth), h.toDouble()
+                )
+                val clip = java.awt.geom.Area(clipShape(rect, row.transform, offsetY - lift))
                 if (oldClip != null) clip.intersect(java.awt.geom.Area(oldClip))
                 g.clip = clip
                 g.composite = constant
