@@ -262,15 +262,27 @@ object LyricsStore {
             setPlaying(false)
         }
         val now = nanoClock()
+        // ⚠️ 换曲本身就会连打 Idle → Buffering → Ready（1 秒内三次状态变化），
+        // 而那正是「引擎扰动」的形态。若不区分，每次点歌都会把扰动抑制武装 6 秒，
+        // 渲染器的显示沿因此被压住，直到位置证据过 400ms 变可信才放行——
+        // 现场表现就是「新歌词闪一下 → 空白约 1 秒 → 再出现」。
+        // 所以：换曲窗口内不为扰动计时，并顺手解除上一首残留的抑制。
+        val switching = wallClock() - songChangedAtMs <= CHURN_EXEMPT_AFTER_SWITCH_MS
         synchronized(lock) {
-            if (lastStateChangeAt != 0L && now - lastStateChangeAt <= 1_200_000_000L) {
-                stateChangeBurst += 1
+            if (switching) {
+                stateChangeBurst = 0
+                engineChurnUntilNanos = 0L
+                lastStateChangeAt = now
             } else {
-                stateChangeBurst = 1
-            }
-            lastStateChangeAt = now
-            if (stateChangeBurst >= 2) {
-                engineChurnUntilNanos = now + 6_000_000_000L
+                if (lastStateChangeAt != 0L && now - lastStateChangeAt <= 1_200_000_000L) {
+                    stateChangeBurst += 1
+                } else {
+                    stateChangeBurst = 1
+                }
+                lastStateChangeAt = now
+                if (stateChangeBurst >= 2) {
+                    engineChurnUntilNanos = now + 6_000_000_000L
+                }
             }
         }
     }
@@ -310,6 +322,10 @@ object LyricsStore {
                 lyricsOriginValue = LyricsOrigin.NONE
                 lyricsStateValue = LyricsState.PENDING
                 lyricsRevisionValue++
+                // 换曲不是"引擎扰动"：顺手解除上一首可能残留的抑制，
+                // 否则新歌的显示沿会被压住（见 onPlaybackStateChanged 的说明）。
+                engineChurnUntilNanos = 0L
+                stateChangeBurst = 0
                 // 真正换曲才清播放位置：SPW 切换音频设备等场合会对同一首歌重新走
                 // onBeforeLoadLyrics，此时把位置清零会让歌词跳回上一句再走回来。
                 positionMsValue = 0L
@@ -834,6 +850,14 @@ object LyricsStore {
      * 用户看到的就是「点歌后卡一下才出现」——而程序预设切歌不走这条 Idle 序列时反而顺。
      */
     private const val SWITCH_PAUSE_WINDOW_MS = 800L
+
+    /**
+     * 换曲后这段时间内的状态机连打**不算引擎扰动**。
+     *
+     * 换曲的固定时序就是 `Idle → Buffering → Ready`（1 秒内三次），
+     * 与「切输出设备」的扰动形态完全一样；必须用"是否刚换曲"区分开。
+     */
+    private const val CHURN_EXEMPT_AFTER_SWITCH_MS = 1_500L
 
     /** 位置外推上限：超过这个时长就认为回调已经停了，不再往前推。 */
     private const val MAX_EXTRAPOLATION_MS = 2000L
