@@ -474,6 +474,14 @@ private class TaskbarPane(
                     val fadeDy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
 
                     val active = advance(update, current)
+                    // 轻量位置追踪（内存环形缓冲，零 I/O）：只记切换窗口附近的帧
+                    if (frame != null) {
+                        val posNow = frame.positionMs
+                        if (posNow in 55_000L..62_000L) {
+                            posTrace.add(longArrayOf(posNow, System.nanoTime() / 1_000_000L))
+                            if (posTrace.size > 3000) posTrace.removeAt(0)
+                        }
+                    }
                     if (frame != null) {
                         lastContent = frame
                         painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
@@ -614,6 +622,28 @@ private class TaskbarPane(
 
     /** 上一帧开工时刻（帧间隙追踪用）。 */
     private var lastFrameStartNanos = 0L
+
+    /** 位置追踪（毫秒级，环形缓冲）。 */
+    private val posTrace = ArrayList<LongArray>()
+
+    init {
+        Runtime.getRuntime().addShutdownHook(Thread {
+            try {
+                if (posTrace.isEmpty()) return@Thread
+                val f = java.io.File(System.getProperty("java.io.tmpdir"), "lyrics-pos-trace.txt")
+                f.bufferedWriter().use { w ->
+                    w.write("posMs,wallMs,deltaMs\n")
+                    var prev = -1L
+                    for (p in ArrayList(posTrace)) {
+                        val d = if (prev >= 0) p[0] - prev else 0L
+                        w.write("${p[0]},${p[1]},$d\n")
+                        prev = p[0]
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }.apply { isDaemon = true })
+    }
 
     /** 上一帧的帧内工作耗时（build+paint+push，毫秒）。 */
     private var lastBodyMs = 0L
