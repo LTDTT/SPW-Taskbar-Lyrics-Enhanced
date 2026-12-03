@@ -42,7 +42,10 @@ data class LyricsFrame(
     val positionMs: Long,
     val lineStartMs: Long,
     val lineEndMs: Long,
-    val secondKind: SecondLineKind = SecondLineKind.NEXT
+    val secondKind: SecondLineKind = SecondLineKind.NEXT,
+
+    /** 下下句文本（预热用：换行帧要以次字号画它，提前在后台把掩膜建好）。 */
+    val nextNextText: String? = null
 )
 
 /** 一行文字排好版之后的**栅格化几何**（未做缩放/位移动画）。 */
@@ -148,6 +151,15 @@ class LyricsPainter {
     private var accentSrc: BufferedImage? = null
     private var accentColor: Color? = null
     private var accentTones: Monet.Tones? = null
+
+    // ── 掩膜预热：换行帧的零构建保障 ──────────────────────────────────
+    // 换行帧要画「提升行（主字号）+ 新进次行（次字号）」两副新掩膜——首次构建
+    // 撞在换行动画那一帧就是偶发抽搐。旧行显示期间有整行时长的预告期：
+    // 把下一句（未来主行）与下下句（未来次行）的掩膜在后台线程提前建好。
+    private val prewarmPool = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "lyrics-mask-prewarm").apply { isDaemon = true }
+    }
+    private val prewarmed = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** 当前帧封面（供 resolveForeground/渐变掩膜取莫奈色，paint() 开头刷新）。 */
     private var frameCover: BufferedImage? = null
@@ -375,6 +387,9 @@ class LyricsPainter {
                     accentTones
                 )
             }
+
+            // 换行预告期预热（后台，每句话只提交一次）
+            schedulePrewarm(frame, s, layout, mainFont, secondFont, fg, gamma, lightOnDark)
         } finally {
             g.dispose()
         }
@@ -759,6 +774,51 @@ class LyricsPainter {
             t.concatenate(at)
         }
         g.drawImage(img, t, null)
+    }
+
+    /**
+     * 把「下一句（主字号）/ 下下句（次字号）」的掩膜与阴影提交后台预建。
+     *
+     * 只在缓存未命中时提交（每句各一次）；未来几秒才用到的东西绝不在
+     * 渲染线程上现建——换行帧因此零构建、零抽搐。
+     */
+    private fun schedulePrewarm(
+        frame: LyricsFrame, s: RenderSettings, layout: Double,
+        mainFont: Font, secondFont: Font, fg: Int, gamma: Double, lightOnDark: Boolean
+    ) {
+        val upcoming = listOf(frame.secondText to mainFont, frame.nextNextText to secondFont)
+        for (pair in upcoming) {
+            val text = pair.first
+            val font = pair.second
+            if (text.isNullOrBlank()) continue
+            val key = text + '\u0001' + font.size2D + '\u0001' + font.isBold + '\u0001' + fg + '\u0001' +
+                (gamma * 1000).toLong() + '\u0001' + lightOnDark + '\u0001' + maskGradA + '\u0001' + maskGradB
+            if (!prewarmed.add(key)) continue
+            if (prewarmed.size > 256) {
+                prewarmed.clear()
+                prewarmed.add(key)
+            }
+            val shadowToo = s.showTextShadow
+            prewarmPool.execute {
+                try {
+                    // 紧致掩膜与位置无关（v1.2.5）——落点随便取 (0,0) 也能进同一缓存
+                    val probe = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
+                    probe.font = font
+                    val width = probe.fontMetrics.stringWidth(text)
+                    probe.dispose()
+                    val row = Row(
+                        text, font, 0, 0, width.coerceAtLeast(1),
+                        1.0, 1.0, 0.0, 0.0, null, 1.0, -1f, -1f, 0f
+                    )
+                    val entry = maskEntry(0, 0, row, fg, gamma, lightOnDark, layout)
+                    if (shadowToo) {
+                        shadowFor(0, 0, row, fg, gamma, lightOnDark, layout)
+                    }
+                } catch (_: Throwable) {
+                    // 预热失败无碍：届时现场构建兜底
+                }
+            }
+        }
     }
 
     /**
