@@ -1,5 +1,35 @@
 # 更新记录
 
+## v1.2.46（2026-12-04）
+
+板块 2 收尾：补齐主流容器的**内嵌歌词与封面**。
+
+**新增格式**
+- **Ogg Vorbis / Opus**（`.ogg` / `.oga` / `.opus`）：按 Ogg 分页拆出逻辑包，
+  找到 `\x03vorbis` / `OpusTags` 注释头后按**标准 Vorbis Comment** 解析——
+  与 FLAC 共用同一个解析器与双语合并逻辑
+- **APEv2**（`.ape` / `.wv`）：读文件尾部 32 字节 footer + items；
+  歌词取 `LYRICS` / `UNSYNCEDLYRICS`，封面取 `Cover Art (Front)`
+  （该项的值前面带文件名 + NUL，已剥掉）
+- **AIFF / AIFF-C**（`.aiff` / `.aif` / `.aifc`）：顶层 `ID3 ` 块（块长是**大端**、
+  块按偶数字节对齐），复用现有 ID3 帧内核
+
+**复用而不是另写一套**
+- Ogg 的封面两种写法都支持：规范的 `METADATA_BLOCK_PICTURE`（base64 的 FLAC PICTURE 块）
+  与旧的 `COVERART`（base64 原始图片）
+- 为此把 FLAC 的 PICTURE 块解析（`CoverArt.parseFlacPicture`）与
+  Vorbis Comment 解析 / 双语挑选（`EmbeddedLyrics.parseVorbisComment` / `pickLyric`）
+  开放成模块内可见，三种容器共用
+
+**测试**
+- 新增 6 项，全部用**手工构造的最小容器**（不是真实文件）：Ogg 歌词+封面、
+  Opus 标签、无标签 Ogg、APEv2 歌词+封面、WavPack 复用、AIFF 的 ID3 块。
+  185 → 191
+
+**仍未支持（有意）**
+- ID3v2.2（1998 年前的 3 字节帧 ID）、WMA/ASF、DFF/DSDIFF：
+  这几类在本机曲库里命中率为零，且解析器要各写一套；需要时可以再加
+
 ## v1.2.45（2026-12-04）
 
 板块 5：配置体系的几个确切缺陷 + 契约测试。

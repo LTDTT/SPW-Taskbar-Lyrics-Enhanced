@@ -388,13 +388,19 @@ object CoverArt {
 
     // ── 容器解析 ────────────────────────────────────────────────────────
 
-    /** 读内嵌图片的原始字节。支持 FLAC PICTURE 块与 MP3 的 ID3v2 APIC。 */
+    /** 读内嵌图片的原始字节。各容器按自身结构定位，最终都归一成图片字节。 */
     fun readEmbeddedPicture(file: File): ByteArray? = when (file.extension.lowercase()) {
         "flac" -> fromFlac(file)
         "mp3" -> fromId3(file)
         "m4a", "mp4", "aac" -> fromMp4Cover(file)
         "dsf" -> fromDsfCover(file)
         "wav" -> fromWavCover(file)
+        // Ogg / Opus：注释里的 METADATA_BLOCK_PICTURE（FLAC PICTURE 块的 base64）或 COVERART
+        "ogg", "oga", "opus" -> OggTags.cover(file)
+        // Monkey's Audio / WavPack：APEv2 的 Cover Art 项
+        "ape", "wv" -> ApeTags.cover(file)
+        // AIFF / AIFF-C：顶层 ID3 块
+        "aiff", "aif", "aifc" -> Id3Region.inAiff(file)?.let { id3CoverFromTag(it) }
         else -> null
     }
 
@@ -423,7 +429,7 @@ object CoverArt {
     }
 
     /** 区块：类型(4) + MIME(4+len) + 描述(4+len) + 宽高深色(16) + 数据长度(4) + 数据 */
-    private fun parseFlacPicture(block: ByteArray): ByteArray? {
+    internal fun parseFlacPicture(block: ByteArray): ByteArray? {
         var p = 0
         fun need(n: Int): Boolean = p + n <= block.size
         fun u32(): Long {

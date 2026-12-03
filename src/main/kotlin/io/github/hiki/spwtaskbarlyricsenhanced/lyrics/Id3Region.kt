@@ -71,6 +71,45 @@ internal object Id3Region {
         }
     }
 
+    /**
+     * AIFF / AIFF-C：顶层 `ID3 ` 块里的 ID3v2 标签。
+     *
+     * AIFF 的块长度是**大端**、且块按偶数字节对齐（与 WAV 的小端相反）。
+     */
+    fun inAiff(file: File): ByteArray? {
+        try {
+            RandomAccessFile(file, "r").use { raf ->
+                val head = ByteArray(12)
+                if (readN(raf, head) != 12) return null
+                if (String(head, 0, 4, Charsets.ISO_8859_1) != "FORM") return null
+                val form = String(head, 8, 4, Charsets.ISO_8859_1)
+                if (form != "AIFF" && form != "AIFC") return null
+
+                var guard = 0
+                while (guard++ < 512) {
+                    val h = ByteArray(8)
+                    if (readN(raf, h) != 8) return null
+                    val id = String(h, 0, 4, Charsets.ISO_8859_1)
+                    val size = ((h[4].toLong() and 0xFF) shl 24) or
+                        ((h[5].toLong() and 0xFF) shl 16) or
+                        ((h[6].toLong() and 0xFF) shl 8) or
+                        (h[7].toLong() and 0xFF)
+                    if (id == "ID3 " || id == "id3 ") {
+                        if (size <= 0 || size > MAX_TAG) return null
+                        val data = ByteArray(size.toInt())
+                        return if (readN(raf, data) == data.size) data else null
+                    }
+                    val skip = size + (size and 1L)
+                    if (skip <= 0 || raf.filePointer + skip > file.length()) return null
+                    raf.seek(raf.filePointer + skip)
+                }
+            }
+            return null
+        } catch (_: Throwable) {
+            return null
+        }
+    }
+
     /** 从当前位置读一个完整 ID3v2 标签（头 + syncsafe 声明的体）。 */
     private fun readTag(raf: RandomAccessFile): ByteArray? {
         val head = ByteArray(10)

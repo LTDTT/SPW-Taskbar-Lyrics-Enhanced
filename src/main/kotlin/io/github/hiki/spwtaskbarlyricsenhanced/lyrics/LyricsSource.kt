@@ -45,7 +45,12 @@ object EmbeddedLyrics {
                 "m4a", "mp4", "aac" -> fromMp4(audioFile)
                 "dsf" -> fromDsf(audioFile)
                 "wav" -> fromWav(audioFile)
-                // ogg / opus / wv / ape 暂未实现；这些格式命中率低，后续按需补
+                // Ogg Vorbis / Opus：注释头里的 Vorbis Comment
+                "ogg", "oga", "opus" -> OggTags.lyrics(audioFile)
+                // Monkey's Audio / WavPack：APEv2
+                "ape", "wv" -> ApeTags.lyrics(audioFile)
+                // AIFF / AIFF-C：顶层 ID3 块
+                "aiff", "aif", "aifc" -> Id3Region.inAiff(audioFile)?.let { id3FromTag(it) }
                 else -> null
             }
         } catch (_: Throwable) {
@@ -103,7 +108,7 @@ object EmbeddedLyrics {
         return null
     }
 
-    private fun parseVorbisComment(data: ByteArray): Map<String, List<String>> {
+    internal fun parseVorbisComment(data: ByteArray): Map<String, List<String>> {
         // 保留**全部**取值：同一个键可能写了两遍（LYRICS=原文 + LYRICS=译文），
         // 以前用 Map<String,String> 只留最后一份，另一份就丢了。
         val tags = LinkedHashMap<String, MutableList<String>>()
@@ -283,7 +288,7 @@ object EmbeddedLyrics {
      * （`LYRICS` + `UNSYNCEDLYRICS` 各放一种语言是最常见的写法）。
      * 合并要求两份时间戳逐行对齐，否则只保留原文（见 [LyricsMerge]）。
      */
-    private fun pickLyric(tags: Map<String, List<String>>): String? {
+    internal fun pickLyric(tags: Map<String, List<String>>): String? {
         val originals = LYRIC_KEYS
             .flatMap { tags[it].orEmpty() }
             .map { it.trim() }
