@@ -622,6 +622,7 @@ private class TaskbarPane(
     // ── 真帧捕获（诊断）：%TEMP% 下存在 dump-lyrics-frames.flag 时，
     // 把每一帧画布写成 PNG（含过渡进度与位置），供离线逐帧差分定位「抽搐」。
     private var dumpSeq = 0
+    private var dumpFlagStamp = 0L
     private val dumpFlag = java.io.File(System.getProperty("java.io.tmpdir"), "dump-lyrics-frames.flag")
 
     private fun dumpFrameIfRequested(
@@ -631,7 +632,15 @@ private class TaskbarPane(
         nowNanos: Long
     ) {
         try {
-            if (canvas == null || !dumpFlag.exists() || dumpSeq > 600) return
+            if (canvas == null || !dumpFlag.exists()) return
+            // 配额每「碰一次标记」重置：否则一次会话用满 600 帧后，整个进程
+            // 余生都不再转储（诊断时踩过：删文件没用，计数活在插件实例里）
+            val stamp = dumpFlag.lastModified()
+            if (stamp != dumpFlagStamp) {
+                dumpFlagStamp = stamp
+                dumpSeq = 0
+            }
+            if (dumpSeq > 800) return
             val dir = java.io.File(System.getProperty("java.io.tmpdir"), "lyrics-frames")
             if (!dir.isDirectory && !dir.mkdirs()) return
             dumpSeq++
