@@ -125,14 +125,26 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
     private var from = 0.0
     private var startNanos = 0L
 
-    /** 当前应当画出来的进度。 */
+    /** 已输出的最大进度（输出端单调的锚）。 */
+    private var lastOutput = 0.0
+
+    /** 当前应当画出来的进度。**输出端也单调**：已画的进度永不回落。 */
     fun level(nowNanos: Long = System.nanoTime()): Double {
-        if (from == target) {
-            return target
+        val raw = if (from == target) {
+            target
+        } else {
+            val elapsed = (nowNanos - startNanos) / 1_000_000.0
+            val t = (elapsed / durationMs.toDouble()).coerceIn(0.0, 1.0)
+            from + (target - from) * t
         }
-        val elapsed = (nowNanos - startNanos) / 1_000_000.0
-        val t = (elapsed / durationMs.toDouble()).coerceIn(0.0, 1.0)
-        return from + (target - from) * t
+        // 兜底单调（同一行内）：插值中途改 target、或 from 取了偏低的中间值，
+        // 都可能让输出在两帧之间回落——已亮的笔画再暗一下（用户实锤的抽搐形态）。
+        // 只允许经 reset()（换行/seek）重新归零。
+        if (raw < lastOutput) {
+            return lastOutput
+        }
+        lastOutput = raw
+        return raw
     }
 
     /**
@@ -168,6 +180,7 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
     fun reset() {
         target = -1.0
         from = 0.0
+        lastOutput = 0.0
         startNanos = System.nanoTime()
     }
 }
