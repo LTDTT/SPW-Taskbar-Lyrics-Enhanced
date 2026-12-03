@@ -1,8 +1,28 @@
 # 更新记录
 
+## v1.3.1（2026-12-04）
+
+**新增 TTML 逐字歌词**
+- 支持 Apple Music / QQ 音乐导出的 `.ttml`：`<p>` 为行、`<span>` 为字级时间，
+  不再按字数猜；`ttm:role="x-translation"` 的段落自动挂成译文
+- 时间格式全支持：`hh:mm:ss.mmm`、`mm:ss.mmm`、`12.345s`、`345ms`、纯秒
+- 缺 `end` 用下一行开始补齐；坏块跳过而不是整份拒收；`<br/>` 与 XML 实体正确还原
+- **手写解析而不走 `javax.xml`**：宿主 JVM 是裁剪过的 jlink 镜像，`java.xml` 不保证存在；
+  真实 TTML 里还常混着未声明的命名空间前缀，严格解析器会整份失败
+- 入口挂在 `LrcParser.parse`：内容像 TTML 就走 TTML 分支，其余照旧
+- 测试 8 项：检测 / 时间格式 / 行与字级单元 / 实体与 `<br/>` / 缺 `end` 补齐 /
+  译文段合并 / 坏块跳过 / `LrcParser` 转交（210 → 218）
+
+**文档**
+- 新增 [docs/RELEASE-1.3.1.md](docs/RELEASE-1.3.1.md)：**对照 v1.2.2** 的完整新增内容
+  （稳定性 / 歌词格式 / 渲染性能 / 交互体验 / 配置 / 无障碍 / 可验证性）
+- 新增 [docs/STEAM-WORKSHOP.md](docs/STEAM-WORKSHOP.md)：创意工坊详情页文案（BBCode 格式，可直接粘贴）
+- README 四语补回 TTML（这次是真的实现了）；`DocsConsistencyTest` 的规则从
+  「不许声称 TTML」改成「**声称支持的格式必须有实现文件**」
+
 ## v1.3.0（2026-12-04）
 
-**里程碑：1.2.32 起 18 个版本的收口。** 面向用户的发布说明见 [docs/RELEASE-1.3.0.md](docs/RELEASE-1.3.0.md)。
+**里程碑：1.2.32 起 18 个版本的收口。** 面向用户的发布说明见 [docs/RELEASE-1.3.1.md](docs/RELEASE-1.3.1.md)（对照 v1.2.2）。
 
 本版在 1.2.49 基础上补了最后三件事，并把版本号提到 1.3.0：
 

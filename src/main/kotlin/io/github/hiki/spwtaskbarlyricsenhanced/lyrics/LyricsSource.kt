@@ -560,6 +560,11 @@ object LrcParser {
      * 没有时才退回 [SyllableSynthesizer] 按字数合成。
      */
     fun parse(raw: String, synthesizedCells: Boolean = true, adaptiveTempo: Boolean = true): List<LyricLine> {
+        // TTML 走独立解析器：它自带字级时间，不需要再合成，也没有 `[mm:ss]` 标签
+        if (TtmlParser.looksLikeTtml(raw)) {
+            val ttml = TtmlParser.parse(raw)
+            if (ttml.isNotEmpty()) return ttml
+        }
         val offsetMs = readOffset(raw)
         val staged = ArrayList<StagedEntry>()
 

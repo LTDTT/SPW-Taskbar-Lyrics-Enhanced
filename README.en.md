@@ -43,7 +43,7 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 | Area | Change |
 |---|---|
 | Formats | Embedded lyrics & cover for **mp3 / flac / m4a / ogg / opus / ape / wv / aiff / dsf / wav**, plus a sidecar `.lrc` |
-| Word timing | **YRC / QQ** word tuples; bilingual merge for multi-value tags and multiple `USLT` frames |
+| Word timing | **TTML** plus **YRC / QQ** word tuples; bilingual merge for multi-value tags and multiple `USLT` frames |
 | Performance | **Low-performance mode** and **frame-rate tiers** (auto / 30 / 60 / 120); no repaint while fully hidden |
 | Accessibility | Follows the Windows "show animations" setting: instant switches when it is off |
 | Fixes | Track-switch stutter, cover cropped to its centre, pause/play flicker, BOM and `hh:mm:ss` lyrics |
@@ -54,7 +54,7 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 ## ✨ Features
 
 ### 📖 Word-by-word lyrics
-- **Per-word timestamp rendering**: parses embedded word-level tags (Enhanced / YRC / LRC word extensions); character-level highlighting with zero drift
+- **Per-word timestamp rendering**: parses embedded word-level tags (Enhanced / TTML / YRC / LRC word extensions); character-level highlighting with zero drift
 - **Long-note emphasis (AMLL-style)**: held notes gently scale up + glow + brighten; same-height rendering with tight clipping — no ghosting
 - **Two-line display**: translation or next line on screen; line gap adjustable (auto / single / double / hidden)
 - **Scan motion**: sung lyrics float up slightly; background pill shrinks to lyric length (~120ms smooth transition)
@@ -230,7 +230,7 @@ VizBars (gradient body + peak caps + optional glow)
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **210 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
+- **218 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
   cache tri-state, tone mapping, spectrum aggregation, config round-trips plus a **config contract test**, secondary persistence, and **renderer structural invariants**
 - GitHub Actions builds and packages on every push / PR
 

@@ -78,12 +78,24 @@ class DocsConsistencyTest {
 
     @Test
     fun `no README claims a format that has no implementation`() {
-        // TTML 从未实现（LibreScore/Salt Player 的 TTML 是后来才有的格式）
+        // 这条曾经抓到一个真问题：README 声称支持 TTML，而代码里根本没有解析器。
+        // 现在 TTML 已实现（TtmlParser），规则改成「声称就得有实现」：
+        // 以后谁再写一个没有代码支撑的格式名，这里就红。
+        val claimsToImpl = mapOf(
+            "TTML" to "src/main/kotlin/io/github/hiki/spwtaskbarlyricsenhanced/lyrics/TtmlParser.kt",
+            "YRC" to "src/main/kotlin/io/github/hiki/spwtaskbarlyricsenhanced/lyrics/LyricsSource.kt",
+            "APEv2" to "src/main/kotlin/io/github/hiki/spwtaskbarlyricsenhanced/lyrics/ApeTags.kt",
+            "Ogg" to "src/main/kotlin/io/github/hiki/spwtaskbarlyricsenhanced/lyrics/OggTags.kt"
+        )
         for (name in readmes) {
-            assertTrue(
-                !read(name).contains("TTML"),
-                "$name 仍在声称支持 TTML，但代码里没有对应解析器（用 YRC 代替）"
-            )
+            val text = read(name)
+            for ((claim, impl) in claimsToImpl) {
+                if (!text.contains(claim)) continue
+                assertTrue(
+                    File(impl).isFile,
+                    "$name 声称支持 $claim，但实现文件不存在：$impl"
+                )
+            }
         }
     }
 
