@@ -111,6 +111,15 @@ private class MaskEntry(
     val bh: Int
 ) {
     var shadow: BufferedImage? = null
+
+    /**
+     * 阴影图在窗口里的落点。
+     *
+     * 阴影图是**按包围盒裁剪过**的（只在文字附近有 alpha），所以贴图时必须
+     * 带上这个原点；此前阴影图是整窗尺寸、原点恒为 (0,0)。
+     */
+    var shadowX: Int = 0
+    var shadowY: Int = 0
 }
 
 /**
@@ -1019,14 +1028,22 @@ class LyricsPainter {
         val old = g.composite
         for (row in rows) {
             if (row.text.isEmpty()) continue
-            val shadow = shadowFor(w, h, row, fg, gamma, lightOnDark, layout)
-            val at = shadowShift(offsetY, shadowDy, row.transform)
+            // 先取条目（缓存命中）：阴影图按包围盒裁剪过，落点在条目里
+            val entry = maskEntry(w, h, row, fg, gamma, lightOnDark, layout)
+            val shadow = entry.shadow ?: shadowFor(w, h, row, fg, gamma, lightOnDark, layout)
             g.composite = if (row.shadowScale >= 1.0) {
                 AlphaComposite.SrcOver
             } else {
                 AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.shadowScale.toFloat())
             }
-            g.drawImage(shadow, at, null)
+            if (row.transform == null && offsetY == 0.0) {
+                // 纯平移：整数坐标贴图走整块 blit，不做重采样（阴影偏移本来就是整数）
+                g.drawImage(shadow, entry.shadowX, entry.shadowY + shadowDy.toInt(), null)
+            } else {
+                val at = shadowShift(offsetY, shadowDy, row.transform)
+                at.translate(entry.shadowX.toDouble(), entry.shadowY.toDouble())
+                g.drawImage(shadow, at, null)
+            }
         }
         g.composite = old
     }
@@ -1055,20 +1072,23 @@ class LyricsPainter {
         val sigma = SHADOW_BLUR_RADIUS * 0.5 * layout
         val radius = boxRadiusFor(sigma)
 
-        // 阴影整窗透明，只有文字包围盒附近有 alpha。卷积限制在
-        // 「包围盒外扩 3×模糊半径」就够了：外扩区 alpha 恒为 0，
-        // box blur 的边界复制也只是把 0 复制成 0，结果与整窗逐像素一致
-        // （基线像素比对：8 组设置 diff = 0）。
+        // 阴影整窗透明，只有文字包围盒附近有 alpha。卷积与**图像本身**都限制在
+        // 「包围盒外扩 3×模糊半径」：外扩区 alpha 恒为 0，box blur 的边界复制也只是
+        // 把 0 复制成 0，结果与整窗逐像素一致（基线像素比对：10 组设置哈希一致）。
+        // 只限卷积不限图像是不够的：整窗 ARGB（1900×84 ≈ 638KB）每次未命中都要
+        // 分配 + 清零一遍，拖动封面大小时每步两次，就是那 4.9ms 尖峰的来源。
         val pad = radius * 3 + 2
         val sx = (entry.bx - pad).coerceIn(0, w - 1)
         val sy = (entry.by - pad).coerceIn(0, h - 1)
         val sw = (entry.bx + entry.bw + pad).coerceAtMost(w) - sx
         val sh = (entry.by + entry.bh + pad).coerceAtMost(h) - sy
 
-        val shadow = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         if (sw <= 0 || sh <= 0) {
-            entry.shadow = shadow
-            return shadow
+            val empty = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB)
+            entry.shadow = empty
+            entry.shadowX = 0
+            entry.shadowY = 0
+            return empty
         }
 
         val pixels = IntArray(sw * sh)
@@ -1090,8 +1110,11 @@ class LyricsPainter {
         for (i in alpha.indices) {
             alpha[i] = ((alpha[i] * scale).roundToInt().coerceIn(0, 255)) shl 24
         }
-        shadow.setRGB(sx, sy, sw, sh, alpha, 0, sw)
+        val shadow = BufferedImage(sw, sh, BufferedImage.TYPE_INT_ARGB)
+        shadow.setRGB(0, 0, sw, sh, alpha, 0, sw)
         entry.shadow = shadow
+        entry.shadowX = sx
+        entry.shadowY = sy
         return shadow
     }
 
