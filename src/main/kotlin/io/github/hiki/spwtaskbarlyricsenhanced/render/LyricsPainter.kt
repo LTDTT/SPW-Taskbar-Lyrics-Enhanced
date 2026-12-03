@@ -1373,9 +1373,13 @@ class LyricsPainter {
         // 衔接卡顿）。按行身份（起点 + 文本）识别换行，换行即 reset：
         // 首次 retarget 是硬切（见 ScanSmoother.retarget 的约定），新行从
         // 真实进度起步。
-        val key = frame.lineStartMs to frame.mainText
-        if (key != scanLineKey) {
-            scanLineKey = key
+        // 换行识别只认「行起点前进」：翻译行模式下主行文本与行起点是两次写入，
+        // 若用 (起点,文本) 元组做 key，文本先变的那几帧会被误判成换行 → reset →
+        // 平滑器归零 → 扫描头从 0 重爬 = 用户看到的「先点亮然后快速回溯」
+        // （现场帧实锤：R 从 517 断崖到 241 再爬回）。
+        val newLine = scanLineKey == null || frame.lineStartMs > scanLineKey!!.first
+        if (newLine) {
+            scanLineKey = frame.lineStartMs to frame.mainText
             scanSmoother.reset()
         }
         val raw = WordScan.progress(frame, frame.mainText)
