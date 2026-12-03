@@ -639,6 +639,13 @@ object LyricsStore {
         loadEmbeddedAsync(song.key, song.path, force = true)
     }
 
+    /**
+     * 逐字节奏自适应开关（设置项 typography.adaptiveWordTiming）。
+     * 由 PluginSettings.snapshot() 在配置读取时同步。
+     */
+    @Volatile
+    var adaptiveWordTiming: Boolean = true
+
     private class ParseResult(val lines: List<LyricLine>, val origin: LyricsOrigin)
 
     private fun parseFrom(audioFile: File): ParseResult {
@@ -646,7 +653,7 @@ object LyricsStore {
         try {
             val embedded = EmbeddedLyrics.read(audioFile)
             if (!embedded.isNullOrBlank()) {
-                val lines = LrcParser.parse(embedded)
+                val lines = LrcParser.parse(embedded, adaptiveTempo = adaptiveWordTiming)
                 if (lines.isNotEmpty()) {
                     return ParseResult(lines, LyricsOrigin.EMBEDDED)
                 }
@@ -659,7 +666,7 @@ object LyricsStore {
         try {
             val sidecar = EmbeddedLyrics.readSidecar(audioFile)
             if (!sidecar.isNullOrBlank()) {
-                val lines = LrcParser.parse(sidecar)
+                val lines = LrcParser.parse(sidecar, adaptiveTempo = adaptiveWordTiming)
                 if (lines.isNotEmpty()) {
                     return ParseResult(lines, LyricsOrigin.SIDECAR)
                 }

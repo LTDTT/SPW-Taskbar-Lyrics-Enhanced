@@ -5,6 +5,7 @@ package io.github.hiki.spwtaskbarlyricsenhanced.config
 import io.github.hiki.spwtaskbarlyricsenhanced.AppLanguage
 import io.github.hiki.spwtaskbarlyricsenhanced.I18n
 import io.github.hiki.spwtaskbarlyricsenhanced.Str
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
 import io.github.hiki.spwtaskbarlyricsenhanced.render.CoverSide
 import io.github.hiki.spwtaskbarlyricsenhanced.render.ForegroundMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.RenderSettings
@@ -142,6 +143,8 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         textGammaPercent = int(typography, KEY_TEXT_GAMMA, 130, MIN_TEXT_GAMMA..MAX_TEXT_GAMMA),
         textAlign = enumOf(typography.get(KEY_ALIGN, "left"), TextAlign.LEFT),
         wordScanning = typography.get(KEY_WORD_SCAN, true),
+        adaptiveWordTiming = typography.get(KEY_ADAPTIVE_WORD_TIMING, true)
+            .also { if (LyricsStore.adaptiveWordTiming != it) LyricsStore.adaptiveWordTiming = it },
         lyricOffsetMs = int(typography, KEY_LYRIC_OFFSET, 0, MIN_LYRIC_OFFSET..MAX_LYRIC_OFFSET),
 
         foregroundMode = enumOf(appearance.get(KEY_FG_MODE, "system").replace('-', '_'), ForegroundMode.SYSTEM),
@@ -368,6 +371,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_ANCHOR to d.anchor.name.lowercase(),
                 KEY_AUTO_HIDE to d.autoHideWhenNoPlayback,
                 KEY_NO_LYRICS_HINT to d.showNoLyricsHint,
+                KEY_ADAPTIVE_WORD_TIMING to d.adaptiveWordTiming,
                 KEY_X_OFFSET to d.xOffset,
                 KEY_Y_OFFSET to d.yOffset
             ),
@@ -608,6 +612,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_ALIGN = "typography.textAlign"
         private const val KEY_WORD_SCAN = "typography.wordScanning"
         private const val KEY_LYRIC_OFFSET = "typography.lyricOffsetMs"
+        private const val KEY_ADAPTIVE_WORD_TIMING = "typography.adaptiveWordTiming"
 
         private const val KEY_FG_MODE = "appearance.foregroundMode"
         private const val KEY_FG_COLOR = "appearance.foregroundColor"

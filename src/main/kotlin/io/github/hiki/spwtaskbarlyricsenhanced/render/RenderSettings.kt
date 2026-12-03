@@ -36,6 +36,9 @@ data class RenderSettings(
     /** 播放纯音乐等没有歌词的曲目时，显示封面与「无歌词」提示（默认开）。 */
     val showNoLyricsHint: Boolean = true,
 
+    /** 逐字节奏自适应：按歌曲密度校准逐字推进（false = 静态 700ms/字 模型）。 */
+    val adaptiveWordTiming: Boolean = true,
+
     /**
      * 显隐时是否播放淡入淡出。
      *

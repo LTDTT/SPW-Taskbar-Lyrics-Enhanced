@@ -1,6 +1,7 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.lyrics
 
 import org.junit.Assert.assertTrue
+import kotlin.test.assertEquals
 import org.junit.Test
 
 /**
@@ -31,6 +32,46 @@ class SyllableTimingTest {
         assertTrue("慢歌扫描收尾 $end 应 <= 5650", end <= 5_650L)
     }
 
+    // ── 逐字节奏自适应（typography.adaptiveWordTiming）──────────────────────
+
+    @Test
+    fun adaptiveFastSongCapsSparseLineTight() {
+        // 快歌（250ms/字密度）中的一句短行 + 8s 间奏
+        val raw = "[00:10.00]一二三四五六七八\n" +
+            "[00:12.00]二二三四五六七八\n" +
+            "[00:14.00]三二三四五六七八\n" +
+            "[00:16.00]四字短句\n" +
+            "[00:24.00]下一段歌词来了"
+        val line = LrcParser.parse(raw, adaptiveTempo = true)[3]
+        val scan = line.cells.last().endMs - line.startMs
+        // 自适应按 250ms/字 收尾 ≈1s；静态模型会给 2.8s（拖进间奏）
+        assertTrue("快歌间奏行扫描 $scan 应 <= 1200ms", scan <= 1_200L)
+    }
+
+    @Test
+    fun adaptiveSlowSongNotCompressed() {
+        // 慢歌（750ms/字密度）
+        val raw = "[00:10.00]我还在等你回来吧\n" +
+            "[00:16.00]你却还没有出现呢\n" +
+            "[00:22.00]只有风声在回答呀\n" +
+            "[00:28.00]好吧就这样吧哈"
+        val line = LrcParser.parse(raw, adaptiveTempo = true)[0]
+        val scan = line.cells.last().endMs - line.startMs
+        // 自适应按 750ms/字 不压缩；400ms/字 的老模型会压到 2.8s（超前）
+        assertTrue("慢歌扫描 $scan 应 > 5000ms", scan > 5_000L)
+    }
+
+    @Test
+    fun switchOffKeepsStaticModel() {
+        val raw = "[00:10.00]我还在等你回来吧\n" +
+            "[00:16.00]你却还没有出现呢\n" +
+            "[00:22.00]只有风声在回答呀\n" +
+            "[00:28.00]好吧就这样吧哈"
+        val line = LrcParser.parse(raw, adaptiveTempo = false)[0]
+        val scan = line.cells.last().endMs - line.startMs
+        // 关闭开关 = 静态模型：min(行距-换气, 8×700) = 5600ms
+        assertEquals(5_600L, scan)
+    }
     @Test
     fun verySparseLineStillEndsEarly() {
         // 3 字短行 + 30s 间奏：扫描应提前收尾，不把末字冻 30 秒

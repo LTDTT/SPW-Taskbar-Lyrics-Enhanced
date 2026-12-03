@@ -484,7 +484,7 @@ object LrcParser {
      * 有行内/逐字时间戳时，[LyricCell] 直接用歌词里给的真实时间；
      * 没有时才退回 [SyllableSynthesizer] 按字数合成。
      */
-    fun parse(raw: String, synthesizedCells: Boolean = true): List<LyricLine> {
+    fun parse(raw: String, synthesizedCells: Boolean = true, adaptiveTempo: Boolean = true): List<LyricLine> {
         val offsetMs = readOffset(raw)
         val staged = ArrayList<StagedEntry>()
 
@@ -542,6 +542,15 @@ object LrcParser {
         if (staged.isEmpty()) return emptyList()
         staged.sortBy { it.startMs }
 
+        // ── 逐字节奏自适应（开关：typography.adaptiveWordTiming）──
+        // 用全曲「行距 / 字数」的稳健中位数校准单字时长上限：快歌密度高 → 上限紧
+        // （间奏行收尾快、不拖尾），慢歌密度低 → 上限松（长音不被压缩）。
+        // 关闭时退回静态上限（700ms/字）。
+        val perCharCapMs = if (adaptiveTempo && synthesizedCells) {
+            estimatePerCharMs(staged)
+        } else {
+            SyllableSynthesizer.MAX_MS_PER_CHAR
+        }
         val groups = groupByTimestamp(staged)
 
         val lines = ArrayList<LyricLine>(groups.size)
@@ -558,7 +567,7 @@ object LrcParser {
                         endMs = endMs,
                         text = entry.text,
                         translation = entry.translation,
-                        cells = if (synthesizedCells) cellsFor(entry, startMs, endMs) else emptyList()
+                        cells = if (synthesizedCells) cellsFor(entry, startMs, endMs, perCharCapMs) else emptyList()
                     )
                 )
             }
@@ -567,12 +576,12 @@ object LrcParser {
     }
 
     /** 有真实逐字时间就按切分点切，没有就退回按字数合成。 */
-    private fun cellsFor(entry: GroupEntry, startMs: Long, endMs: Long): List<LyricCell> {
+    private fun cellsFor(entry: GroupEntry, startMs: Long, endMs: Long, perCharCapMs: Long): List<LyricCell> {
         val main = entry.main
         if (main != null && main.wordTimed && main.cuts.isNotEmpty()) {
             return cellsFromCuts(entry.text, main.cuts, endMs)
         }
-        return SyllableSynthesizer.synthesize(entry.text, startMs, endMs)
+        return SyllableSynthesizer.synthesize(entry.text, startMs, endMs, perCharCapMs)
     }
 
     /**
@@ -823,6 +832,29 @@ object LrcParser {
         return minutes * 60_000 + seconds * 1_000 + millis
     }
 
+    /**
+     * 全曲「行距 / 字数」的稳健中位数 = 这首歌的典型单字节拍（毫秒）。
+     * 夹在 [MIN_ADAPTIVE_MS_PER_CHAR, MAX_ADAPTIVE_MS_PER_CHAR] 之间：
+     * 下限防超快歌被间奏行带偏，上限防慢歌间奏把上限撑爆（末字冻结的老问题）。
+     * 样本不足（<3 行）退回静态上限。
+     */
+    private fun estimatePerCharMs(staged: List<StagedEntry>): Long {
+        val densities = ArrayList<Long>(staged.size)
+        for (i in 0 until staged.size - 1) {
+            val chars = staged[i].text.count { !it.isWhitespace() }
+            if (chars <= 0) continue
+            val interval = staged[i + 1].startMs - staged[i].startMs
+            if (interval <= 0) continue
+            densities.add(interval / chars)
+        }
+        if (densities.size < 3) return SyllableSynthesizer.MAX_MS_PER_CHAR
+        densities.sort()
+        return densities[densities.size / 2].coerceIn(MIN_ADAPTIVE_MS_PER_CHAR, MAX_ADAPTIVE_MS_PER_CHAR)
+    }
+
+    private const val MIN_ADAPTIVE_MS_PER_CHAR = 180L
+    private const val MAX_ADAPTIVE_MS_PER_CHAR = 1_200L
+
     private const val TAIL_DURATION_MS = 5_000L
 
     /**
@@ -852,7 +884,7 @@ object LrcParser {
 object SyllableSynthesizer {
 
 
-    fun synthesize(text: String, startMs: Long, naturalEndMs: Long): List<LyricCell> {
+    fun synthesize(text: String, startMs: Long, naturalEndMs: Long, perCharCapMs: Long = MAX_MS_PER_CHAR): List<LyricCell> {
         if (text.isEmpty()) return emptyList()
 
         // 时间分配模型（用户反馈校准：快歌跟不上、慢歌超前）：
@@ -863,7 +895,7 @@ object SyllableSynthesizer {
         //   最后一个字冻住），上限放到 700ms 后慢歌长音不再被压缩（此前
         //   400ms/字 会把慢歌压进过短窗口，高亮跑得比唱得快）。
         val naturalSpan = (naturalEndMs - startMs).coerceAtLeast(1)
-        val maxSpan = maxOf(MIN_LINE_SPAN_MS, text.length * MAX_MS_PER_CHAR)
+        val maxSpan = maxOf(MIN_LINE_SPAN_MS, text.length * perCharCapMs)
         val breath = minOf(BREATH_MS, naturalSpan / 4)
         val endMs = (startMs + minOf(naturalSpan - breath, maxSpan)).coerceIn(startMs + 1, naturalEndMs)
 
@@ -921,7 +953,8 @@ object SyllableSynthesizer {
     }
 
     /** 单字演唱时长上限（只在超长间奏时生效，覆盖慢歌长音的平均节拍）。 */
-    private const val MAX_MS_PER_CHAR = 700L
+    /** 静态单字上限（自适应关闭时的默认值；自适应开启时由全曲密度校准）。 */
+    const val MAX_MS_PER_CHAR = 700L
 
     /** 行间换气/呼吸预留——从行距里扣掉，避免摊进逐字进度造成滞后。 */
     private const val BREATH_MS = 350L
