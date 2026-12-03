@@ -557,7 +557,8 @@ class LyricsPainter {
             g, frame, s, layout, mainFont, promotedGeo, promotedOpacity,
             transform(promotedScale, originX, rowSecond, promotedDy),
             promotedOpacity / LINE_ELEMENT_OPACITY,
-            scanFraction(s, frame, nowNanos)
+            scanFraction(s, frame, nowNanos),
+            st.fadeIn
         )
 
         // 3) 新第二行：从视口下方随 track 一起滚入，透明度保持静止值
@@ -610,12 +611,20 @@ class LyricsPainter {
         elementOpacity: Double,
         transform: AffineTransform?,
         shadowScale: Double,
-        scanFraction: Double?
+        scanFraction: Double?,
+        promoMix: Double = 1.0
     ): Row {
         // 已唱/未唱对比：扫描行把未唱压得更暗（0.44 而非 0.60），
-        // 配合提亮的叠加层，扫过/未扫的亮度差从 0.29 拉大到 ~0.51
-        val unsung =
-            (if (scanFraction == null) SECONDARY_TEXT_RATIO else SCAN_UNSUNG_RATIO) * elementOpacity
+        // 配合提亮的叠加层，扫过/未扫的亮度差从 0.29 拉大到 ~0.51。
+        //
+        // ⚠️ 提升行（第二行→主行）必须**渐变**：一出现 scanFraction 就从 0.60
+        // 切到 0.44，会让正在提升的那一行的字「瞬间变暗 26%」——用户看到的
+        // 「换行第一个字抽搐」就是这个亮度断崖（现场帧实锤：108 → 31）。
+        // promoMix: 1 = 已是扫描态（0.44），0 = 仍是次行色（0.60）。
+        val mix = promoMix.coerceIn(0.0, 1.0)
+        val unsungRatio = SECONDARY_TEXT_RATIO +
+            ((if (scanFraction == null) SECONDARY_TEXT_RATIO else SCAN_UNSUNG_RATIO) - SECONDARY_TEXT_RATIO) * mix
+        val unsung = unsungRatio * elementOpacity
         val overlay = WORD_SCAN_OVERLAY_ALPHA * (elementOpacity / LINE_ELEMENT_OPACITY)
         // 文本被省略号截断时，进度失去参照（原版此情形也只剩匀速可走）
         val fraction = if (geo.ellipsized) proportionalFraction(frame) else scanFraction
