@@ -856,7 +856,7 @@ class LyricsPainter {
             // 提交——曾经每帧 4 次提交 + 4 次文件 I/O，本身就是卡顿源
             val key = text + font.size2D + font.isBold
             if (!prewarmed.add(key)) continue
-            LyricsStore.trace("prewarm.new " + text.length)
+
             if (prewarmed.size > 256) {
                 prewarmed.clear()
                 prewarmed.add(key)
@@ -879,7 +879,7 @@ class LyricsPainter {
                     if (shadowToo) {
                         shadowFor(0, 0, row, fg, gamma, lightOnDark, layout)
                     }
-                    LyricsStore.trace("prewarm.done " + text.length)
+
                 } catch (t: Throwable) {
                     LyricsStore.trace("prewarm.fail " + t.javaClass.simpleName)
                 } finally {
@@ -904,7 +904,7 @@ class LyricsPainter {
             (layout * 1000).roundToInt(), maskGradA, maskGradB
         )
         cachedMask(key)?.let { return it }
-        LyricsStore.trace("mask.build " + row.text.length + "/" + row.font.size2D.toInt())
+
 
         // 字形度量：紧致尺寸 = 文字宽 + 留白，行高 = 上下伸部 + 留白
         val probe = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
