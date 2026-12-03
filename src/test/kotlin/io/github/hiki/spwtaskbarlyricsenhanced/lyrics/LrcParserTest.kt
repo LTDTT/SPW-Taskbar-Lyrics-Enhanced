@@ -270,4 +270,38 @@ class LrcParserTest {
         assertEquals(2, zeroEnd.size)
         assertTrue(zeroEnd.all { it.endMs >= 5_000L })
     }
+
+    // ── 三段式时间戳与残缺标签 ──────────────────────────────────────────
+
+    @Test
+    fun `hh mm ss timestamps are parsed`() {
+        // 有些工具导出 hh:mm:ss.xx；旧实现整行匹配不上，歌词直接丢
+        val lines = LrcParser.parse("[00:01:02.50]一小时零两秒")
+        assertEquals(1, lines.size)
+        assertEquals(62_500L, lines[0].startMs)
+    }
+
+    @Test
+    fun `hour form works for angle tags too`() {
+        val lines = LrcParser.parse("[00:00:01.00]前缀<00:00:02.50>后段")
+        assertEquals(1, lines.size)
+        val cells = lines[0].cells
+        assertTrue(cells.size >= 2, "尖括号三段式应产生逐字切分")
+    }
+
+    @Test
+    fun `fullwidth colon stays a fraction separator not hours`() {
+        // [00:01：50] 是「分:秒.百分秒」的写法，不是 0 时 1 分 50 秒
+        val lines = LrcParser.parse("[00:01：50]歌词")
+        assertEquals(1_500L, lines[0].startMs)
+    }
+
+    @Test
+    fun `trailing dot without digits is not dropped`() {
+        // [00:01.] 这种残缺标签以前让整行消失
+        val lines = LrcParser.parse("[00:01.]残缺标签\n[00:02.00]第二句")
+        assertEquals(2, lines.size)
+        assertEquals(1_000L, lines[0].startMs)
+        assertEquals("残缺标签", lines[0].text)
+    }
 }

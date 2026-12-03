@@ -398,23 +398,44 @@ object EmbeddedLyrics {
 object LrcParser {
 
     /**
-     * 时间标签：行首、行内、行尾、逐字标记都是这一个形状。
+     * 时间标签（**两段式**：`分:秒(.小数)`）：行首、行内、行尾、逐字标记都是这个形状。
      *
      * 毫秒位**不能限死 1~3 位**：有些压制工具会写 5~6 位（`[01:47.490005]`、
      * `[03:25.54001]`）。原来写的是 `\d{1,3}`，这些行整个匹配不上，于是被
      * 当成「没有时间标签的行」直接丢掉——实测本机 298 首里有 18 首、共 63 行
      * 因此消失，而且每次播那首歌都丢同一句（《天下无双》丢 2 行）。
+     *
+     * 小数位允许为空（`[00:01.]`），这种残缺标签以前会让整行消失。
      */
-    private val TIME_TAG = Regex("""\[(\d{1,3})[:：](\d{1,2})(?:[.．:：,，](\d+))?]""")
+    private val TIME_TAG = Regex(
+        """\[(\d{1,3})[:：](\d{1,2})(?:[.．:：,，](\d*))?]"""
+    )
+
+    /**
+     * **三段式**（`时:分:秒.小数`）——有些工具导出的是 hh:mm:ss。
+     *
+     * 必须**要求小数部分存在**才当三段式：`[00:01：50]` 这类中文歌词里常见的
+     * 「分:秒.百分秒」写法（全角冒号当分隔符）如果被贪心当成 hh:mm:ss，
+     * 1.5 秒会变成 1 分 50 秒——实测把整句歌词推到 110 秒后。
+     */
+    private val HOUR_TAG = Regex(
+        """\[(\d{1,3})[:：](\d{1,3})[:：](\d{1,2})[.．:：,，](\d*)]"""
+    )
 
     /**
      * 增强型 LRC / SPL 的**延迟逐字标记**：`<00:12.34>`。
      *
-     * 分组编号与 [TIME_TAG] 一致，因此 [toMillis] 对两者通用。
-     * 收尾的 `>` 写成可选：残缺标签也整段吃掉，绝不能把半个时间戳留在正文里——
-     * 「任务栏歌词连时间戳一起显示」就是这么来的。
+     * 分组编号与 [TIME_TAG] 一致。收尾的 `>` 写成可选：残缺标签也整段吃掉，
+     * 绝不能把半个时间戳留在正文里——「任务栏歌词连时间戳一起显示」就是这么来的。
      */
-    private val ANGLE_TAG = Regex("""<(\d{1,3})[:：](\d{1,2})(?:[.．:：,，](\d+))?>?""")
+    private val ANGLE_TAG = Regex(
+        """<(\d{1,3})[:：](\d{1,2})(?:[.．:：,，](\d*))?>?"""
+    )
+
+    /** 三段式的尖括号版本（`<时:分:秒.小数>`），分组与 [HOUR_TAG] 一致。 */
+    private val HOUR_ANGLE_TAG = Regex(
+        """<(\d{1,3})[:：](\d{1,3})[:：](\d{1,2})[.．:：,，](\d*)>?"""
+    )
 
     /**
      * 兜底剥离：全角 `［］`、`【】` 以及没有闭合的残缺时间戳。
@@ -422,7 +443,9 @@ object LrcParser {
      * 只在**分块**时使用：正文由分块拼出来，此刻剥干净，后面逐字切分的
      * 字符偏移才不会和显示文本错位（事后再从成品文本里补剥就会错位）。
      */
-    private val ANY_TIME_TAG = Regex("""[<［【\[]\d{1,3}[:：,，]\d{1,2}(?:[.．:：,，]\d+)?[>］】\]]?""")
+    private val ANY_TIME_TAG = Regex(
+        """[<［【\[](?:(\d{1,3})[:：])?\d{1,3}[:：]\d{1,2}(?:[.．:：,，]\d*)?[>］】\]]?"""
+    )
 
     /**
      * 元信息标签（[ar:…] 等）。**不带行首锚点**：行首、行尾、连续多个都要剥——
@@ -706,13 +729,27 @@ object LrcParser {
         return ParsedLine(startTags, text, explicitEndMs, cuts, wordTimed && trustedCuts)
     }
 
-    /** 按位置合并行内 `[..]` 与 `<..>` 两类时间标签。 */
+    /** 按位置合并行内 `[..]` 与 `<..>` 两类时间标签（含三段式小时写法）。 */
     private fun findTags(line: String): List<FoundTag> {
         val tags = ArrayList<FoundTag>()
         for (m in TIME_TAG.findAll(line)) tags.add(FoundTag(m.range, toMillis(m), false))
+        for (m in HOUR_TAG.findAll(line)) tags.add(FoundTag(m.range, toMillisHour(m), false))
         for (m in ANGLE_TAG.findAll(line)) tags.add(FoundTag(m.range, toMillis(m), true))
-        tags.sortBy { it.range.first }
-        return tags
+        for (m in HOUR_ANGLE_TAG.findAll(line)) tags.add(FoundTag(m.range, toMillisHour(m), true))
+
+        // 同一处可能同时被「两段式」和「三段式」命中（后者更长，例如
+        // `<00:00:02.50>` 会被两段式截成 `<00:00:02`）。先按起点、再按长度降序，
+        // 然后丢掉与已接受区间重叠的匹配——否则 parseLine 里 `substring(cursor, first)`
+        // 会拿到 first < cursor 直接抛 StringIndexOutOfBoundsException。
+        tags.sortWith(compareBy({ it.range.first }, { -it.range.last }))
+        val out = ArrayList<FoundTag>(tags.size)
+        var lastEnd = -1
+        for (tag in tags) {
+            if (tag.range.first <= lastEnd) continue
+            out.add(tag)
+            lastEnd = tag.range.last
+        }
+        return out
     }
 
     /**
@@ -828,17 +865,27 @@ object LrcParser {
             .coerceIn(-MAX_LYRIC_OFFSET_MS, MAX_LYRIC_OFFSET_MS)
     }
 
+    /** 两段式 `分:秒(.小数)`。 */
     private fun toMillis(tag: MatchResult): Long {
         val minutes = tag.groupValues[1].toLongOrNull() ?: 0L
         val seconds = tag.groupValues[2].toLongOrNull() ?: 0L
-        val fraction = tag.groupValues[3]
-        val millis = when {
-            fraction.isEmpty() -> 0L
-            fraction.length == 1 -> fraction.toLong() * 100
-            fraction.length == 2 -> fraction.toLong() * 10
-            else -> fraction.substring(0, 3).toLong()
-        }
-        return minutes * 60_000 + seconds * 1_000 + millis
+        return (minutes * 60 + seconds) * 1_000 + fractionMillis(tag.groupValues[3])
+    }
+
+    /** 三段式 `时:分:秒.小数`。 */
+    private fun toMillisHour(tag: MatchResult): Long {
+        val hours = tag.groupValues[1].toLongOrNull() ?: 0L
+        val minutes = tag.groupValues[2].toLongOrNull() ?: 0L
+        val seconds = tag.groupValues[3].toLongOrNull() ?: 0L
+        return ((hours * 60 + minutes) * 60 + seconds) * 1_000 + fractionMillis(tag.groupValues[4])
+    }
+
+    /** 小数位 → 毫秒：1 位=十分之一秒、2 位=百分之一秒、≥3 位取前三位。 */
+    private fun fractionMillis(fraction: String): Long = when {
+        fraction.isEmpty() -> 0L
+        fraction.length == 1 -> fraction.toLong() * 100
+        fraction.length == 2 -> fraction.toLong() * 10
+        else -> fraction.substring(0, 3).toLong()
     }
 
     /**
