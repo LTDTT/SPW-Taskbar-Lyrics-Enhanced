@@ -12,6 +12,8 @@
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+語言：[简体中文](README.md) · [English](README.en.md) · **繁體中文** · [日本語](README.ja.md)
+
 [簡介](#-簡介) · [功能](#-功能亮點) · [安裝](#-安裝) · [配置參考](#-配置參考) · [架構](#-架構) · [開發](#-開發與構建) · [疑難排解](#-疑難排解) · [FAQ](#-常見問題)
 
 </div>
