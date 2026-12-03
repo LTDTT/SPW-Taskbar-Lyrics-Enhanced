@@ -205,6 +205,19 @@ object LyricsStore {
     var engineChurnUntilNanos: Long = 0L
         private set
 
+    /** 平滑锚定的纠偏吸收比例：小纠偏只吸收 20%（锯齿缩 5 倍、轨迹连续）。 */
+    private const val ANCHOR_SLEW = 0.2
+
+    /** 纠偏量达到此值视为 seek / 换曲，硬对齐。 */
+    private const val ANCHOR_SNAP_MS = 2_000L
+
+    /** seek 后的首回调需要硬锚定（位置跳变不能当推进证据）。 */
+    @Volatile
+    private var seekPending = false
+
+    /** 连续同值回调计数（≥2 判定「位置没在走」）。 */
+    private var repeatCount = 0
+
     @Volatile
     private var lastStateChangeAt = 0L
     private var stateChangeBurst = 0
@@ -468,27 +481,73 @@ object LyricsStore {
     }
 
     fun onPositionUpdated(position: Long) {
-        // 插件启动时可能错过 onIsPlayingChanged(true)。位置在推进，说明确实在播放。
-        // 暂停时宿主即使继续回调，位置也是同一个值，不会误判。
-        val advanced = lastPositionMs >= 0 && position != lastPositionMs
+        val now = nanoClock()
+        val isSeek = seekPending
+        seekPending = false
+        // 推进判定：seek 的首回调不算推进（位置会跳变）；重复回调清零计数
+        val advanced = !isSeek && lastPositionMs >= 0 && position != lastPositionMs
+        if (advanced) {
+            repeatCount = 0
+        } else if (!isSeek && lastPositionMs >= 0) {
+            repeatCount += 1
+        } else {
+            repeatCount = 0
+        }
         lastPositionMs = position
         seenPositionCallback = true
         if (advanced) {
             if (!playingValue) {
                 playingValue = true
             }
-            playbackEvidenceAtNanos = nanoClock()
+            playbackEvidenceAtNanos = now
             playbackAdvanceCount += 1
         }
-        // 同值回调 = 宿主在说「位置没在走」（暂停、切音频设备后的假播放态）。
-        // 此时绝不能继续外推：估算位置会在两次回调之间往前飘、又被下一次回调拽回，
-        // 表现就是「歌词反复滚到下一句再跳回上一句」。
-        positionAdvancing = advanced
-        positionMsValue = position
+        // 单次同值回调 = 位置取整/量化抖动（没走满一格），继续外推、不碰锚点；
+        // 连续两次同值才认定「位置真没在走」（暂停、假播放），冻结外推。
+        // （旧行为遇一次同值就冻结 1 秒，锯齿卡顿的来源之一。）
+        positionAdvancing = advanced || repeatCount < 2
+
+        when {
+            // 正常推进：平滑锚定（消除 1Hz 回调的硬回拽锯齿与平均滞后）
+            advanced -> smoothAnchor(position, now)
+            // seek / 连续停滞 / 未在播放：硬锚定（保留原语义）
+            isSeek || repeatCount >= 2 || !playingValue -> {
+                positionMsValue = position
+                positionAtNanosValue = now
+            }
+            // 单次量化重复且在播放：不碰锚点，外推继续——顺滑的关键
+        }
         // 顺带兜一次内嵌歌词：没拿到就会停在「累加模式」，第二行永远是空的
         retryEmbeddedIfNeeded()
-        // 记下这次的系统时刻：SPW 每秒才回调一次，两次之间要靠外推补出平滑进度
-        positionAtNanosValue = nanoClock()
+    }
+
+    /**
+     * 平滑锚定（用户反馈：不够顺滑、略微滞后）。
+     *
+     * SPW 的位置回调 1Hz 一发，直接硬锚定会在每发回调把外推线拽回报告值；
+     * 而报告普遍比真实播放滞后一拍（管线延迟 / 位置取整）——每秒一次的
+     * 「回拽」造成肉眼可见的锯齿，拽回后从滞后的锚点起步又形成平均滞后。
+     *
+     * 这里只吸收纠偏量的 [ANCHOR_SLEW]（20%）：锯齿幅度缩小 5 倍、轨迹连续，
+     * 同时保留对真实漂移的持续校正；报告滞后的一拍不再拖住时间轴（外推线
+     * 保持在报告值前方约 80% 滞后量处，更贴近真实演唱）。
+     * 大跳变（≥ [ANCHOR_SNAP_MS]）视为 seek，硬对齐。
+     */
+    private fun smoothAnchor(position: Long, now: Long) {
+        val at = positionAtNanosValue
+        if (at == 0L) {
+            positionMsValue = position
+            positionAtNanosValue = now
+            return
+        }
+        val expected = positionMsValue + (now - at) / 1_000_000L
+        val delta = position - expected
+        if (kotlin.math.abs(delta) >= ANCHOR_SNAP_MS) {
+            positionMsValue = position
+        } else {
+            positionMsValue = expected + (delta * ANCHOR_SLEW).toLong()
+        }
+        positionAtNanosValue = now
     }
 
     /**
@@ -496,6 +555,7 @@ object LyricsStore {
      */
     fun onSeekTo(position: Long) {
         lastPositionMs = -1L
+        seekPending = true
         onPositionUpdated(position)
         // seek 后到下一次「推进」证据之间也允许外推，否则拖动进度条后
         // 歌词会停一秒多才开始动。
