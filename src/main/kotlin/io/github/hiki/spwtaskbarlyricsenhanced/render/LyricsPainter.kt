@@ -92,7 +92,7 @@ private class Row(
 )
 
 /** 掩膜缓存条目；阴影与掩膜同生命周期，懒生成。 */
-private class MaskEntry(val mask: BufferedImage, val placeX: Int, val placeY: Int) {
+private class MaskEntry(val mask: BufferedImage, val ascent: Int) {
     var shadow: BufferedImage? = null
 }
 
@@ -697,7 +697,7 @@ class LyricsPainter {
 
         // 未唱底层：整行，fg × 0.60 × 元素不透明度
         g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.unsungAlpha.toFloat())
-        blit(g, mask, placed(row.transform, entry), offsetY)
+        blit(g, mask, placed(row.transform, entry, row), offsetY)
 
         // 已唱叠加层：合成后回到 fg × 0.90 × 元素不透明度
         if (row.overlayAlpha != null && row.sungPx > 0) {
@@ -794,17 +794,29 @@ class LyricsPainter {
         }
         out.setRGB(0, 0, mw, mh, pixels, 0, mw)
 
-        val entry = MaskEntry(out, row.left - MASK_PAD, row.baseline - ascent - MASK_PAD)
+        // 落点不入缓存：条目按「文字+字体」跨行共享，位置存进去会把先创建
+        // 它的那一行的位置冻住——别的位置的行复用时就贴回老位置（叠到封面上）
+        val entry = MaskEntry(out, ascent)
         putMask(key, entry)
         return entry
     }
 
-    /** 行变换 ∘ 落位平移（落位先作用于图像，行动画在外）。 */
-    private fun placed(at: AffineTransform?, entry: MaskEntry): AffineTransform {
+    /**
+     * 行变换 ∘ 落位平移（落位先作用于图像，行动画在外）。
+     *
+     * 落点 = 当前行的 (left, baseline) − 掩膜留白 —— **每帧从行算**，
+     * 绝不能从缓存条目取（条目共享，位置冻结会贴回老位置）。
+     */
+    private fun placed(at: AffineTransform?, entry: MaskEntry, row: Row): AffineTransform {
         val out = AffineTransform(at ?: AffineTransform())
-        out.translate(entry.placeX.toDouble(), entry.placeY.toDouble())
+        out.translate((row.left - MASK_PAD).toDouble(), (row.baseline - entry.ascent - MASK_PAD).toDouble())
         return out
     }
+
+    /** 当前行的掩膜落点（离屏合成用）。 */
+    private fun placeX(row: Row): Int = row.left - MASK_PAD
+
+    private fun placeY(entry: MaskEntry, row: Row): Int = row.baseline - entry.ascent - MASK_PAD
 
     private fun scratch(current: BufferedImage?, w: Int, h: Int): BufferedImage =
         if (current != null && current.width == w && current.height == h) {
@@ -841,14 +853,14 @@ class LyricsPainter {
 
         // 1) 辉光：柔和光晕（裁剪限定本字区间，不外溢邻字）
         g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (0.20f * amp))
-        blit(g, mask, placed(scaled(row, cx, cy, 1.0 + 0.16 * amp), entry), offsetY - lift)
+        blit(g, mask, placed(scaled(row, cx, cy, 1.0 + 0.16 * amp), entry, row), offsetY - lift)
         // 2) 主体：放大 + 近不透明——严格盖住底层同字轮廓（无双重边缘），
         //    「顶出来」的观感由放大与亮度负责
         g.composite = AlphaComposite.getInstance(
             AlphaComposite.SRC_OVER,
             (0.92f * amp + 0.08f * (base * EMPHASIS_ALPHA).toFloat()).coerceIn(0f, 1f)
         )
-        blit(g, mask, placed(scaled(row, cx, cy, 1.0 + 0.09 * amp), entry), offsetY - lift)
+        blit(g, mask, placed(scaled(row, cx, cy, 1.0 + 0.09 * amp), entry, row), offsetY - lift)
         g.clip = oldClip
         g.composite = old
     }
@@ -899,12 +911,12 @@ class LyricsPainter {
                 if (oldClip != null) clip.intersect(java.awt.geom.Area(oldClip))
                 g.clip = clip
                 g.composite = constant
-                blit(g, mask, placed(row.transform, entry), offsetY - lift)
+                blit(g, mask, placed(row.transform, entry, row), offsetY - lift)
                 g.clip = oldClip
             } else {
                 // 整行已唱，羽化区间落到窗口外，整幅画一遍即可
                 g.composite = constant
-                blit(g, mask, placed(row.transform, entry), offsetY - lift)
+                blit(g, mask, placed(row.transform, entry, row), offsetY - lift)
             }
             g.composite = oldComposite
             return
@@ -917,7 +929,7 @@ class LyricsPainter {
             lg.color = Color(0, 0, 0, 0)
             lg.fillRect(0, 0, w, h)
             lg.composite = constant
-            lg.drawImage(mask, entry.placeX, entry.placeY, null)
+            lg.drawImage(mask, placeX(row), placeY(entry, row), null)
 
             // DstIn：目标（刚画上去的掩膜）乘以源的 alpha。
             // 整个矩形都被填充，所以全图都会被处理——不会出现
@@ -1015,7 +1027,7 @@ class LyricsPainter {
             if (row.text.isEmpty()) continue
             val entry = maskEntry(w, h, row, fg, gamma, lightOnDark, layout)
             val shadow = shadowFor(w, h, row, fg, gamma, lightOnDark, layout)
-            val at = shadowShift(offsetY, shadowDy, placed(row.transform, entry))
+            val at = shadowShift(offsetY, shadowDy, placed(row.transform, entry, row))
             g.composite = if (row.shadowScale >= 1.0) {
                 AlphaComposite.SrcOver
             } else {
