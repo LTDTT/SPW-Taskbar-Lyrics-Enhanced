@@ -1,5 +1,40 @@
 # 更新记录
 
+## v1.2.49（2026-12-04）
+
+板块 7：文档订正 + 文档一致性测试。
+
+**最严重的一处：README 的「配置参考」是旧项目的键名**
+四份 README 的配置表还停留在参考项目时代 —— `text.textSize`、`align.horizontalAlign`、
+`background.backgroundRadius`、`animation.animationDuration`、`viz.vizBars` …
+这些键在本插件里**一个都不存在**，照着改配置只会写进一个谁也不读的文件。
+现已按 `preference_config.json` 重写：
+
+- 配置总览按真实的 7 个分组（general / display / typography / appearance / cover / viz / secondary）
+- 重点配置项换成真实键名（`general.anchor`、`typography.fontSize`、`appearance.foregroundMode`、
+  `cover.size`、`viz.bars` …），并补上本版新增的 `display.frameRate` / `display.lowPerformance`
+- 「68+ 项」改为准确的 **50 项设置（75 个控件）**
+
+**其他订正（四语同步）**
+- 测试数量 121 → **207**，并列出实际覆盖范围（容器解析、配置契约、渲染结构不变量）
+- Gradle 9.4.1 → **9.8.0**（wrapper 实际版本）
+- JDK 26+ → **25+**（`sourceCompatibility` / `jvmTarget` 都是 25）
+- 权限：「三项」→ **只有 `library-read`**（配置文件由宿主代写）
+- 逐字歌词去掉 **TTML**（从未实现），换成实际支持的 **YRC**
+- `docs/DESIGN.md` 加「现状对照」表：dev20 → 现依赖、手工打包 → `gradlew plugin`、
+  JDK 21 → 25、三项权限 → 一项、`GET /api/v1/...` 协议与 ANYNC 清单**从未采用**、
+  测试 121 → 207。旧内容保留作历史（它记录了"为什么选 A 不选 B"）
+- `RELEASE-NOTES.md` 里两条同号 `v1.2.2` 之一改为「回滚到 v1.2.2（重建）」
+
+**新增：`DocsConsistencyTest`（4 项，进 CI）**
+- README 表格里提到的每个配置键**必须真实存在于** JSON
+- 四份 README 声明的测试数量必须等于源码里 `@Test` 的实际数量
+- 不允许再出现「TTML」这类没有实现的说法
+- 配置总览必须覆盖全部 7 个配置文件
+
+**测试**
+- 203 → 207（新增文档一致性 4 项）
+
 ## v1.2.48（2026-12-04）
 
 板块 4：**新增「低性能模式」与「动画帧率」**（不是恢复被撤掉的旧开关，是两项新设置）。
@@ -438,7 +473,7 @@
 - 新增 5 项回归：畸形与负 `[offset:]`（2）、行时长倒挂（1）、超大 ID3 标签（1）、
   采集源启停状态（1）。137 → 142
 
-## v1.2.2（2026-12-03 重建）
+## 回滚到 v1.2.2（2026-12-03 重建）
 
 **基线回退**
 - 代码整体回到 v1.2.2；放弃 1.2.3~1.2.31 的扫描/时间轴改动

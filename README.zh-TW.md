@@ -8,7 +8,7 @@
 
 [![Release](https://img.shields.io/github/v/release/LTDTT/SPW-Taskbar-Lyrics-Enhanced?include_prereleases&label=Release)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
 [![CI](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml/badge.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml)
-![JDK](https://img.shields.io/badge/JDK-26%2B-orange)
+![JDK](https://img.shields.io/badge/JDK-25%2B-orange)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -40,7 +40,7 @@
 ## ✨ 功能亮點
 
 ### 📖 逐字歌詞
-- **逐字時間戳渲染**：逐字解析內嵌逐字標籤（Enhanced / TTML / LRC 逐字擴展），字級高亮零漂移
+- **逐字時間戳渲染**：逐字解析內嵌逐字標籤（Enhanced / YRC / LRC 逐字擴展），字級高亮零漂移
 - **長音強調（AMLL 式）**：長音字微放大 + 輝光 + 提亮；同高繪製 + 嚴絲合縫裁切，零重影
 - **雙行顯示**：翻譯或下一句歌詞同屏顯示，行間距可調（自動 / 單行 / 雙行 / 隱藏）
 - **掃描動效**：已唱歌詞輕微上浮；背景膠囊隨歌詞長短自動伸縮（約 120ms 平滑過渡）
@@ -96,36 +96,36 @@
 
 ## ⚙️ 配置參考
 
-### 配置總覽
+### 設定總覽
 
-| 組 | 代表項 |
-|---|---|
-| 文字 | 字體 / 字重 / 字級 / 雙行模式 / 雙行間距 |
-| 版面 | 位置 / 水平·垂直微調 / 內容限制 / 內邊距 / 水平邊距 |
-| 背景 | 開關 / 配色 / 不透明度 / 圓角 / 背景收縮 |
-| 顏色 | 已唱 / 未唱 / 單行對比色 |
-| 動效 | 時長 / 曲線 / 等待進度 / 逐字 / 長音強調 / 掃描上浮 |
-| 可視化 | 開關 / 即時音訊 / 柱數 / 峰值帽 / 輝光 / 漸層 / 靈敏度 / 大小 / 位置 |
-| 副螢幕 | 開關 / 偏移 / 位置微調（beta） |
-
-### 重點配置項
-
-| 配置鍵 | 說明 | 預設 |
+| 組 | 設定檔 | 內容 |
 |---|---|---|
-| `text.textSize` | 正文字級 | 20 |
-| `text.textShowSecondLine` | 雙行模式：自動 / 單行 / 雙行 / 隱藏 | 自動 |
-| `align.horizontalAlign` | 位置：`left-edge` / `center` / `right-edge` | center |
-| `align.textLimitLength` | 單行內容長度限制（0 = 不限制） | 0 |
-| `background.backgroundOpacity` | 背景不透明度（0–100） | 63 |
-| `background.backgroundCornerRadius` | 背景圓角 | 7 |
-| `background.backgroundShrink` | 背景隨歌詞收縮 | 開 |
-| `animation.animationDuration` | 動效時長（ms） | 300 |
-| `animation.animationLongToneEmphasis` | 長音強調（放大 + 輝光） | 開 |
-| `viz.vizBars` | 頻譜條數量（1–9） | 4 |
-| `viz.vizPeakCaps` | 峰值帽 | 開 |
-| `viz.vizSensitivity` | 頻譜靈敏度（0–100） | 100 |
+| 一般（位置與行為） | `general.json` | 語言 / 顯示位置 / 無播放時隱藏 / 無歌詞提示 / 微調 |
+| 顯示（尺寸） | `display.json` | 寬度佔比 / 固定寬度 / 整體縮放 / 第二行 / **動畫幀率** / **低效能模式** |
+| 排版（字型） | `typography.json` | 字型 / 字號 / 加粗 / 筆畫補償 / 對齊 / 逐字掃描 / 歌詞偏移 / 逐字節奏 |
+| 外觀（顏色與背景） | `appearance.json` | 配色 / 背景開關·透明度·顏色 / 背景尺寸·圓角·邊框 / 文字陰影 / 背景收縮 |
+| 封面 | `cover.json` | 開關 / 大小 / 間距 / 圓角 / 位置 |
+| 視覺化（頻譜條） | `viz.json` | 開關 / 即時音訊 / 柱數 / 峰值帽 / 輝光 / 靈敏度 / 大小 / 位置 / 配色 |
+| 副顯示器 | `secondary.json` | 開關 / 顯示位置 / 微調 |
 
-> 完整 68+ 項與說明見「設定」介面；用**設定搜尋**可關鍵字直達。
+### 重點設定項
+
+| 設定鍵 | 說明 | 預設 |
+|---|---|---|
+| `general.anchor` | 顯示位置：`left` / `center` / `right` | center |
+| `general.autoHideWhenNoPlayback` | 無播放時隱藏視窗 | 開 |
+| `display.widthPercent` | 視窗佔工作列可用區的寬度百分比 | 100 |
+| `display.secondLine` | 第二行：`none` / `next` / `translation` / `auto` | auto |
+| `display.frameRate` | 動畫幀率：`auto` / `30` / `60` / `120` | auto |
+| `display.lowPerformance` | 低效能模式（幀率上限 30、不做交疊淡化） | 關 |
+| `typography.fontSize` | 字號（邏輯像素，96 DPI 基準） | 14 |
+| `typography.textGammaPercent` | 筆畫補償（100 = 不補償） | 130 |
+| `typography.wordScanning` | 逐字掃描動畫 | 開 |
+| `appearance.foregroundMode` | 配色：`system` / `dark` / `light` / `custom` / `monet` / `monet-gradient` | system |
+| `cover.size` | 封面大小（背景高度的百分比） | 80 |
+| `viz.bars` | 頻譜條數量（1–9） | 4 |
+
+> 完整 **50 項設定**（對應 75 個控制項）見「設定」介面；用**設定搜尋**可關鍵詞直達。
 
 ---
 
@@ -188,8 +188,8 @@ VizBars（漸層柱身 + 峰值帽 + 可選輝光）
 ### 環境要求
 | 依賴 | 版本 |
 |---|---|
-| JDK | **26+**（Temurin） |
-| Gradle | 9.4.1（Wrapper 自帶） |
+| JDK | **25+**（Temurin） |
+| Gradle | 9.8.0（Wrapper 自帶） |
 | 作業系統 | Windows 10 / 11 x64 |
 
 ### 構建與測試
@@ -205,8 +205,8 @@ VizBars（漸層柱身 + 峰值帽 + 可選輝光）
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **121 項單元測試**：歌詞時間戳/逐字解析、版面與度量、快取三態、色調映射、
-  頻譜聚合、配置往返、副螢幕持久化等
+- **207 項測試**：歌詞解析（LRC / YRC / 雙語配對 / BOM 與容錯編碼）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、版面與度量、快取三態、
+  色調映射、頻譜聚合、設定往返與**契約測試**、副螢幕持久化、**渲染結構不變量**等
 - GitHub Actions 每次 push / PR 自動構建打包
 
 ### 發布流程與版本策略
@@ -221,7 +221,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 
 ## 🔒 安全與權限
 
-- **權限沙箱**：僅 `user-profile-read` + `user-profile-write` + `library-read`
+- **權限沙箱**：僅 `library-read`（曲庫讀取；設定由宿主代寫）
 - **無網路**：不請求網路權限，零網路請求；`spectrum-helper.cs` 只讀本機音訊與檔案
 - **行程邊界**：頻譜小助手為獨立行程，隨宿主結束，可在工作管理員獨立結束
 - **資料**：所有解析與渲染本機完成，不收集、不上傳任何資料

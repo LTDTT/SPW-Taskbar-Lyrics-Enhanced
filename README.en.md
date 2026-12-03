@@ -8,7 +8,7 @@
 
 [![Release](https://img.shields.io/github/v/release/LTDTT/SPW-Taskbar-Lyrics-Enhanced?include_prereleases&label=Release)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
 [![CI](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml/badge.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml)
-![JDK](https://img.shields.io/badge/JDK-26%2B-orange)
+![JDK](https://img.shields.io/badge/JDK-25%2B-orange)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -41,7 +41,7 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 ## ✨ Features
 
 ### 📖 Word-by-word lyrics
-- **Per-word timestamp rendering**: parses embedded word-level tags (Enhanced / TTML / LRC word extensions); character-level highlighting with zero drift
+- **Per-word timestamp rendering**: parses embedded word-level tags (Enhanced / YRC / LRC word extensions); character-level highlighting with zero drift
 - **Long-note emphasis (AMLL-style)**: held notes gently scale up + glow + brighten; same-height rendering with tight clipping — no ghosting
 - **Two-line display**: translation or next line on screen; line gap adjustable (auto / single / double / hidden)
 - **Scan motion**: sung lyrics float up slightly; background pill shrinks to lyric length (~120ms smooth transition)
@@ -100,34 +100,34 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 
 ### Overview
 
-| Group | Representative items |
-|---|---|
-| Text | Font family / weight / size / two-line mode / line gap |
-| Layout | Position / horizontal·vertical offset / content limits / paddings |
-| Background | Toggle / color / opacity / corner radius / shrink |
-| Color | Sung / unsung / single-line contrast |
-| Motion | Duration / curve / waiting progress / per-word / long-note emphasis / scan float |
-| Visualization | Toggle / live audio / bar count / peak caps / glow / gradient / sensitivity / size / position |
-| Secondary | Toggle / offsets / position fine-tune (beta) |
+| Group | File | Contents |
+|---|---|---|
+| General (position & behavior) | `general.json` | Language / anchor / hide when idle / no-lyrics hint / offsets |
+| Display (size) | `display.json` | Width / fixed width / layout scale / second line / **frame rate** / **low performance** |
+| Typography (font) | `typography.json` | Font / size / bold / gamma / align / word scan / lyric offset / adaptive timing |
+| Appearance (background & color) | `appearance.json` | Palette / background / background size, radius, border / text shadow / shrink |
+| Cover | `cover.json` | Toggle / size / gap / radius / side |
+| Visualization (spectrum) | `viz.json` | Toggle / live audio / bars / peak caps / glow / sensitivity / size / slot / palette |
+| Extra displays | `secondary.json` | Toggle / anchor / offsets |
 
 ### Key settings
 
-| Key | Description | Default |
+| Key | Meaning | Default |
 |---|---|---|
-| `text.textSize` | Body font size | 20 |
-| `text.textShowSecondLine` | Two-line mode: auto / single / double / hidden | auto |
-| `align.horizontalAlign` | Position: `left-edge` / `center` / `right-edge` | center |
-| `align.textLimitLength` | Single-line length limit (0 = unlimited) | 0 |
-| `background.backgroundOpacity` | Background opacity (0–100) | 63 |
-| `background.backgroundCornerRadius` | Background corner radius | 7 |
-| `background.backgroundShrink` | Background shrinks to lyric length | on |
-| `animation.animationDuration` | Motion duration (ms) | 300 |
-| `animation.animationLongToneEmphasis` | Long-note emphasis (scale + glow) | on |
-| `viz.vizBars` | Spectrum bar count (1–9) | 4 |
-| `viz.vizPeakCaps` | Peak caps | on |
-| `viz.vizSensitivity` | Spectrum sensitivity (0–100) | 100 |
+| `general.anchor` | Anchor: `left` / `center` / `right` | center |
+| `general.autoHideWhenNoPlayback` | Hide the window when nothing is playing | on |
+| `display.widthPercent` | Window width as a share of the free taskbar area | 100 |
+| `display.secondLine` | Second line: `none` / `next` / `translation` / `auto` | auto |
+| `display.frameRate` | Animation frame rate: `auto` / `30` / `60` / `120` | auto |
+| `display.lowPerformance` | Low-performance mode (caps 30 fps, no crossfades) | off |
+| `typography.fontSize` | Font size (logical px at 96 DPI) | 14 |
+| `typography.textGammaPercent` | Stroke gamma compensation (100 = off) | 130 |
+| `typography.wordScanning` | Per-word scan animation | on |
+| `appearance.foregroundMode` | Palette: `system` / `dark` / `light` / `custom` / `monet` / `monet-gradient` | system |
+| `cover.size` | Cover size (percent of box height) | 80 |
+| `viz.bars` | Spectrum bar count (1–9) | 4 |
 
-> The full 68+ items live in the Settings UI with per-item docs; use **Settings search** to jump straight to any of them.
+> **50 settings** in total (75 controls) live in the Settings UI; the built-in **settings search** finds any of them by keyword.
 
 ---
 
@@ -190,8 +190,8 @@ VizBars (gradient body + peak caps + optional glow)
 ### Requirements
 | Dependency | Version |
 |---|---|
-| JDK | **26+** (Temurin) |
-| Gradle | 9.4.1 (wrapper bundled) |
+| JDK | **25+** (Temurin) |
+| Gradle | 9.8.0 (wrapper bundled) |
 | OS | Windows 10 / 11 x64 |
 
 ### Build & test
@@ -207,8 +207,8 @@ VizBars (gradient body + peak caps + optional glow)
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **121 unit tests**: lyric timestamps/word parsing, layout & measuring, cache tri-state,
-  tone mapping, spectrum aggregation, config round-trips, secondary persistence and more
+- **207 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
+  cache tri-state, tone mapping, spectrum aggregation, config round-trips plus a **config contract test**, secondary persistence, and **renderer structural invariants**
 - GitHub Actions builds and packages on every push / PR
 
 ### Release process & versioning
@@ -223,7 +223,7 @@ Versioning `x.y.z`: `y` = feature, `z` = fix; support tracks Salt Player's `1.19
 
 ## 🔒 Security & Permissions
 
-- **Permission sandbox**: only `user-profile-read` + `user-profile-write` + `library-read`
+- **Permission sandbox**: only `library-read` (config files are written by the host)
 - **No networking**: no network permission requested; zero network requests; `spectrum-helper.cs` reads only local audio and files
 - **Process boundary**: the spectrum helper is a separate process tied to the host; killable from Task Manager
 - **Data**: all parsing and rendering is local — nothing collected, nothing uploaded

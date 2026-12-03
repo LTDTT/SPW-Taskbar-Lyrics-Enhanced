@@ -8,7 +8,7 @@
 
 [![Release](https://img.shields.io/github/v/release/LTDTT/SPW-Taskbar-Lyrics-Enhanced?include_prereleases&label=Release)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
 [![CI](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml/badge.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml)
-![JDK](https://img.shields.io/badge/JDK-26%2B-orange)
+![JDK](https://img.shields.io/badge/JDK-25%2B-orange)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -40,7 +40,7 @@
 ## ✨ 功能亮点
 
 ### 📖 逐字歌词
-- **逐字时间戳渲染**：逐字解析内嵌逐字标签（Enhanced / TTML / LRC 逐字扩展），字级高亮零漂移
+- **逐字时间戳渲染**：逐字解析内嵌逐字标签（Enhanced / YRC / LRC 逐字扩展），字级高亮零漂移
 - **长音强调（AMLL 式）**：长音字微放大 + 辉光 + 提亮；同高绘制 + 严丝合缝裁剪，零重影
 - **双行显示**：翻译或下一句歌词同屏显示，行间距可调（自动 / 单行 / 双行 / 隐藏）
 - **扫描动效**：已唱歌词轻微上浮；背景胶囊随歌词长短自动伸缩（约 120ms 平滑过渡）
@@ -98,34 +98,34 @@
 
 ### 配置总览
 
-| 组 | 代表项 |
-|---|---|
-| 文本 | 字体族 / 字重 / 字号 / 双行模式 / 双行间距 |
-| 排版 | 位置 / 水平·垂直微调 / 内容限制 / 内边距 / 水平边距 |
-| 背景 | 开关 / 配色 / 不透明度 / 圆角 / 背景收缩 |
-| 颜色 | 已唱 / 未唱 / 单行对比色 |
-| 动效 | 时长 / 曲线 / 等待进度 / 逐字 / 长音强调 / 扫描上浮 |
-| 可视化 | 开关 / 实时音频 / 柱数 / 峰值帽 / 辉光 / 渐变 / 灵敏度 / 大小 / 位置 |
-| 副屏 | 开关 / 偏移 / 位置微调（beta） |
+| 组 | 配置文件 | 内容 |
+|---|---|---|
+| 通用（位置与行为） | `general.json` | 语言 / 显示位置 / 无播放隐藏 / 无歌词提示 / 水平·垂直微调 |
+| 显示（尺寸） | `display.json` | 宽度占比 / 固定宽度 / 整体缩放 / 第二行 / **动画帧率** / **低性能模式** |
+| 排版（字体） | `typography.json` | 字体 / 字号 / 加粗 / 笔画补偿 / 对齐 / 逐字扫描 / 歌词偏移 / 逐字节奏 |
+| 外观（背景与颜色） | `appearance.json` | 配色 / 背景开关·透明度·颜色 / 背景尺寸·圆角·边框 / 文字阴影 / 背景收缩 |
+| 封面 | `cover.json` | 开关 / 大小 / 间距 / 圆角 / 位置 |
+| 可视化（频谱条） | `viz.json` | 开关 / 实时音频 / 柱数 / 峰值帽 / 辉光 / 灵敏度 / 大小 / 位置 / 配色 |
+| 副屏（外接屏） | `secondary.json` | 开关 / 显示位置 / 水平·垂直微调 |
 
 ### 重点配置项
 
 | 配置键 | 说明 | 默认 |
 |---|---|---|
-| `text.textSize` | 正文字号 | 20 |
-| `text.textShowSecondLine` | 双行模式：自动 / 单行 / 双行 / 隐藏 | 自动 |
-| `align.horizontalAlign` | 位置：`left-edge` / `center` / `right-edge` | center |
-| `align.textLimitLength` | 单行内容长度限制（0 = 不限制） | 0 |
-| `background.backgroundOpacity` | 背景不透明度（0–100） | 63 |
-| `background.backgroundCornerRadius` | 背景圆角 | 7 |
-| `background.backgroundShrink` | 背景随歌词收缩 | 开 |
-| `animation.animationDuration` | 动效时长（ms） | 300 |
-| `animation.animationLongToneEmphasis` | 长音强调（放大 + 辉光） | 开 |
-| `viz.vizBars` | 频谱条数量（1–9） | 4 |
-| `viz.vizPeakCaps` | 峰值帽 | 开 |
-| `viz.vizSensitivity` | 频谱灵敏度（0–100） | 100 |
+| `general.anchor` | 显示位置：`left` / `center` / `right` | center |
+| `general.autoHideWhenNoPlayback` | 无播放时隐藏窗口 | 开 |
+| `display.widthPercent` | 窗口占任务栏空闲区的宽度百分比 | 100 |
+| `display.secondLine` | 第二行：`none` / `next` / `translation` / `auto` | auto |
+| `display.frameRate` | 动画帧率：`auto` / `30` / `60` / `120` | auto |
+| `display.lowPerformance` | 低性能模式（帧率封顶 30、不做交叠淡化） | 关 |
+| `typography.fontSize` | 字号（逻辑像素，96 DPI 基准） | 14 |
+| `typography.textGammaPercent` | 笔画补偿（100 = 不补偿） | 130 |
+| `typography.wordScanning` | 逐字扫描动画 | 开 |
+| `appearance.foregroundMode` | 配色：`system` / `dark` / `light` / `custom` / `monet` / `monet-gradient` | system |
+| `cover.size` | 封面大小（背景高度的百分比） | 80 |
+| `viz.bars` | 频谱条数量（1–9） | 4 |
 
-> 完整 68+ 项与说明见「设置」界面；用**设置搜索**可关键词直达。
+> 完整 **50 项设置**（对应 75 个控件）见「设置」界面；用**设置搜索**可关键词直达。
 
 ---
 
@@ -188,8 +188,8 @@ VizBars（渐变柱身 + 峰值帽 + 可选辉光）
 ### 环境要求
 | 依赖 | 版本 |
 |---|---|
-| JDK | **26+**（Temurin） |
-| Gradle | 9.4.1（Wrapper 自带） |
+| JDK | **25+**（Temurin） |
+| Gradle | 9.8.0（Wrapper 自带） |
 | 操作系统 | Windows 10 / 11 x64 |
 
 ### 构建与测试
@@ -205,8 +205,8 @@ VizBars（渐变柱身 + 峰值帽 + 可选辉光）
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **121 项单元测试**：歌词时间戳/逐字解析、布局与度量、缓存三态、色调映射、
-  频谱聚合、配置往返、副屏持久化等
+- **207 项测试**：歌词解析（LRC / YRC / 双语配对 / BOM 与容错编码）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、布局与度量、缓存三态、
+  色调映射、频谱聚合、配置往返与**契约测试**、副屏持久化、**渲染结构不变量**等
 - GitHub Actions 每次 push / PR 自动构建打包
 
 ### 发布流程与版本策略
@@ -221,7 +221,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 
 ## 🔒 安全与权限
 
-- **权限沙箱**：仅 `user-profile-read` + `user-profile-write` + `library-read`
+- **权限沙箱**：仅 `library-read`（曲库读取；配置由宿主代写）
 - **无网络**：不请求网络权限，零网络请求；`spectrum-helper.cs` 只读本机音频与文件
 - **进程边界**：频谱小助手为独立进程，随宿主退出，可在任务管理器独立结束
 - **数据**：所有解析与渲染本地完成，不收集、不上传任何数据

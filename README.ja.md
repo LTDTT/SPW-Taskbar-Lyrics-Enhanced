@@ -8,7 +8,7 @@
 
 [![Release](https://img.shields.io/github/v/release/LTDTT/SPW-Taskbar-Lyrics-Enhanced?include_prereleases&label=Release)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/releases)
 [![CI](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml/badge.svg)](https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/actions/workflows/build.yml)
-![JDK](https://img.shields.io/badge/JDK-26%2B-orange)
+![JDK](https://img.shields.io/badge/JDK-25%2B-orange)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -40,7 +40,7 @@
 ## ✨ 機能
 
 ### 📖 ワード単位の歌詞
-- **単語タイムスタンプレンダリング**：埋め込み単語タグ（Enhanced / TTML / LRC 拡張）を解析し、文字単位でハイライト（ズレなし）
+- **単語タイムスタンプレンダリング**：埋め込み単語タグ（Enhanced / YRC / LRC 拡張）を解析し、文字単位でハイライト（ズレなし）
 - **ロングノート強調（AMLL 風）**：伸ばしの文字が拡大 + グロー + 明るさアップ。同高描画 + 厳密なクリッピングでゴーストなし
 - **2 行表示**：翻訳や次行を同時表示、行間調整可（自動 / 1 行 / 2 行 / 非表示）
 - **スキャンモーション**：歌唱済み歌詞がわずかに浮上、背景ピルが歌詞の長さに合わせて伸縮（約 120ms のスムーズ遷移）
@@ -96,36 +96,36 @@
 
 ## ⚙️ 設定
 
-### 全体像
+### 設定の全体像
 
-| グループ | 代表項目 |
-|---|---|
-| テキスト | フォント / ウェイト / サイズ / 2 行モード / 行間 |
-| レイアウト | 位置 / 水平・垂直微調整 / 内容制限 / パディング |
-| 背景 | スイッチ / 配色 / 不透明度 / 角丸 / 収縮 |
-| 色 | 歌唱 / 未歌唱 / 1 行コントラスト |
-| モーション | 時間 / 曲線 / 待機進行 / 単語 / ロングノート強調 / スキャン浮上 |
-| 可視化 | スイッチ / リアルタイム音声 / バー数 / ピークキャップ / グロー / グラデ / 感度 / サイズ / 位置 |
-| 副画面 | スイッチ / オフセット / 位置微調整（ベータ） |
-
-### 主な設定キー
-
-| キー | 説明 | 既定 |
+| グループ | ファイル | 内容 |
 |---|---|---|
-| `text.textSize` | 本文サイズ | 20 |
-| `text.textShowSecondLine` | 2 行モード：自動 / 1 行 / 2 行 / 非表示 | 自動 |
-| `align.horizontalAlign` | 位置：`left-edge` / `center` / `right-edge` | center |
-| `align.textLimitLength` | 1 行の文字数制限（0 = 無制限） | 0 |
-| `background.backgroundOpacity` | 背景不透明度（0–100） | 63 |
-| `background.backgroundCornerRadius` | 背景の角丸 | 7 |
-| `background.backgroundShrink` | 背景が歌詞に合わせて収縮 | オン |
-| `animation.animationDuration` | モーション時間（ms） | 300 |
-| `animation.animationLongToneEmphasis` | ロングノート強調（拡大 + グロー） | オン |
-| `viz.vizBars` | スペクトラムバー数（1–9） | 4 |
-| `viz.vizPeakCaps` | ピークキャップ | オン |
-| `viz.vizSensitivity` | スペクトラム感度（0–100） | 100 |
+| 一般（位置と動作） | `general.json` | 言語 / 表示位置 / 停止時に隠す / 歌詞なしの表示 / 微調整 |
+| 表示（サイズ） | `display.json` | 幅の割合 / 固定幅 / 全体スケール / 2 行目 / **フレームレート** / **低性能モード** |
+| 組版（フォント） | `typography.json` | フォント / サイズ / 太字 / ガンマ / 整列 / 単語スキャン / 歌詞オフセット / 適応タイミング |
+| 外観（背景と色） | `appearance.json` | 配色 / 背景の表示・不透明度・色 / 背景サイズ・角丸・枠線 / 文字の影 / 背景の縮小 |
+| カバー | `cover.json` | 表示 / サイズ / 間隔 / 角丸 / 位置 |
+| 可視化（スペクトラム） | `viz.json` | 表示 / リアルタイム音声 / 本数 / ピークキャップ / グロー / 感度 / サイズ / 位置 / 配色 |
+| サブディスプレイ | `secondary.json` | 表示 / 位置 / 微調整 |
 
-> 68 項目以上の全リストは「設定」画面で説明付き表示。**設定検索**でキーワードから直接開けます。
+### 主な設定
+
+| キー | 意味 | 既定値 |
+|---|---|---|
+| `general.anchor` | 表示位置：`left` / `center` / `right` | center |
+| `general.autoHideWhenNoPlayback` | 再生していないときは隠す | オン |
+| `display.widthPercent` | タスクバーの空き領域に対する幅（%） | 100 |
+| `display.secondLine` | 2 行目：`none` / `next` / `translation` / `auto` | auto |
+| `display.frameRate` | アニメーションのフレームレート：`auto` / `30` / `60` / `120` | auto |
+| `display.lowPerformance` | 低性能モード（30fps 上限・クロスフェードなし） | オフ |
+| `typography.fontSize` | フォントサイズ（96 DPI 基準の論理ピクセル） | 14 |
+| `typography.textGammaPercent` | ストロークのガンマ補正（100 = なし） | 130 |
+| `typography.wordScanning` | 単語単位のスキャン演出 | オン |
+| `appearance.foregroundMode` | 配色：`system` / `dark` / `light` / `custom` / `monet` / `monet-gradient` | system |
+| `cover.size` | カバーのサイズ（ボックスの高さに対する %） | 80 |
+| `viz.bars` | スペクトラムの本数（1–9） | 4 |
+
+> 全 **50 項目**（75 個のコントロール）は「設定」画面にあります。**設定検索**でキーワードから直接たどれます。
 
 ---
 
@@ -188,8 +188,8 @@ VizBars（グラデバー + ピークキャップ + 任意グロー）
 ### 環境
 | 依存 | バージョン |
 |---|---|
-| JDK | **26+**（Temurin） |
-| Gradle | 9.4.1（Wrapper 同梱） |
+| JDK | **25+**（Temurin） |
+| Gradle | 9.8.0（Wrapper 同梱） |
 | OS | Windows 10 / 11 x64 |
 
 ### ビルドとテスト
@@ -205,8 +205,8 @@ VizBars（グラデバー + ピークキャップ + 任意グロー）
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **121 項目のユニットテスト**：歌詞タイムスタンプ/単語解析、レイアウト計測、キャッシュ 3 態、
-  トーンマッピング、スペクトラム集約、設定往復、副画面永続化など
+- **207 項目のテスト**：歌詞解析（LRC / YRC / 対訳ペアリング / BOM と寛容なデコード）、コンテナ解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、レイアウト計測、
+  キャッシュ 3 態、トーンマッピング、スペクトラム集約、設定往復と**設定コントラクト**、副画面永続化、**レンダリング構造の不変条件**など
 - GitHub Actions が push / PR のたびに自動ビルド・パッケージ
 
 ### リリースフローとバージョニング
@@ -221,7 +221,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 
 ## 🔒 セキュリティと権限
 
-- **権限サンドボックス**：`user-profile-read` + `user-profile-write` + `library-read` のみ
+- **権限サンドボックス**：`library-read` のみ（設定はホストが書き込む）
 - **ネットワークなし**：通信権限を要求せず、通信ゼロ；`spectrum-helper.cs` はローカル音声とファイルのみ読み取り
 - **プロセス境界**：スペクトラムヘルパーは独立プロセス、ホスト終了で自動終了、タスクマネージャから個別に終了可能
 - **データ**：解析と描画はすべてローカル——収集もアップロードも一切なし
