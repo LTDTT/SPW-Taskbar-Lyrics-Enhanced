@@ -617,7 +617,8 @@ class LyricsPainter {
         if (idx < 0) return null
         val cell = frame.cells[idx]
         val duration = cell.endMs - cell.startMs
-        if (duration < LONG_NOTE_MS || cell.text.isEmpty()) return null
+        // 长音判定走语种规则（汉字/假名/谚文 ≥1s，字母 ≥1.2s，标点空白永不）
+        if (!LongToneRules.isLongTone(cell.text, duration)) return null
         // 单元 x 区间**按行缓存**：同一行几十帧只测一次，不再逐帧 stringWidth
         if (frame.mainText != emphText || font !== emphFont) {
             emphText = frame.mainText
