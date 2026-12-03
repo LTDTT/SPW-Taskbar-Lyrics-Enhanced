@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "io.github.hiki"
-version = "1.2.46"
+version = "1.2.47"
 
 val jnaVersion = "5.15.0"
 
@@ -33,6 +33,12 @@ tasks.test {
     // 字体家族注册是 JVM 全局状态：StartupBoldOrderTest 需要全新 JVM 才能复现
     // 「只注册了粗体面」的历史 bug，否则别的测试先注册常规面会掩盖它。
     forkEvery = 1
+    // 像素基线更新入口：`.\gradlew.bat test --tests "*RenderGoldenTest*" -Pgolden.update=true`
+    // （基线依赖本机字体，默认只在显式开关下运行，见 RenderGoldenTest 的说明）
+    systemProperty(
+        "golden.update",
+        providers.gradleProperty("golden.update").getOrElse("false")
+    )
 }
 
 tasks.processResources {

@@ -207,17 +207,19 @@ class RenderGoldenTest {
         // 像素基线跟**具体字体**绑定（同一段字，换字体就是另一批像素），
         // 所以不能无条件跑：CI 上字体与作者机器不同，必然全红。
         // 用显式开关控制，改渲染时本地跑一次：
-        //   1) 生成/更新基线：$env:GOLDEN="1"; $env:GOLDEN_UPDATE="1"; .\gradlew.bat test --tests "*RenderGoldenTest*"
-        //   2) 只校验：        $env:GOLDEN="1"; .\gradlew.bat test --tests "*RenderGoldenTest*"
+        //   1) 生成/更新基线：.\gradlew.bat test --tests "*RenderGoldenTest*" -Pgolden.update=true
+        //   2) 只校验：        .\gradlew.bat test --tests "*RenderGoldenTest*"
         // 想让它进 CI，得先把字体随测试资源打包（思源黑体 OFL，可直接分发）。
         assumeTrue(
-            "像素基线只在显式开启时运行（GOLDEN=1），它不是跨机器的断言",
-            System.getenv("GOLDEN") == "1"
+            "像素基线只在显式开启时运行（GOLDEN=1 或 -Pgolden.update=true），它不是跨机器的断言",
+            System.getenv("GOLDEN") == "1" ||
+                System.getProperty("golden.update") == "true"
         )
 
         val dir = File("src/test/resources/golden")
         dir.mkdirs()
-        val update = System.getenv("GOLDEN_UPDATE") == "1"
+        val update = System.getenv("GOLDEN_UPDATE") == "1" ||
+            System.getProperty("golden.update") == "true"
 
         val failures = ArrayList<String>()
         for (case in cases()) {
