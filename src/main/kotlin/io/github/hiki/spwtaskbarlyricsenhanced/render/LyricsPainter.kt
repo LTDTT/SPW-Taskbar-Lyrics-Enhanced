@@ -695,27 +695,37 @@ class LyricsPainter {
         val mask = entry.mask
         val old = g.composite
 
-        // 未唱底层：整行，fg × 0.60 × 元素不透明度
-        g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.unsungAlpha.toFloat())
-        if (row.emphasisAmp > 0.02f && row.overlayAlpha != null && row.emphasisX0 >= 0f) {
-            // 长音强调期：底层**挖掉当前单元区间**。强调词整体上浮（sungLift）并
-            // 放大后，未上浮、未放大的底层同字副本会从下缘露出一圈错位轮廓——
-            // 就是「强调词与下层同字重影」的来源。强调层本来就在这个区间整带
-            // 重绘（辉光 + 近不透明主体），挖掉底层不留空洞。
+        // 未唱底层：整行，fg × 0.60 × 元素不透明度。
+        //
+        // 长音强调单元内的底层**随呼吸强度平滑渐隐/渐显**（alpha × (1−amp)）：
+        // · 渐隐——强调词上浮（sungLift）放大后，未上浮的底层同字会从下缘露出
+        //   错位轮廓（重影），要让它退场；
+        // · 渐显——退场必须**连续**。瞬时挖除/弹回会让字面在结束时「啪」地
+        //   下移回原处（用户反馈的卡顿）。
+        val amp = row.emphasisAmp.coerceIn(0f, 1f)
+        val emphCell = row.overlayAlpha != null && row.emphasisX0 >= 0f && amp > 0f
+        if (emphCell) {
+            val x0 = row.emphasisX0.toInt()
+            val cellW = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
             val oldClip = g.clip
-            val band = java.awt.geom.Area(oldClip)
-            band.subtract(
-                java.awt.geom.Area(
-                    java.awt.Rectangle(
-                        row.emphasisX0.toInt(), 0,
-                        (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1), h
-                    )
-                )
+            // ① 单元之外照常
+            val outside = java.awt.geom.Area(oldClip)
+            outside.subtract(java.awt.geom.Area(java.awt.Rectangle(x0, 0, cellW, h)))
+            g.clip = outside
+            g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.unsungAlpha.toFloat())
+            blit(g, mask, placed(row.transform, entry, row), offsetY)
+            // ② 单元之内：底层随强调强度渐隐（amp=1 时不可见，amp→0 时连续回到常态）
+            val inside = java.awt.geom.Area(oldClip)
+            inside.intersect(java.awt.geom.Area(java.awt.Rectangle(x0, 0, cellW, h)))
+            g.clip = inside
+            g.composite = AlphaComposite.getInstance(
+                AlphaComposite.SRC_OVER,
+                (row.unsungAlpha * (1.0 - amp)).toFloat()
             )
-            g.clip = band
             blit(g, mask, placed(row.transform, entry, row), offsetY)
             g.clip = oldClip
         } else {
+            g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, row.unsungAlpha.toFloat())
             blit(g, mask, placed(row.transform, entry, row), offsetY)
         }
 
