@@ -1,5 +1,6 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.actions
 
+import io.github.hiki.spwtaskbarlyricsenhanced.Diag
 import io.github.hiki.spwtaskbarlyricsenhanced.I18n
 import io.github.hiki.spwtaskbarlyricsenhanced.PluginRuntime
 import io.github.hiki.spwtaskbarlyricsenhanced.Str
@@ -32,6 +33,32 @@ class PluginActions {
         @JvmStatic
         fun showStatus() {
             WorkshopApi.ui.toast(PluginRuntime.describe(), WorkshopApi.Ui.ToastType.Success)
+        }
+
+        /**
+         * 把「当前状态 + 最近事件」复制到剪贴板。
+         *
+         * 排查时序类问题（切歌卡顿、加载慢、闪一下）靠口述没用——现场只发生一次。
+         * 这里只读内存里的环形缓冲，不写任何文件、不发网络。
+         */
+        @JvmStatic
+        fun copyDiagnostics() {
+            val text = PluginRuntime.describe() + "\n" + Diag.dump()
+            val ok = try {
+                val clipboard = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+                clipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+            WorkshopApi.ui.toast(
+                I18n.t(if (ok) Str.DIAG_COPIED else Str.DIAG_COPY_FAILED),
+                if (ok) WorkshopApi.Ui.ToastType.Success else WorkshopApi.Ui.ToastType.Error
+            )
+            // 剪贴板不可用时至少把内容打到宿主控制台，用户仍能拿到
+            if (!ok) {
+                println(text)
+            }
         }
 
         /**

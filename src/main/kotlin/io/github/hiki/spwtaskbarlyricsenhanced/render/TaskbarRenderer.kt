@@ -1,5 +1,6 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.render
 
+import io.github.hiki.spwtaskbarlyricsenhanced.Diag
 import io.github.hiki.spwtaskbarlyricsenhanced.I18n
 import io.github.hiki.spwtaskbarlyricsenhanced.Str
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.CoverArt
@@ -104,6 +105,9 @@ private class TaskbarPane(
 
     /** 上一次真正显示出来的内容，淡出期间靠它把最后一帧画完。 */
     private var lastContent: LyricsFrame? = null
+
+    /** 诊断用：这一轮「接棒冻结」的起始时刻，0 = 当前没有冻结。 */
+    private var diagHeldAt = 0L
 
 
 
@@ -643,7 +647,21 @@ private class TaskbarPane(
             // CoverCrossfade 会让它自己化进来。
             val held = lastContent
             if (held != null && switchHold.hold(state == LyricsState.PENDING, true, System.currentTimeMillis())) {
+                if (diagHeldAt == 0L) {
+                    diagHeldAt = System.currentTimeMillis()
+                    Diag.mark(
+                        "hold.start",
+                        "state=$state lines=${lines.size} cover=${if (cover == null) "no" else "ok"}"
+                    )
+                }
                 return FrameUpdate(held, displayedKey ?: "${song.key}#held")
+            }
+            if (diagHeldAt != 0L) {
+                Diag.mark(
+                    "hold.end",
+                    "ms=${System.currentTimeMillis() - diagHeldAt} state=$state lines=${lines.size}"
+                )
+                diagHeldAt = 0L
             }
             // 纯音乐 / 无歌词曲目：加载确认无歌词后给封面 + 「无歌词」提示，
             // 不再整条任务栏一声不吭。加载中（PENDING）不闪提示，避免误报。

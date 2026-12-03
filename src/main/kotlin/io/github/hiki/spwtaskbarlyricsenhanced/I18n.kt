@@ -89,6 +89,16 @@ enum class Str(val zhCN: String, val zhTW: String, val en: String) {
 
     ON("开", "開", "on"),
     OFF("关", "關", "off"),
+    DIAG_COPIED(
+        "诊断信息已复制到剪贴板（只读内存，不落盘、不上传）",
+        "診斷資訊已複製到剪貼簿（唯讀記憶體，不落盤、不上傳）",
+        "Diagnostics copied to clipboard (memory only, nothing written or uploaded)"
+    ),
+    DIAG_COPY_FAILED(
+        "无法访问剪贴板，诊断信息已打印到宿主控制台",
+        "無法存取剪貼簿，診斷資訊已列印到宿主主控台",
+        "Clipboard unavailable; diagnostics printed to the host console"
+    ),
     NONE("无", "無", "none");
 
     fun text(lang: AppLanguage): String = when (lang) {

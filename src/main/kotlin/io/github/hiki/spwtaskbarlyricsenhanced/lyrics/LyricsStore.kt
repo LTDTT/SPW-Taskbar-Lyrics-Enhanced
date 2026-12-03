@@ -6,6 +6,7 @@ import com.xuncorp.spw.workshop.api.PlaybackExtensionPoint
 import com.xuncorp.spw.workshop.api.PluginPermission
 import com.xuncorp.spw.workshop.api.UnstableSpwWorkshopApi
 import com.xuncorp.spw.workshop.api.WorkshopApi
+import io.github.hiki.spwtaskbarlyricsenhanced.Diag
 import java.io.File
 import java.security.MessageDigest
 import java.util.TreeMap
@@ -244,6 +245,7 @@ object LyricsStore {
 
     /** 播放状态机变化（Idle / Buffering / Ready / Ended）。 */
     fun onPlaybackStateChanged(state: PlaybackExtensionPoint.State) {
+        Diag.mark("state", state.name)
         if (state == PlaybackExtensionPoint.State.Idle) {
             // ⚠️ 这里不能走 [onIsPlayingChanged]：那条路会把「显式暂停」标记打上，
             // 而 Idle 只是状态机的毛刺（缓冲、切输出设备都会连打）。毛刺仍走
@@ -313,6 +315,10 @@ object LyricsStore {
         if (!sameSong) {
             embeddedRetryCount = 0
             embeddedRetryAtMs = 0L
+            Diag.mark(
+                "song.change",
+                "key=${key.take(8)} path=${if (mediaItem.path.isBlank()) "EMPTY" else "ok"}"
+            )
             loadEmbeddedAsync(key, mediaItem.path)
         } else if (lyricsOriginValue != LyricsOrigin.EMBEDDED &&
             lyricsOriginValue != LyricsOrigin.SIDECAR
@@ -326,6 +332,7 @@ object LyricsStore {
     /** 当前行变化。内嵌/完整时间轴不可用时作为兜底数据源。 */
     fun onLyricLineUpdated(line: PlaybackExtensionPoint.LyricsLine?) {
         if (line == null) return
+        Diag.count("host.line")
         // 换曲窗口内的行更新是上一首的残余（跨线程乱序送达），丢弃
         if (wallClock() < staleLineGuardUntilMs) return
         // 已经拿到完整时间轴时，忽略累加数据，避免两种来源混在一起
@@ -501,6 +508,7 @@ object LyricsStore {
         val advanced = lastPositionMs >= 0 && position != lastPositionMs
         lastPositionMs = position
         seenPositionCallback = true
+        Diag.count(if (advanced) "pos.advance" else "pos.same")
         if (advanced) {
             if (!playingValue) {
                 playingValue = true
@@ -614,6 +622,7 @@ object LyricsStore {
             synchronized(memoryCache) {
                 memoryCache[key]?.let { cached ->
                     // 空结果不进缓存，所以这里命中就一定是有内容的
+                    Diag.mark("load.cache", "lines=${cached.size}")
                     applyLines(key, cached, LyricsOrigin.EMBEDDED)
                     return
                 }
@@ -625,10 +634,16 @@ object LyricsStore {
             executor.execute {
                 val audioFile = File(path)
                 if (!audioFile.isFile) {
+                    Diag.mark("load.miss", "file missing")
                     return@execute
                 }
 
+                val startedAt = System.currentTimeMillis()
                 val parsed = parseFrom(audioFile)
+                Diag.mark(
+                    "load.done",
+                    "ms=${System.currentTimeMillis() - startedAt} lines=${parsed.lines.size} origin=${parsed.origin}"
+                )
 
                 // ⚠️ 解析结果为空时**不要**写缓存：读取可能会因为文件被占用、标签解析异常
                 // 而偶发失败，缓存了空结果就等于这首歌以后永远没有内嵌时间轴了。
