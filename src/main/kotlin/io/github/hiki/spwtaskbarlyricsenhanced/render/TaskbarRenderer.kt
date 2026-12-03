@@ -664,7 +664,7 @@ private class TaskbarPane(
             if (!dir.isDirectory && !dir.mkdirs()) return
             dumpSeq++
             val progress = transition?.state(nowNanos)?.raw ?: -1.0
-            val name = "f%04d-p%03d-t%d.png".format(
+            val name = "v124-f%04d-p%03d-t%d.png".format(
                 dumpSeq,
                 (progress * 100).toInt().coerceAtLeast(-1),
                 frame?.positionMs ?: -1L
