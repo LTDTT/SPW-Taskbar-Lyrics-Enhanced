@@ -179,6 +179,9 @@ class LyricsPainter {
      */
     private val scanSmoother = ScanSmoother()
 
+    /** 上一帧扫描的行身份（行起点 + 文本）；换行时把平滑器硬切到新行。 */
+    private var scanLineKey: Pair<Long, String>? = null
+
     /*
      * 掩膜/字体缓存已移入伴生对象，跨窗格共享（见 companion）。
      *
@@ -806,7 +809,10 @@ class LyricsPainter {
         // 裁剪**严丝合缝**在单元区间：绝不外扩，邻字的边缘才不会被殃及
         val x0 = row.emphasisX0.toInt()
         val width = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
-        g.clip = java.awt.Rectangle(x0, 0, width, h)
+        // 与外层视口裁剪取交集（setClip 是替换语义，直接赋值会顶掉视口裁剪）
+        val emphClip = java.awt.geom.Area(java.awt.Rectangle(x0, 0, width, h))
+        if (oldClip != null) emphClip.intersect(java.awt.geom.Area(oldClip))
+        g.clip = emphClip
         // 与扫描层**同高**（只用行自身的 sungLift）：强调层不做额外位移。
         // 多出来的位移会让同一只字出现两个错位轮廓——重影的真正根源。
         val lift = sungLift(row)
@@ -861,8 +867,14 @@ class LyricsPainter {
         if (feather < 0.5 || sungWidth >= fullWidth) {
             if (sungWidth < fullWidth) {
                 val oldClip = g.clip
-                // 裁剪矩形要在**未变换**的坐标里，随后整幅一起做变换
-                g.clip = java.awt.Rectangle(row.left, 0, ceil(sungWidth).toInt(), h)
+                // 裁剪矩形要在**未变换**的坐标里，随后整幅一起做变换；
+                // 但 setClip 是**替换**语义——必须与外层视口裁剪取交集，
+                // 直接赋值会把视口裁剪顶掉，行过渡时扫描层会画出歌词视口外
+                // （偶发重影的另一个来源）。
+                val rect = java.awt.Rectangle(row.left, 0, ceil(sungWidth).toInt(), h)
+                val clip = java.awt.geom.Area(rect)
+                if (oldClip != null) clip.intersect(java.awt.geom.Area(oldClip))
+                g.clip = clip
                 g.composite = constant
                 blit(g, mask, row.transform, offsetY - lift)
                 g.clip = oldClip
@@ -1145,7 +1157,20 @@ class LyricsPainter {
     private fun scanFraction(s: RenderSettings, frame: LyricsFrame, nowNanos: Long): Double? {
         if (!s.wordScanning) {
             scanSmoother.reset()
+            scanLineKey = null
             return null
+        }
+        // ── 换行硬切平滑器 ──────────────────────────────────────────────
+        // 跨行沿用追赶器是「重影 + 换行卡顿」的同一根因：上一行收尾时目标
+        // 停在 1.0，换行后新目标是 0.x，平滑输出会**倒着爬回来**——新行瞬间
+        // 被画成几乎全亮（像第二份重影），随后高亮回缩再前进（第一字、第二字
+        // 衔接卡顿）。按行身份（起点 + 文本）识别换行，换行即 reset：
+        // 首次 retarget 是硬切（见 ScanSmoother.retarget 的约定），新行从
+        // 真实进度起步。
+        val key = frame.lineStartMs to frame.mainText
+        if (key != scanLineKey) {
+            scanLineKey = key
+            scanSmoother.reset()
         }
         val raw = WordScan.progress(frame, frame.mainText)
         if (raw == null) {
