@@ -480,11 +480,13 @@ private class TaskbarPane(
                     // 都不该继续把全系统的定时器粒度按在 1000Hz。
                     setHiResTimer(animating || !surfaceFade.hidden(nowNanos))
                     val budget = when {
-                        animating -> 1_000_000_000L / current.animationFrameRate.fps(refreshHz)
+                        // 帧率档位由设置决定；低性能模式在 effectiveFrameRate 里再封顶 30fps
+                        animating -> 1_000_000_000L / current.effectiveFrameRate(refreshHz)
                         surfaceFade.hidden(nowNanos) -> HIDDEN_FRAME_NANOS
                         else -> IDLE_FRAME_NANOS
                     }
-                    val woken = waitUntil(nextFrameAt, gen)
+                    // 低性能模式不做帧尾自旋（那点精度只对高刷有意义）
+                    val woken = waitUntil(nextFrameAt, gen, spin = animating && !current.lowPerformance)
                     val now = System.nanoTime()
                     nextFrameAt = if (woken || nextFrameAt <= 0L) {
                         // 被歌词事件叫醒：从现在重新起一拍。
@@ -824,7 +826,7 @@ private class TaskbarPane(
 
         surfaceFade.retarget(false, System.nanoTime())
         val layoutScale = LyricsLayout.scale(dpiScale, s)
-        val stepNanos = 1_000_000_000L / s.animationFrameRate.fps(refreshHz)
+        val stepNanos = 1_000_000_000L / s.effectiveFrameRate(refreshHz)
         val deadline = System.nanoTime() + EXIT_FADE_MAX_NANOS
         // 淡出也是逐帧动画：粒度不压到 1ms 的话，16ms 的步长会被取整成 31ms，
         // 看着是"顿"的。这段只有几百毫秒，用完立刻还回去。
@@ -969,7 +971,7 @@ private class TaskbarPane(
      * 1. 歌词一变就能立刻醒（换行动画的起始延迟从最坏 33ms 降到接近 0）；
      * 2. `stop()` 不用干等当前这一拍走完。
      */
-    private fun waitUntil(targetNanos: Long, gen: Int): Boolean = tickLock.withLock {
+    private fun waitUntil(targetNanos: Long, gen: Int, spin: Boolean = true): Boolean = tickLock.withLock {
             val start = wakeCounter
             var woken = false
             while (active(gen)) {
@@ -981,9 +983,12 @@ private class TaskbarPane(
                     woken = true
                     break
                 }
-                if (remaining > SPIN_WINDOW_NANOS) {
+                // 低性能模式（或不在动画中）完全不自旋：那 1ms 自旋只对
+                // 60fps 以上的帧对齐有意义，平时是纯烧 CPU。
+                if (!spin || remaining > SPIN_WINDOW_NANOS) {
                     try {
-                        tick.awaitNanos(remaining - SPIN_WINDOW_NANOS)
+                        val wait = if (spin) remaining - SPIN_WINDOW_NANOS else remaining
+                        tick.awaitNanos(wait)
                     } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
                         break
@@ -991,7 +996,6 @@ private class TaskbarPane(
                 } else {
                     // 最后一段自旋收尾。等待唤醒的实际时刻有 ±1ms 的浮动，
                     // 用自旋把帧间隔钉死：实测抖动从 1.31ms 降到 0.65ms。
-                    // 只在滚动动画的 560ms 里烧这点 CPU，静止时是 33ms 一拍，可忽略。
                     Thread.onSpinWait()
                 }
             }
@@ -999,7 +1003,7 @@ private class TaskbarPane(
         }
 
     private fun sleep(ms: Long, gen: Int) {
-        waitUntil(System.nanoTime() + ms * 1_000_000L, gen)
+        waitUntil(System.nanoTime() + ms * 1_000_000L, gen, spin = false)
     }
 
     /** 当前线程是否还是「现在这一代」的渲染线程。 */

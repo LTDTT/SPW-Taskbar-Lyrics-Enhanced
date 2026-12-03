@@ -105,6 +105,19 @@ data class RenderSettings(
      */
     val animationFrameRate: AnimationFrameRate = AnimationFrameRate.AUTO,
 
+    /**
+     * 低性能模式：把"持续开销"压下去（低配机/省电）。
+     *
+     * 只改**怎么画**，不改**画什么**：
+     * - 动画帧率封顶 30fps（省掉每帧的推图与合成）；
+     * - 帧尾不再自旋收尾（那 1ms 自旋只对 60fps 以上的对齐有意义）；
+     * - 封面换图不做交叠淡化（省掉 250ms 的双层绘制）；
+     * - 「背景随歌词收缩」直接贴到目标宽度，不做 120ms 平滑。
+     *
+     * 文字、颜色、排版、逐字高亮都不受影响。
+     */
+    val lowPerformance: Boolean = false,
+
     // ── 排版 ─────────────────────────────────────────────────────────────
     val fontFamily: String = DEFAULT_FONT_FAMILY,
 
@@ -257,6 +270,17 @@ data class RenderSettings(
     /** 频谱条辉光效果（图一是扁平无辉光，默认关；想要光晕可开）。 */
     val vizGlow: Boolean = false
 ) {
+    /**
+     * 实际生效的动画帧率。
+     *
+     * 正常模式按用户在 [animationFrameRate] 里选的档位（AUTO = 跟随屏幕刷新率）；
+     * 低性能模式再封顶 30fps。
+     */
+    fun effectiveFrameRate(refreshHz: Int): Int {
+        val selected = animationFrameRate.fps(refreshHz)
+        return if (lowPerformance) minOf(30, selected) else selected
+    }
+
     /** 只覆盖字体族名，供探针做字体对照。 */
     fun withFontFamily(family: String): RenderSettings = copy(fontFamily = family)
 
@@ -397,6 +421,14 @@ enum class AnimationFrameRate {
             "60" -> FPS_60
             "120" -> FPS_120
             else -> AUTO
+        }
+
+        /** 写回配置用的值（与 preference_config.json 的 entry_values 一致）。 */
+        fun configValue(rate: AnimationFrameRate): String = when (rate) {
+            AnimationFrameRate.AUTO -> "auto"
+            AnimationFrameRate.FPS_30 -> "30"
+            AnimationFrameRate.FPS_60 -> "60"
+            AnimationFrameRate.FPS_120 -> "120"
         }
     }
 }

@@ -193,6 +193,32 @@
                                                                      "translation",
                                                                      "auto"
                                                                  ]
+                                            },
+                                            {
+                                                "type":  "list",
+                                                "key":  "display.frameRate",
+                                                "title":  "动画帧率",
+                                                "summary":  "换行滚动/淡入淡出时的帧率上限。自动 = 跟随屏幕刷新率；调低可省电，但滚动台阶会更明显",
+                                                "default_value":  "auto",
+                                                "entries":  [
+                                                                "自动（跟随屏幕）",
+                                                                "30 fps",
+                                                                "60 fps",
+                                                                "120 fps"
+                                                            ],
+                                                "entry_values":  [
+                                                                     "auto",
+                                                                     "30",
+                                                                     "60",
+                                                                     "120"
+                                                                 ]
+                                            },
+                                            {
+                                                "type":  "switch",
+                                                "key":  "display.lowPerformance",
+                                                "title":  "低性能模式",
+                                                "summary":  "低配机/省电用：动画帧率封顶 30fps、帧尾不自旋、封面换图不做淡化、背景收缩不做平滑。文字与排版不受影响",
+                                                "default_value":  false
                                             }
                                         ]
                     },

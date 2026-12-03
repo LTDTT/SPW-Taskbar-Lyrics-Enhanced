@@ -104,6 +104,101 @@ class RendererInvariantTest {
     }
 
     @Test
+    fun `low performance skips the cover crossfade`() {
+        fun solid(color: java.awt.Color) = BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB_PRE).also {
+            val g = it.createGraphics(); g.color = color; g.fillRect(0, 0, 64, 64); g.dispose()
+        }
+
+        fun afterSwitch(low: Boolean): IntArray {
+            val painter = LyricsPainter()
+            val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE)
+            val base = LyricsFrame("AB", null, null, emptyList(), 0L, 0L, 4_000L)
+            val red = base.copy(cover = solid(java.awt.Color.RED), coverKey = "a")
+            val blue = base.copy(cover = solid(java.awt.Color.BLUE), coverKey = "b")
+            val settings = settings(cover = true).copy(lowPerformance = low)
+            val t0 = 5_000_000_000L
+            // 先稳定在红色封面，再切到蓝色封面并只画一帧（16ms 后，淡化远未完成）
+            repeat(4) { painter.paint(img, red, settings, dpi, null, 0.0, t0 + it * 16_000_000L) }
+            painter.paint(img, blue, settings, dpi, null, 0.0, t0 + 4 * 16_000_000L)
+            return (img.raster.dataBuffer as DataBufferInt).data.copyOf()
+        }
+
+        fun count(px: IntArray, test: (Int, Int, Int) -> Boolean): Int {
+            var n = 0
+            for (p in px) {
+                val a = (p ushr 24) and 0xFF
+                if (a < 200) continue
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                if (test(r, g, b)) n++
+            }
+            return n
+        }
+
+        val normal = afterSwitch(low = false)
+        val low = afterSwitch(low = true)
+
+        val normalRed = count(normal) { r, _, b -> r > 150 && b < 100 }
+        val normalBlue = count(normal) { _, _, b -> b > 200 }
+        val lowBlue = count(low) { _, _, b -> b > 200 }
+        val lowRed = count(low) { r, _, b -> r > 150 && b < 100 }
+        println("[invariant] normal red=$normalRed blue=$normalBlue | low red=$lowRed blue=$lowBlue")
+
+        // 低性能模式：切图一帧就到位（纯蓝）
+        assertTrue(lowBlue > 100, "低性能模式下封面应立即换成新图（蓝色像素 $lowBlue）")
+        assertTrue(lowRed < 50, "低性能模式不应再画旧封面（红色像素 $lowRed）")
+        // 普通模式：这一帧还处在淡化早期，旧封面仍占主导
+        assertTrue(normalBlue == 0 || normalRed > normalBlue, "普通模式此时应仍在淡化（红=$normalRed 蓝=$normalBlue）")
+    }
+
+    @Test
+    fun `low performance snaps the background shrink instead of easing`() {
+        val long = LyricsFrame("ABCDEFGHIJKLMNOPQRST", null, null, emptyList(), 0L, 0L, 4_000L)
+        val short = LyricsFrame("AB", null, null, emptyList(), 0L, 0L, 4_000L)
+
+        fun bg(low: Boolean) = settings(shrink = true)
+            .copy(showBackground = true, backgroundOpacity = 100, lowPerformance = low)
+
+        /** 用**同一个 painter**：先画长句收敛出宽胶囊，再切短句只画一帧。 */
+        fun widthAfterSwitch(low: Boolean): Int {
+            val painter = LyricsPainter()
+            val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE)
+            val s = bg(low)
+            val t0 = 3_000_000_000L
+            repeat(40) { painter.paint(img, long, s, dpi, null, 0.0, t0 + it * 16_000_000L) }
+            painter.paint(img, short, s, dpi, null, 0.0, t0 + 40 * 16_000_000L)
+            val box = boxOf((img.raster.dataBuffer as DataBufferInt).data.copyOf(), threshold = 8)
+                ?: error("应画出背景胶囊")
+            return box.x1 - box.x0 + 1
+        }
+
+        // 目标宽度 = 短句稳定后的胶囊宽度
+        fun convergedWidth(): Int {
+            val painter = LyricsPainter()
+            val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE)
+            val s = bg(false)
+            repeat(40) { painter.paint(img, short, s, dpi, null, 0.0, 3_000_000_000L + it * 16_000_000L) }
+            val box = boxOf((img.raster.dataBuffer as DataBufferInt).data.copyOf(), threshold = 8)!!
+            return box.x1 - box.x0 + 1
+        }
+
+        val target = convergedWidth()
+        val eased = widthAfterSwitch(low = false)
+        val snapped = widthAfterSwitch(low = true)
+        println("[invariant] target=$target eased=$eased snapped=$snapped")
+
+        assertTrue(
+            kotlin.math.abs(snapped - target) <= 2,
+            "低性能模式切到短句应立刻贴上目标宽度（$snapped vs $target）"
+        )
+        assertTrue(
+            eased > target + 5,
+            "普通模式同一帧还在从宽往窄收（$eased vs $target），否则说明平滑没生效"
+        )
+    }
+
+    @Test
     fun `scan boundary follows the sung width`() {
         // 注意：不能拿「开扫描」和「关扫描」相比——那是整行底色都不一样（0.588 vs 0.882），
         // 差集会覆盖整行。要比的是**两个不同进度**的扫描：差异只出现在两段边界之间。

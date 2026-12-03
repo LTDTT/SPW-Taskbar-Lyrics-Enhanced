@@ -289,7 +289,12 @@ class LyricsPainter {
                 val targetW = minOf(boxW, needed)
                 val targetLeft = boxLeft + (boxW - targetW) / 2.0
                 // ── 平滑过渡：指数逼近（时间常数约 120ms），换行/换曲不跳变 ──
-                if (!shrinkReady || targetW > boxW * 1.5) {
+                if (s.lowPerformance) {
+                    // 低性能模式：直接贴到目标，省掉逐帧逼近
+                    shrinkW = targetW
+                    shrinkLeft = targetLeft
+                    shrinkReady = true
+                } else if (!shrinkReady || targetW > boxW * 1.5) {
                     // 首帧或目标突变（换曲）直接贴齐，避免从 0 拉开
                     shrinkW = targetW
                     shrinkLeft = targetLeft
@@ -360,9 +365,14 @@ class LyricsPainter {
                 // 拖动「封面大小 / 圆角」时每次重烘焙都会起一次淡化，所以特别明显。
                 // 旧图全不透明时总不透明度恒为 1；只有「封面消失」（current == null）
                 // 才需要让旧图按 1-mix 淡出。
-                val prevAlpha = if (fade.current != null) 1f else (1f - fade.mix)
-                fade.previous?.let { drawCover(g, it, cx, cy, size, prevAlpha) }
-                fade.current?.let { drawCover(g, it, cx, cy, size, fade.mix) }
+                if (s.lowPerformance) {
+                    // 低性能模式：直接画新图，不做 250ms 的交叠淡化
+                    fade.current?.let { drawCover(g, it, cx, cy, size, 1f) }
+                } else {
+                    val prevAlpha = if (fade.current != null) 1f else (1f - fade.mix)
+                    fade.previous?.let { drawCover(g, it, cx, cy, size, prevAlpha) }
+                    fade.current?.let { drawCover(g, it, cx, cy, size, fade.mix) }
+                }
             }
             if (vizOn && s.vizSlot == VizSlot.COVER_TEXT && textRight - textLeft > vizW + vizGap * 2) {
                 // 插在封面与歌词之间；封面在右或没有封面时落到文字右端

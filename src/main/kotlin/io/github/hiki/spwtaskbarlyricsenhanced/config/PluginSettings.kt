@@ -6,6 +6,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.AppLanguage
 import io.github.hiki.spwtaskbarlyricsenhanced.I18n
 import io.github.hiki.spwtaskbarlyricsenhanced.Str
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
+import io.github.hiki.spwtaskbarlyricsenhanced.render.AnimationFrameRate
 import io.github.hiki.spwtaskbarlyricsenhanced.render.CoverSide
 import io.github.hiki.spwtaskbarlyricsenhanced.render.ForegroundMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.RenderSettings
@@ -151,6 +152,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         fixedWidthDp = int(display, KEY_FIXED_WIDTH, 0, 0..MAX_FIXED_WIDTH),
         layoutScalePercent = int(display, KEY_LAYOUT_SCALE, 100, MIN_LAYOUT_SCALE..MAX_LAYOUT_SCALE),
         secondLine = enumOf(display.get(KEY_SECOND_LINE, "auto"), SecondLineMode.AUTO),
+        // 动效档位：以前固定 AUTO，现在由用户选（低性能模式还会再封顶 30fps）
+        animationFrameRate = AnimationFrameRate.of(display.get(KEY_FRAME_RATE, "auto")),
+        lowPerformance = display.get(KEY_LOW_PERF, false),
 
         fontFamily = typography.get(KEY_FONT_FAMILY, RenderSettings.DEFAULT_FONT_FAMILY)
             .takeIf { it.isNotBlank() } ?: RenderSettings.DEFAULT_FONT_FAMILY,
@@ -405,7 +409,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_WIDTH_PERCENT to d.widthPercent,
                 KEY_FIXED_WIDTH to d.fixedWidthDp,
                 KEY_LAYOUT_SCALE to d.layoutScalePercent,
-                KEY_SECOND_LINE to d.secondLine.name.lowercase()
+                KEY_SECOND_LINE to d.secondLine.name.lowercase(),
+                KEY_FRAME_RATE to AnimationFrameRate.configValue(d.animationFrameRate),
+                KEY_LOW_PERF to d.lowPerformance
             ),
             typography to listOf(
                 KEY_FONT_FAMILY to d.fontFamily,
@@ -663,6 +669,8 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_FIXED_WIDTH = "display.fixedWidth"
         private const val KEY_LAYOUT_SCALE = "display.layoutScalePercent"
         private const val KEY_SECOND_LINE = "display.secondLine"
+        private const val KEY_FRAME_RATE = "display.frameRate"
+        private const val KEY_LOW_PERF = "display.lowPerformance"
 
         private const val KEY_FONT_FAMILY = "typography.fontFamily"
         private const val KEY_FONT_SIZE = "typography.fontSize"
