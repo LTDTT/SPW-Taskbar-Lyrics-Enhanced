@@ -1493,9 +1493,14 @@ class LyricsPainter {
 
         /** 掩膜 LRU（含阴影）。LinkedHashMap 非线程安全，跨窗格访问必须带锁。 */
         private val maskCacheLock = Any()
-        private val maskCache = object : LinkedHashMap<MaskKey, MaskEntry>(16, 0.75f, true) {
+        // 容量教训（v1.2.11）：上限 12 时，每行预热的 2 条冷条目（下句/下下句，
+        // 要活到下个换行点才被消费）约 4~5 行就把缓存挤满——被逐出的正是即将
+        // 用到的条目，换行帧缓存未命中 → 现场重建 → 首字抽搐（每 4~5 行一次）。
+        // 活跃集只有 4~8 条；紧致掩膜每条几十 KB，上限给到 48（最坏 ~5MB）
+        // 让冷条目有 20+ 行的存活期，永远逐不到「未来」。
+        private val maskCache = object : LinkedHashMap<MaskKey, MaskEntry>(64, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MaskKey, MaskEntry>?): Boolean =
-                size > 12
+                size > 48
         }
 
         /** 文本宽度 LRU：背景收缩每帧量宽太浪费，同一行量一次就够。 */
