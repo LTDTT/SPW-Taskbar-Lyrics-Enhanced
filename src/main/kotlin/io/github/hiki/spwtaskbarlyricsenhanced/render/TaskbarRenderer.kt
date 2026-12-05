@@ -409,6 +409,11 @@ private class TaskbarPane(
                 // 显式写类型：局部变量后面会被非空的值重新赋值多次
                 var canvas: BufferedImage = sized
                 win.setBounds(initial.x, initial.y, initial.width, initial.height)
+                // 新建窗口/画布是空白的：必须作废上一窗口的「已推帧」标识，
+                // 否则静止帧跳过会认为画面没变，把空白留在屏上。
+                lastPushedKey = null
+                lastPushedAlpha = -1
+                lastPushedDy = 0.0
 
                 geometryKey = settings.geometryKey(handle, taskbar.dpi, taskbarHeight)
                 lastScanAt = System.currentTimeMillis()
@@ -494,7 +499,11 @@ private class TaskbarPane(
                     // 有东西在动：换句过渡、显隐过渡、逐字扫描、频谱跳动
                     val animating = active != null || surfaceAnimating ||
                         (current.wordScanning && LyricsStore.playingEffective) ||
-                        (current.vizEnabled && LyricsStore.playingEffective)
+                        (current.vizEnabled && LyricsStore.playingEffective) ||
+                        // 罗马音省略号的「卡拉 OK 点」是按播放位置走的，即使没开逐字扫描也在动
+                        (current.romajiMode != RomajiMode.OFF && LyricsStore.playingEffective) ||
+                        // 背景收缩平滑 / 取色过渡 / 封面交叉淡化：都在 painter 里按时间收敛
+                        painter.hasPendingAnimation()
                     // 已经完全不可见（透明度 0）且上一帧已经推过全透明时，
                     // 这一拍既不必重画也不必再调 UpdateLayeredWindow。
                     // 暂停 / 播放结束之后这是常态：以前每 33ms 仍会把整块画布重画一遍

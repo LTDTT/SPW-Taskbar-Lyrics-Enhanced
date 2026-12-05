@@ -374,7 +374,14 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             when (type) {
                 "switch" -> helper.get(key, default.toBooleanStrictOrNull() ?: false).toString()
                 "seekbar", "edittext" -> {
-                    val text = helper.get(key, "")
+                    // 数值可能被存成数字，也可能被旧版本存成字符串：两种都试
+                    val fallback = default.toIntOrNull()
+                    val typed = if (fallback != null) {
+                        runCatching { helper.get(key, fallback).toString() }.getOrNull()
+                    } else {
+                        null
+                    }
+                    val text = typed?.takeIf { it.isNotEmpty() } ?: helper.get(key, "")
                     text.ifEmpty { default }
                 }
                 else -> helper.get(key, default)
@@ -393,7 +400,12 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             "switch" -> helper.set(key, value == "true")
             "seekbar", "edittext" -> {
                 val number = value.trim().toIntOrNull()
-                if (number != null) helper.set(key, number) else helper.set(key, value)
+                if (number != null) {
+                    val range = NUMERIC_KEYS.firstOrNull { it.first == key }?.second
+                    helper.set(key, range?.let { number.coerceIn(it) } ?: number)
+                } else {
+                    helper.set(key, value)
+                }
             }
             else -> helper.set(key, value)
         }

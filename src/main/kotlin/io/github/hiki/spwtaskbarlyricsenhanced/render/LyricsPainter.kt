@@ -200,6 +200,17 @@ class LyricsPainter {
     private var haloFontSrc: Font? = null
     private var haloFontCached: Font? = null
 
+    /**
+     * 是否有尚未收敛的内在动画（背景收缩平滑、取色过渡、封面交叉淡化）。
+     *
+     * 渲染循环的「静止帧跳过」必须把它算进去：否则画面内容不变时会被判定为静止，
+     * 动画停在中途，表现为背景宽度/颜色卡在半路。
+     */
+    @Volatile
+    private var pendingAnimation = false
+
+    fun hasPendingAnimation(): Boolean = pendingAnimation
+
     private var accentFrom: Color? = null
     private var accentTweenTarget: Color? = null
     private var accentStartNanos = 0L
@@ -229,6 +240,7 @@ class LyricsPainter {
         if (from == to) return to
         val t = ((nowNanos - accentStartNanos) / 1_000_000.0 / accentTweenMs).coerceIn(0.0, 1.0)
         if (t >= 1.0) return to
+        pendingAnimation = true
         val e = (t * t * (3.0 - 2.0 * t)).toFloat()
         return Color(
             (from.red + (to.red - from.red) * e).toInt(),
@@ -292,6 +304,7 @@ class LyricsPainter {
         offsetY: Double = 0.0,
         nowNanos: Long = System.nanoTime()
     ) {
+        pendingAnimation = false
         val w = image.width
         val h = image.height
         frameCover = frame.cover
@@ -379,6 +392,8 @@ class LyricsPainter {
                     if (kotlin.math.abs(shrinkW - targetW) < 0.5) {
                         shrinkW = targetW
                         shrinkLeft = targetLeft
+                    } else {
+                        pendingAnimation = true
                     }
                 }
                 shrinkLastNanos = nowNanos
@@ -437,6 +452,7 @@ class LyricsPainter {
                 // 拖动「封面大小 / 圆角」时每次重烘焙都会起一次淡化，所以特别明显。
                 // 旧图全不透明时总不透明度恒为 1；只有「封面消失」（current == null）
                 // 才需要让旧图按 1-mix 淡出。
+                if (fade.mix < 1f && fade.previous != null) pendingAnimation = true
                 if (s.lowPerformance) {
                     // 低性能模式：直接画新图，不做 250ms 的交叠淡化
                     fade.current?.let { drawCover(g, it, cx, cy, size, 1f) }

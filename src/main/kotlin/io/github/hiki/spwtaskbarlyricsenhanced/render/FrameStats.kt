@@ -50,7 +50,7 @@ class FrameStats(private val window: Int = 120) {
         val avgMs = averageNanos() / 1_000_000.0
         val maxMs = maxNanos() / 1_000_000.0
         return "avg=%.2fms max=%.2fms painted=%d skipped=%d"
-            .format(avgMs, maxMs, paintedFrames, skippedFrames)
+            .format(java.util.Locale.ROOT, avgMs, maxMs, paintedFrames, skippedFrames)
     }
 
     fun reset() {

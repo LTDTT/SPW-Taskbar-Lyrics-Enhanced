@@ -65,6 +65,16 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun `numeric values are clamped to the registered range`() {
+        // translationGap 的范围是 0..300
+        assertEquals(300, SettingsBackup.clampNumeric("typography.translationGap", 999))
+        assertEquals(0, SettingsBackup.clampNumeric("typography.translationGap", -5))
+        assertEquals(120, SettingsBackup.clampNumeric("typography.translationGap", 120))
+        // 未登记的键原样返回
+        assertEquals(999, SettingsBackup.clampNumeric("unknown.key", 999))
+    }
+
+    @Test
     fun `empty text imports nothing`() {
         assertEquals(emptyList(), SettingsBackup.parse(""))
         assertEquals(emptyList(), SettingsBackup.parse("# 只有注释\n"))

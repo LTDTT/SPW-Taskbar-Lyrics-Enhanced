@@ -50,7 +50,10 @@ object SettingsBackup {
         var applied = 0
         for ((key, raw) in parse(text)) {
             val (helper, default) = lookup[key] ?: continue
-            runCatching { helper.set(key, convert(raw, default)) }.onSuccess {
+            runCatching {
+                val value = convert(raw, default)
+                helper.set(key, if (value is Int) clampNumeric(key, value) else value)
+            }.onSuccess {
                 applied++
                 touched.add(helper)
             }
@@ -75,6 +78,12 @@ object SettingsBackup {
             if (sep <= 0) null else line.substring(0, sep).trim() to line.substring(sep + 1).trim()
         }
         .toList()
+
+    /** 数值键按代码登记的范围夹紧（导入/备份里手改过也不会写出越界值）。 */
+    internal fun clampNumeric(key: String, value: Int): Int {
+        val range = PluginSettings.NUMERIC_KEYS.firstOrNull { it.first == key }?.second
+        return range?.let { value.coerceIn(it) } ?: value
+    }
 
     /** 按默认值的类型把文本转回去。 */
     internal fun convert(raw: String, default: Any): Any {
