@@ -358,6 +358,44 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
     }
 
     /**
+     * 设置搜索窗用：读某个键的当前值（按控件类型转成字符串）。
+     *
+     * 数组类（list）读成字符串；数字优先按字符串解析，兼容旧版存成 `"75"` 的情况。
+     */
+    fun readRaw(key: String, type: String, default: String): String {
+        val helper = helperOf(key)
+        return runCatching {
+            when (type) {
+                "switch" -> helper.get(key, default.toBooleanStrictOrNull() ?: false).toString()
+                "seekbar", "edittext" -> {
+                    val text = helper.get(key, "")
+                    text.ifEmpty { default }
+                }
+                else -> helper.get(key, default)
+            }
+        }.getOrDefault(default)
+    }
+
+    /**
+     * 设置搜索窗用：写某个键并落盘。
+     *
+     * @param value switch 传 "true"/"false"，数值控件传数字字符串，list 传 entry_value
+     */
+    fun writeRaw(key: String, type: String, value: String): Boolean = runCatching {
+        val helper = helperOf(key)
+        when (type) {
+            "switch" -> helper.set(key, value == "true")
+            "seekbar", "edittext" -> {
+                val number = value.trim().toIntOrNull()
+                if (number != null) helper.set(key, number) else helper.set(key, value)
+            }
+            else -> helper.set(key, value)
+        }
+        helper.save()
+        true
+    }.getOrDefault(false)
+
+    /**
      * 封面圆角从「逻辑像素」迁到「封面大小百分比」。
      *
      * 旧值是像素，半径超过封面边长一半就饱和——滑块后半段无效。

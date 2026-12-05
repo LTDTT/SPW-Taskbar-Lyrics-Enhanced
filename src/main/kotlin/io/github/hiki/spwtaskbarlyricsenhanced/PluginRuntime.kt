@@ -298,6 +298,21 @@ object PluginRuntime {
     /** 当前生效的设置快照（动作按钮与诊断信息用）。 */
     fun effectiveSettings(): RenderSettings = cachedSettings
 
+    /** 设置搜索窗用：拿到设置对象以读写单个键。 */
+    fun settingsObject(): PluginSettings? = settings
+
+    /**
+     * 设置搜索窗直接改完配置文件后调用：重读一次并让渲染线程用上新快照。
+     *
+     * @return 没有 attach（插件未激活）时返回 false
+     */
+    fun reloadSettings(): Boolean {
+        val source = settings ?: return false
+        refreshSettings(source)
+        wake()
+        return true
+    }
+
     private const val CACHE_TTL_MS = 250L
 
     /** 吸附线程的轮询间隔。 */

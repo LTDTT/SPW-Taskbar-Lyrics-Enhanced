@@ -78,8 +78,14 @@ enum class Str(val zhCN: String, val zhTW: String, val en: String) {
     STATUS_THREAD_ERROR("渲染线程异常：", "繪圖執行緒異常：", "Render thread error: "),
     STATUS_JOIN("；", "；", "; "),
 
-    SEARCH_TITLE("搜索设置", "搜尋設定", "Search settings"),
-    SEARCH_HINT("输入关键词过滤…", "輸入關鍵字過濾…", "Type to filter..."),
+    SEARCH_TITLE("设置搜索 / 快速修改", "設定搜尋 / 快速修改", "Search & tweak settings"),
+    SEARCH_HINT("输入关键词过滤设置…", "輸入關鍵字過濾設定…", "Type to filter settings..."),
+    SEARCH_APPLY("应用", "套用", "Apply"),
+    SEARCH_ENABLED("已开启", "已開啟", "Enabled"),
+    SEARCH_SAVED("已保存，立即生效", "已儲存，立即生效", "Saved"),
+    SEARCH_SAVE_FAILED("保存失败，请到设置页修改", "儲存失敗，請到設定頁修改", "Save failed"),
+    SEARCH_NOT_ACTIVE("插件未激活，只能查看", "外掛未啟用，只能檢視", "Plugin inactive: view only"),
+    SEARCH_NOT_EDITABLE("这一项只能在播放器设置页里操作", "這一項只能在播放器設定頁裡操作", "Use the player settings page for this item"),
 
 
     PANE_PRIMARY("主屏：", "主顯示器：", "Main: "),

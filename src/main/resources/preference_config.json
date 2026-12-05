@@ -133,8 +133,8 @@
                                             },
                                             {
                                                 "type":  "button",
-                                                "title":  "搜索设置",
-                                                "summary":  "按关键词查找设置项在哪一组（弹出搜索窗）",
+                                                "title":  "搜索设置（可在此直接修改）",
+                                                "summary":  "按关键词找人话，找到后可直接改；改完立即生效，不用回设置页翻",
                                                 "arrow_type":  "none",
                                                 "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.ui.SettingsSearchDialog.open"
                                             },
