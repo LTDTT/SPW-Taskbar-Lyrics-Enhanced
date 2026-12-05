@@ -118,6 +118,17 @@ data class RenderSettings(
      */
     val lowPerformance: Boolean = false,
 
+    /**
+     * 任务栏在屏幕左/右侧（纵向）时，文字从上往下读还是从下往上读。
+     *
+     * 纵向任务栏的整条布局是横向画好后旋转 90° 贴上去的，旋转方向决定阅读方向：
+     * - [VerticalTextDirection.TOP_TO_BOTTOM]：顺时针旋转，起始字在上方；
+     * - [VerticalTextDirection.BOTTOM_TO_TOP]：逆时针旋转，起始字在下方。
+     *
+     * 横向任务栏上这一项不生效。
+     */
+    val verticalDirection: VerticalTextDirection = VerticalTextDirection.TOP_TO_BOTTOM,
+
     // ── 排版 ─────────────────────────────────────────────────────────────
     val fontFamily: String = DEFAULT_FONT_FAMILY,
 
@@ -328,7 +339,7 @@ data class RenderSettings(
      */
     fun geometryKey(taskbarHandle: Long, dpi: Int, taskbarHeight: Int): String =
         "$enabled|$embed|$anchor|$widthPercent|$fixedWidthDp|$layoutScalePercent|" +
-            "$xOffset|$yOffset|$dpi|$taskbarHeight|$taskbarHandle"
+            "$xOffset|$yOffset|$verticalDirection|$dpi|$taskbarHeight|$taskbarHandle"
 
     companion object {
         /**
@@ -433,8 +444,7 @@ enum class AnimationFrameRate {
     }
 }
 
-enum class ForegroundMode {
-    /** 跟随系统明暗主题 */
+enum class ForegroundMode {    /** 跟随系统明暗主题 */
     SYSTEM,
 
     /** 深色文字（浅色任务栏） */
@@ -470,6 +480,15 @@ enum class SecondaryAnchorMode {
 }
 
 enum class VizSlot { COVER_TEXT, LEFT_EDGE, RIGHT_EDGE }
+
+/** 纵向任务栏（屏幕左/右侧）上的歌词阅读方向。 */
+enum class VerticalTextDirection {
+    /** 顺时针旋转：第一个字在上方，往下读。 */
+    TOP_TO_BOTTOM,
+
+    /** 逆时针旋转：第一个字在下方，往上读。 */
+    BOTTOM_TO_TOP
+}
 
 enum class VizColorMode { THEME, GRADIENT, COVER, MONET, MONET_GRADIENT, CUSTOM }
 

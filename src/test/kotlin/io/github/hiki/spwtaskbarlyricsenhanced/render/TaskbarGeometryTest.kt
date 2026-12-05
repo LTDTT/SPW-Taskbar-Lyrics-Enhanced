@@ -66,15 +66,22 @@ class TaskbarGeometryTest {
     }
 
     @Test
-    fun `only horizontal taskbars are supported today`() {
+    fun `both orientations are supported as long as thickness is sane`() {
         assertTrue(TaskbarGeometry.isSupported(1920, 48))
         assertTrue(TaskbarGeometry.isSupported(3840, 96))
 
-        // 纵向：厚度正常，但方向不支持
-        assertFalse(TaskbarGeometry.isSupported(48, 1080))
-        assertFalse(TaskbarGeometry.isSupported(62, 1440))
+        // 纵向任务栏自 v1.4.0 起支持（整幅旋转 90°）
+        assertTrue(TaskbarGeometry.isSupported(48, 1080))
+        assertTrue(TaskbarGeometry.isSupported(62, 1440))
 
-        // 水平但厚度异常
+        // 只有厚度异常才拒绝
         assertFalse(TaskbarGeometry.isSupported(1920, 2))
+        assertFalse(TaskbarGeometry.isSupported(400, 1080))
+    }
+
+    @Test
+    fun `reading direction maps to rotation direction`() {
+        assertTrue(TaskbarGeometry.clockwiseFor(VerticalTextDirection.TOP_TO_BOTTOM))
+        assertFalse(TaskbarGeometry.clockwiseFor(VerticalTextDirection.BOTTOM_TO_TOP))
     }
 }

@@ -221,6 +221,21 @@
                                                                  ]
                                             },
                                             {
+                                                "type":  "list",
+                                                "key":  "display.verticalDirection",
+                                                "title":  "任务栏在侧边时的歌词方向",
+                                                "summary":  "仅当任务栏放在屏幕左侧或右侧时生效：从上往下读，或从下往上读",
+                                                "default_value":  "top-to-bottom",
+                                                "entries":  [
+                                                                "从上往下",
+                                                                "从下往上"
+                                                            ],
+                                                "entry_values":  [
+                                                                     "top-to-bottom",
+                                                                     "bottom-to-top"
+                                                                 ]
+                                            },
+                                            {
                                                 "type":  "switch",
                                                 "key":  "display.lowPerformance",
                                                 "title":  "低性能模式",
