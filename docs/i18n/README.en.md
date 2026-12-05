@@ -80,7 +80,7 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 - Hot-plug auto-detection; follows the player's display
 
 ### 🧩 Configuration
-- **50 settings in 7 groups (75 controls)**, every item documented; type exact values beside any slider
+- **51 settings in 12 groups (90 controls)**, split as General / Lyrics source / Window / Animation / Font / Subtitles & timing / Background / Text color / Cover / Visualizer / Secondary display / Tools; type exact values beside any slider
 - **Settings search**: instant keyword filtering
 - Instant apply: color, layout and motion changes take effect without restart
 
@@ -232,7 +232,7 @@ VizBars (gradient body + peak caps + optional glow)
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **322 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
+- **328 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
   cache tri-state, tone mapping, spectrum aggregation, config round-trips plus a **config contract test**, secondary persistence, and **renderer structural invariants**
 - GitHub Actions builds and packages on every push / PR
 

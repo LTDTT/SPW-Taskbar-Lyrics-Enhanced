@@ -113,6 +113,15 @@ private class TaskbarPane(
     /** 上一帧推进去的画面是否已经是全透明；用于完全隐藏时跳过多余的重画与推图。 */
     private var hiddenPushed = false
 
+    /** 帧耗时统计（诊断与回归用）。 */
+    private val frameStats = FrameStats()
+    private var lastStatsAtMs = 0L
+
+    /** 上一帧推上去的内容标识：相同且无动画时跳过整帧重绘。 */
+    private var lastPushedKey: String? = null
+    private var lastPushedAlpha = -1
+    private var lastPushedDy = 0.0
+
 
 
     /**
@@ -457,6 +466,8 @@ private class TaskbarPane(
                             win.setBounds(g.x, g.y, g.width, g.height)
                             // 尺寸变了 DIB 是新的，里面是空白：下一帧必须推上去
                             hiddenPushed = false
+                            lastPushedKey = null
+                            lastPushedAlpha = -1
                             statusText = paneLabel() + describeState(taskbar, g, current)
                         }
                     }
@@ -480,12 +491,27 @@ private class TaskbarPane(
                     val fadeDy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
 
                     val active = advance(update, current)
+                    // 有东西在动：换句过渡、显隐过渡、逐字扫描、频谱跳动
+                    val animating = active != null || surfaceAnimating ||
+                        (current.wordScanning && LyricsStore.playingEffective) ||
+                        (current.vizEnabled && LyricsStore.playingEffective)
                     // 已经完全不可见（透明度 0）且上一帧已经推过全透明时，
                     // 这一拍既不必重画也不必再调 UpdateLayeredWindow。
                     // 暂停 / 播放结束之后这是常态：以前每 33ms 仍会把整块画布重画一遍
                     // 再推一次图（两层 235KB 的拷贝 + 一次系统调用），纯浪费。
                     val fullyHidden = surfaceFade.hidden(nowNanos) && windowAlpha == 0
-                    if (!(fullyHidden && hiddenPushed)) {
+                    // ── 静止帧跳过 ────────────────────────────────────────
+                    // 暂停、或画面内容没变且没有任何动画时，重画一整块画布再推帧
+                    // 完全是浪费（两层 235KB 拷贝 + 一次 UpdateLayeredWindow）。
+                    // 只在「内容标识、整体透明度、淡出位移」都没变且不在动画中时跳过。
+                    val canSkip = !animating && !surfaceAnimating && !fullyHidden &&
+                        update.key != null && update.key == lastPushedKey &&
+                        windowAlpha == lastPushedAlpha &&
+                        kotlin.math.abs(fadeDy - lastPushedDy) < 0.01
+                    if (canSkip) {
+                        frameStats.recordSkip()
+                    } else if (!(fullyHidden && hiddenPushed)) {
+                        val paintStartedAt = System.nanoTime()
                         if (frame != null) {
                             lastContent = frame
                             painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
@@ -506,7 +532,11 @@ private class TaskbarPane(
                         // 整体透明度交给分层窗口自己的 SourceConstantAlpha：由 DWM 合成，
                         // 不必为了淡出去重画任何像素
                         win.pushFrame(pixelsOf(canvas), windowAlpha)
+                        frameStats.record(System.nanoTime() - paintStartedAt)
                         hiddenPushed = fullyHidden
+                        lastPushedKey = update.key
+                        lastPushedAlpha = windowAlpha
+                        lastPushedDy = fadeDy
                     }
 
                     if (introPending && frame != null) {
@@ -520,14 +550,16 @@ private class TaskbarPane(
 
                     // 过渡进行中按动画帧率走；完全看不见之后退回最省的节拍，
                     // 显示中但没有动画时走中间的省电节拍。
-                    // 逐字扫描是持续动画：不计入 animating 的话，播放中会掉进
-                    // 30fps 省电档，逐字推进肉眼可见地一顿一顿。
-                    val animating = active != null || surfaceAnimating ||
-                        (current.wordScanning && LyricsStore.playingEffective)
+                    // （animating 已在绘制前算好：逐字扫描/频谱是持续动画）
                     // 有东西在动（或者画面还亮着）才占用整机 1ms 定时器。
                     // 完全隐藏时还回去：刚启动还没播放、以及暂停淡出结束之后，
                     // 都不该继续把全系统的定时器粒度按在 1000Hz。
                     setHiResTimer(animating || !surfaceFade.hidden(nowNanos))
+                    val statsNow = System.currentTimeMillis()
+                    if (statsNow - lastStatsAtMs >= 5_000L) {
+                        lastStatsAtMs = statsNow
+                        Diag.mark("frame.perf", frameStats.summary())
+                    }
                     val budget = when {
                         // 帧率档位由设置决定；低性能模式在 effectiveFrameRate 里再封顶 30fps
                         animating -> 1_000_000_000L / current.effectiveFrameRate(refreshHz)

@@ -1,7 +1,7 @@
 {
   "configs": [
     {
-      "title": "通用（位置、歌词来源与工具）",
+      "title": "通用（启动与位置）",
       "config": "general.json",
       "preferences": [
         {
@@ -48,37 +48,6 @@
           "default_value": true
         },
         {
-          "type": "list",
-          "key": "general.lyricSource",
-          "title": "歌词来源优先级",
-          "summary": "先读内嵌标签还是先读同目录 .lrc；内嵌歌词不准时切成「同名 .lrc 优先」",
-          "default_value": "auto",
-          "entries": [
-            "自动（内嵌优先）",
-            "同名 .lrc 优先",
-            "只用内嵌"
-          ],
-          "entry_values": [
-            "auto",
-            "sidecar-first",
-            "embedded-only"
-          ]
-        },
-        {
-          "type": "button",
-          "title": "给当前歌曲选择歌词文件",
-          "summary": "优先级最高，压过内嵌标签与同名 .lrc；内嵌歌词时间轴写错时用这个补救",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.chooseLyricFile"
-        },
-        {
-          "type": "button",
-          "title": "清除本曲手动歌词",
-          "summary": "删掉这首歌的手动歌词文件记录，回到内嵌 / 同名 .lrc",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearLyricFile"
-        },
-        {
           "type": "switch",
           "key": "general.showNoLyricsHint",
           "title": "无歌词时显示提示",
@@ -116,67 +85,48 @@
           "title": "垂直微调（像素）：手动输入数值",
           "summary": "歌词整体上下微调，负数向上",
           "default_value": "0"
-        },
-        {
-          "type": "button",
-          "title": "重启任务栏歌词",
-          "summary": "强制重建窗口，用于排查显示异常",
-          "arrow_type": "arrow",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.restartRenderer"
-        },
-        {
-          "type": "button",
-          "title": "显示当前状态",
-          "summary": "提示显示位置、字号与歌词来源",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.showStatus"
-        },
-        {
-          "type": "button",
-          "title": "复制诊断信息",
-          "summary": "把当前状态与最近的事件时序复制到剪贴板（只读内存，不落盘、不上传）。反馈切歌卡顿这类问题时请附带它",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.copyDiagnostics"
-        },
-        {
-          "type": "button",
-          "title": "复制当前歌词",
-          "summary": "按 LRC 格式复制到剪贴板（带时间戳；双语会写成同时间戳的两行），方便分享或存成 .lrc",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.copyLyrics"
-        },
-        {
-          "type": "button",
-          "title": "搜索设置（可在此直接修改）",
-          "summary": "按关键词找人话，找到后可直接改；改完立即生效，不用回设置页翻",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.ui.SettingsSearchDialog.open"
-        },
-        {
-          "type": "button",
-          "title": "导出设置备份",
-          "summary": "把七组设置导出成一份纯文本，换机器/重装后可恢复",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.exportSettings"
-        },
-        {
-          "type": "button",
-          "title": "从备份恢复设置",
-          "summary": "选择一份导出的文本备份，覆盖当前七组设置（会先确认）",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.importSettings"
-        },
-        {
-          "type": "button",
-          "title": "重置所有设置",
-          "summary": "把全部七组设置写回默认值，立即生效、不可撤销；重置后请关闭本页再打开（本页继续调整会把旧值写回）",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.resetToDefaults"
         }
       ]
     },
     {
-      "title": "显示（窗口尺寸与动画）",
+      "title": "歌词来源（内嵌 / lrc / 手动文件）",
+      "config": "general.json",
+      "preferences": [
+        {
+          "type": "list",
+          "key": "general.lyricSource",
+          "title": "歌词来源优先级",
+          "summary": "先读内嵌标签还是先读同目录 .lrc；内嵌歌词不准时切成「同名 .lrc 优先」",
+          "default_value": "auto",
+          "entries": [
+            "自动（内嵌优先）",
+            "同名 .lrc 优先",
+            "只用内嵌"
+          ],
+          "entry_values": [
+            "auto",
+            "sidecar-first",
+            "embedded-only"
+          ]
+        },
+        {
+          "type": "button",
+          "title": "给当前歌曲选择歌词文件",
+          "summary": "优先级最高，压过内嵌标签与同名 .lrc；内嵌歌词时间轴写错时用这个补救",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.chooseLyricFile"
+        },
+        {
+          "type": "button",
+          "title": "清除本曲手动歌词",
+          "summary": "删掉这首歌的手动歌词文件记录，回到内嵌 / 同名 .lrc",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearLyricFile"
+        }
+      ]
+    },
+    {
+      "title": "窗口与布局",
       "config": "display.json",
       "preferences": [
         {
@@ -245,12 +195,18 @@
             "translation",
             "auto"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "title": "动画与性能",
+      "config": "display.json",
+      "preferences": [
         {
           "type": "list",
           "key": "display.frameRate",
           "title": "动画帧率",
-          "summary": "换句滚动、淡入淡出的帧率上限；「低性能模式」会把上限压到 30fps",
+          "summary": "换句滚动、逐字扫描、频谱动画的帧率上限；「低性能模式」会把上限压到 30fps",
           "default_value": "auto",
           "entries": [
             "自动（跟随屏幕）",
@@ -269,13 +225,13 @@
           "type": "switch",
           "key": "display.lowPerformance",
           "title": "低性能模式",
-          "summary": "一键降低动效开销：帧率封顶 30fps、背景收缩不做平滑、封面换图不淡化、换句动画简化；文字与排版不变",
+          "summary": "一键降低动效开销：帧率封顶 30fps、背景收缩与封面取色不做平滑、封面换图不淡化、省略号光晕与频谱辉光不画；文字与排版不变",
           "default_value": false
         }
       ]
     },
     {
-      "title": "排版（字体、字幕与时间）",
+      "title": "字体",
       "config": "typography.json",
       "preferences": [
         {
@@ -340,7 +296,13 @@
             "center",
             "right"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "title": "字幕与时间（逐字 / 罗马音 / 偏移）",
+      "config": "typography.json",
+      "preferences": [
         {
           "type": "switch",
           "key": "typography.wordScanning",
@@ -426,7 +388,7 @@
       ]
     },
     {
-      "title": "外观（背景与颜色）",
+      "title": "背景",
       "config": "appearance.json",
       "preferences": [
         {
@@ -520,14 +482,13 @@
           "title": "显示边框",
           "default_value": false,
           "summary": "在背景胶囊边缘描一圈细边"
-        },
-        {
-          "type": "switch",
-          "key": "appearance.showTextShadow",
-          "title": "文字阴影",
-          "default_value": true,
-          "summary": "原版同款阴影，浅色背景下提升可读性"
-        },
+        }
+      ]
+    },
+    {
+      "title": "文字颜色与阴影",
+      "config": "appearance.json",
+      "preferences": [
         {
           "type": "list",
           "key": "appearance.foregroundMode",
@@ -557,6 +518,13 @@
           "title": "自定义文字颜色",
           "summary": "仅文字颜色=自定义时生效",
           "default_value": "#FFFFFF"
+        },
+        {
+          "type": "switch",
+          "key": "appearance.showTextShadow",
+          "title": "文字阴影",
+          "default_value": true,
+          "summary": "原版同款阴影，浅色背景下提升可读性"
         }
       ]
     },
@@ -789,14 +757,14 @@
           "type": "switch",
           "key": "viz.glow",
           "title": "辉光效果",
-          "summary": "每根频谱柱带柔光（默认关，扁平干净）",
+          "summary": "频谱柱/波形带柔光；低性能模式下不绘制",
           "default_value": false
         },
         {
           "type": "switch",
           "key": "viz.peakCaps",
           "title": "峰值帽",
-          "summary": "柱顶细亮片：即时跟峰、按重力慢慢回落。只对「经典柱状」生效（胶囊/圆点/波形不画）",
+          "summary": "柱顶细亮片：即时跟峰、按重力回落。只对「经典柱状」生效",
           "default_value": true
         }
       ]
@@ -862,6 +830,68 @@
           "title": "副屏垂直微调（像素）：手动输入数值",
           "summary": "仅作用于副屏",
           "default_value": "0"
+        }
+      ]
+    },
+    {
+      "title": "工具与备份",
+      "config": "tools.json",
+      "preferences": [
+        {
+          "type": "button",
+          "title": "重启任务栏歌词",
+          "summary": "强制重建窗口，用于排查显示异常",
+          "arrow_type": "arrow",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.restartRenderer"
+        },
+        {
+          "type": "button",
+          "title": "显示当前状态",
+          "summary": "提示显示位置、字号与歌词来源",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.showStatus"
+        },
+        {
+          "type": "button",
+          "title": "复制诊断信息",
+          "summary": "把当前状态与最近的事件时序复制到剪贴板（只读内存，不落盘、不上传）。反馈切歌卡顿这类问题时请附带它",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.copyDiagnostics"
+        },
+        {
+          "type": "button",
+          "title": "复制当前歌词",
+          "summary": "按 LRC 格式复制到剪贴板（带时间戳；双语会写成同时间戳的两行），方便分享或存成 .lrc",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.copyLyrics"
+        },
+        {
+          "type": "button",
+          "title": "搜索设置（可在此直接修改）",
+          "summary": "按关键词找人话，找到后可直接改；改完立即生效，不用回设置页翻",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.ui.SettingsSearchDialog.open"
+        },
+        {
+          "type": "button",
+          "title": "导出设置备份",
+          "summary": "把七组设置导出成一份纯文本，换机器/重装后可恢复",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.exportSettings"
+        },
+        {
+          "type": "button",
+          "title": "从备份恢复设置",
+          "summary": "选择一份导出的文本备份，覆盖当前七组设置（会先确认）",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.importSettings"
+        },
+        {
+          "type": "button",
+          "title": "重置所有设置",
+          "summary": "把全部七组设置写回默认值，立即生效、不可撤销；重置后请关闭本页再打开（本页继续调整会把旧值写回）",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.resetToDefaults"
         }
       ]
     }

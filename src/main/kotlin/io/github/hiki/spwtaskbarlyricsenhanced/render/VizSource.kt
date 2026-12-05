@@ -124,6 +124,14 @@ object VizBars {
     private val peaks = FloatArray(9)
     private var peakNanos = 0L
 
+    // ── 每帧复用的绘制对象：频谱是持续动画，避免每帧 new 一堆几何体 ──
+    private val wavePoints = Array(9) { java.awt.geom.Point2D.Double() }
+    private val waveCurve = java.awt.geom.Path2D.Double()
+    private val waveFill = java.awt.geom.Path2D.Double()
+
+    /** 提亮色缓存（key = 原色 rgb），避免每帧为每根柱子 new Color。 */
+    private val brighterCache = HashMap<Int, Color>()
+
     /** 整组宽度（布局占位用），与 [paint] 的实际绘制跨度一致。 */
     fun width(h: Double, sizePercent: Int, bars: Int = 4): Double {
         val n = bars.coerceIn(1, 9)
@@ -178,20 +186,22 @@ object VizBars {
                     val pts = ArrayList<java.awt.geom.Point2D.Double>(n)
                     for (i in 0 until n) {
                         val lv = levels[i].coerceIn(0f, 1f)
-                        val px = x0 + i * pitch + barWUsed / 2.0
-                        val py = cy - lv * maxH / 2.0
-                        pts.add(java.awt.geom.Point2D.Double(px, py))
+                        val point = wavePoints[i]
+                        point.x = x0 + i * pitch + barWUsed / 2.0
+                        point.y = cy - lv * maxH / 2.0
+                        pts.add(point)
                     }
                     if (pts.size >= 2) {
-                        val curve = smoothPath(pts)
-                        val fill = java.awt.geom.Path2D.Double(curve)
-                        fill.lineTo(pts.last().x, cy + maxH / 2.0)
-                        fill.lineTo(pts[0].x, cy + maxH / 2.0)
-                        fill.closePath()
+                        val curve = smoothPath(pts, waveCurve)
+                        waveFill.reset()
+                        waveFill.append(curve, false)
+                        waveFill.lineTo(pts.last().x, cy + maxH / 2.0)
+                        waveFill.lineTo(pts[0].x, cy + maxH / 2.0)
+                        waveFill.closePath()
                         g.color = Color(c.red, c.green, c.blue, 46)
-                        g.fill(fill)
+                        g.fill(waveFill)
 
-                        if (s.vizGlow) {
+                        if (s.vizGlow && !s.lowPerformance) {
                             g.color = Color(c.red, c.green, c.blue, 60)
                             g.stroke = java.awt.BasicStroke(
                                 (5.0 * sc).toFloat(),
@@ -355,8 +365,11 @@ object VizBars {
      *
      * 4 个点时二次贝塞尔仍显棱角；这里每段再采样 12 个点，端点夹紧不甩出去。
      */
-    private fun smoothPath(points: List<java.awt.geom.Point2D.Double>): java.awt.geom.Path2D.Double {
-        val path = java.awt.geom.Path2D.Double()
+    private fun smoothPath(
+        points: List<java.awt.geom.Point2D.Double>,
+        path: java.awt.geom.Path2D.Double
+    ): java.awt.geom.Path2D.Double {
+        path.reset()
         if (points.isEmpty()) return path
         path.moveTo(points[0].x, points[0].y)
         val n = points.size
@@ -390,12 +403,17 @@ object VizBars {
     /** 向白提亮 t（0..1）。 */
     private fun brighter(c: Color, t: Float): Color {
         val f = t.coerceIn(0f, 1f)
-        return Color(
+        val key = (c.rgb shl 8) or (f * 255).toInt()
+        brighterCache[key]?.let { return it }
+        val out = Color(
             (c.red + (255 - c.red) * f).toInt(),
             (c.green + (255 - c.green) * f).toInt(),
             (c.blue + (255 - c.blue) * f).toInt(),
             c.alpha
         )
+        if (brighterCache.size > 64) brighterCache.clear()
+        brighterCache[key] = out
+        return out
     }
 
     /**

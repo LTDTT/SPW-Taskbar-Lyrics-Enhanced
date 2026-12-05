@@ -193,6 +193,13 @@ class LyricsPainter {
     private var maskGradA = 0
     private var maskGradB = 0
 
+    // 省略号的点宽/总宽按字体缓存：每帧都 stringWidth 是白费
+    private var ellipsisFontSrc: Font? = null
+    private var ellipsisFullW = 0
+    private var ellipsisDotW = 0
+    private var haloFontSrc: Font? = null
+    private var haloFontCached: Font? = null
+
     private var accentFrom: Color? = null
     private var accentTweenTarget: Color? = null
     private var accentStartNanos = 0L
@@ -201,8 +208,13 @@ class LyricsPainter {
      * 封面取色的过渡：换歌时颜色在约 420ms 内平滑过渡，
      * 而不是"啪"一下换成新歌的主色。
      */
-    private fun animatedAccent(cover: BufferedImage?, nowNanos: Long): Color? {
+    private fun animatedAccent(cover: BufferedImage?, nowNanos: Long, s: RenderSettings): Color? {
         val target = coverAccent(cover)
+        if (s.lowPerformance) {
+            accentFrom = target
+            accentTweenTarget = target
+            return target
+        }
         if (target != accentTweenTarget) {
             accentFrom = currentAccent(nowNanos) ?: target
             accentTweenTarget = target
@@ -479,7 +491,7 @@ class LyricsPainter {
             if (vizOn) {
                 VizBars.paint(
                     g, vizX, boxTop, vizW, boxH,
-                    VizLevels.levels(s), s, animatedAccent(frame.cover, nowNanos),
+                    VizLevels.levels(s), s, animatedAccent(frame.cover, nowNanos, s),
                     accentTones
                 )
             }
@@ -545,7 +557,7 @@ class LyricsPainter {
                     g, frame, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, null, 1.0,
                     scanFraction(s, frame, nowNanos)
                 )
-                rows += ellipsisRows(g, frame, geo, mainFont, null, 1.0)
+                rows += ellipsisRows(g, frame, geo, mainFont, s, null, 1.0)
                 if (secondLine != null) {
                     val sgeo = rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
                     rows += secondRow(sgeo, secondFont, secondLineAlpha(frame.secondKind), null)
@@ -690,7 +702,7 @@ class LyricsPainter {
                 g, f, s, mainFontUsed, romajiFont, mgeo, textLeft, mainTextRight,
                 romajiRestY, dy, opacity
             )
-            rows += ellipsisRows(g, f, mgeo, mainFontUsed, dy, opacity)
+            rows += ellipsisRows(g, f, mgeo, mainFontUsed, s, dy, opacity)
         }
 
         fun emitTranslation(f: LyricsFrame, dy: AffineTransform?, opacity: Double) {
@@ -1056,16 +1068,20 @@ class LyricsPainter {
         frame: LyricsFrame,
         geo: RowGeo,
         font: Font,
+        s: RenderSettings,
         transform: AffineTransform?,
         opacity: Double
     ): List<Row> {
         if (!geo.ellipsized) return emptyList()
-        g.font = font
-        val fm = g.fontMetrics
-        // 用「…」的总宽划出三个点各自的中心，再用「.」逐点绘制：
-        // 这样每个点能有独立亮度，而不是整个省略号一起变。
-        val ellipsisW = fm.stringWidth("…").coerceAtLeast(3)
-        val dotW = fm.stringWidth(".").coerceAtLeast(1)
+        if (ellipsisFontSrc !== font) {
+            g.font = font
+            val fm = g.fontMetrics
+            ellipsisFontSrc = font
+            ellipsisFullW = fm.stringWidth("…").coerceAtLeast(3)
+            ellipsisDotW = fm.stringWidth(".").coerceAtLeast(1)
+        }
+        val ellipsisW = ellipsisFullW
+        val dotW = ellipsisDotW
         val left = geo.left + geo.width - ellipsisW
         val phase = ellipsisTailPhase(frame, geo)
         val rows = ArrayList<Row>(3)
@@ -1076,19 +1092,20 @@ class LyricsPainter {
             // 常暗基线 0.42，随进度点亮到 1.0
             val alpha = (0.42 + 0.58 * level) * opacity
             rows += Row(".", font, dotLeft, geo.baseline, dotW, alpha, null, 0.0, 0.0, transform, 1.0)
-            // 刚点亮的一瞬间给一点微光 + 上浮回落的弹跳，避免只是"变亮"而已
-            if (phase != null) {
+            // 刚点亮的一瞬间给一点微光 + 上浮回落的弹跳（低性能模式直接跳过）
+            if (phase != null && !s.lowPerformance) {
                 val since = phase - (dot + 1) / 3.0
                 if (since in 0.0..haloWindow) {
                     val k = (since / haloWindow).coerceIn(0.0, 1.0)
-                    val haloFont = font.deriveFont(font.size * 1.8f)
-                    g.font = haloFont
-                    val haloW = g.fontMetrics.stringWidth(".").coerceAtLeast(1)
-                    g.font = font
-                    val haloX = (centerX - haloW / 2.0).toInt()
+                    if (haloFontSrc !== font) {
+                        haloFontSrc = font
+                        haloFontCached = font.deriveFont(font.size * 1.8f)
+                    }
+                    val haloFont = haloFontCached!!
+                    val haloX = (centerX - dotW / 2.0).toInt()
                     val bounce = (3.0 * (1.0 - k)).toInt()
                     rows += Row(
-                        ".", haloFont, haloX, geo.baseline - bounce, haloW,
+                        ".", haloFont, haloX, geo.baseline - bounce, dotW,
                         0.32 * (1.0 - k) * opacity, null, 0.0, 0.0, transform, 1.0
                     )
                 }
