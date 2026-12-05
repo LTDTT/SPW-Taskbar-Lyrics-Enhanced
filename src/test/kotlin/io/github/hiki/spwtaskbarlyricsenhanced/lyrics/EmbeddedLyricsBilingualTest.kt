@@ -105,7 +105,8 @@ class EmbeddedLyricsBilingualTest {
 
     @Test
     fun `misaligned timestamps are not merged`() {
-        val shifted = translation.replace("[00:05.50]", "[00:05.75]")
+        // v1.4.2 起 500ms 以内的偏差会合并（见 LyricsMerge），这里故意超出容差
+        val shifted = translation.replace("[00:05.50]", "[00:07.10]")
         val f = flacWithComments(listOf("LYRICS" to original, "UNSYNCEDLYRICS" to shifted))
         val raw = EmbeddedLyrics.read(f)!!
         val lines = LrcParser.parse(raw)

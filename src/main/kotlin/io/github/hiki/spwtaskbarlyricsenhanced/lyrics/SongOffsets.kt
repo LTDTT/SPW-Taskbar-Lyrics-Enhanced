@@ -79,6 +79,14 @@ object SongOffsets {
 
     fun count(): Int = synchronized(lock) { entries.size }
 
+    /** 清空全部记录（设置页「清除全部专属偏移」）。 */
+    fun clearAll() {
+        synchronized(lock) {
+            entries.clear()
+            save()
+        }
+    }
+
     /** 测试用：清空内存与文件指针。 */
     internal fun resetForTest() {
         synchronized(lock) {

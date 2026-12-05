@@ -112,6 +112,11 @@ enum class Str(val zhCN: String, val zhTW: String, val en: String) {
         "Cleared this song's offset; it follows the global setting again"
     ),
     OFFSET_NO_SONG("还没开始播放，无法记录偏移", "還沒開始播放，無法記錄偏移", "Nothing is playing yet"),
+    OFFSET_ALL_CLEARED(
+        "已清除全部 {0} 首歌的专属偏移",
+        "已清除全部 {0} 首歌的專屬偏移",
+        "Cleared the per-song offsets of all {0} songs"
+    ),
     DIAG_COPIED(
         "诊断信息已复制到剪贴板（只读内存，不落盘、不上传）",
         "診斷資訊已複製到剪貼簿（唯讀記憶體，不落盤、不上傳）",

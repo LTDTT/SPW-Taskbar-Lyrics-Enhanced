@@ -6,6 +6,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.AppLanguage
 import io.github.hiki.spwtaskbarlyricsenhanced.I18n
 import io.github.hiki.spwtaskbarlyricsenhanced.WindowsA11y
 import io.github.hiki.spwtaskbarlyricsenhanced.Str
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricSourcePreference
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
 import io.github.hiki.spwtaskbarlyricsenhanced.render.AnimationFrameRate
 import io.github.hiki.spwtaskbarlyricsenhanced.render.CoverSide
@@ -141,6 +142,13 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         anchor = enumOf(general.get(KEY_ANCHOR, DEFAULT_ANCHOR), TaskbarAnchor.CENTER),
         autoHideWhenNoPlayback = general.get(KEY_AUTO_HIDE, true),
         showNoLyricsHint = general.get(KEY_NO_LYRICS_HINT, true),
+        // 歌词来源优先级：同步给 LyricsStore，解析时按它决定先读内嵌还是先读 .lrc
+        lyricSourcePreference = enumOf(
+            general.get(KEY_LYRIC_SOURCE, "auto").replace("-", "_"),
+            LyricSourcePreference.AUTO
+        ).also {
+            if (LyricsStore.lyricSourcePreference != it) LyricsStore.lyricSourcePreference = it
+        },
         language = AppLanguage.of(general.get(KEY_LANGUAGE, "system")),
         // 淡入淡出 / 换行滚动 / 动画帧率不再作为开关暴露给用户，固定用默认值（开 / 自动）。
         // 不删 RenderSettings 里对应的字段：渲染器还按它分支，留常量比散落魔法值清楚。
@@ -404,6 +412,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_ANCHOR to d.anchor.name.lowercase(),
                 KEY_AUTO_HIDE to d.autoHideWhenNoPlayback,
                 KEY_NO_LYRICS_HINT to d.showNoLyricsHint,
+                KEY_LYRIC_SOURCE to "auto",
                 // 语言以前漏了：点「还原默认设置」之后语言保持不变，提示却说全重置了
                 KEY_LANGUAGE to d.language.value,
                 KEY_X_OFFSET to d.xOffset,
@@ -666,6 +675,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val LEGACY_ANCHOR_WIDEST = "widest"
         private const val KEY_AUTO_HIDE = "general.autoHideWhenNoPlayback"
         private const val KEY_NO_LYRICS_HINT = "general.showNoLyricsHint"
+        private const val KEY_LYRIC_SOURCE = "general.lyricSource"
         private const val KEY_X_OFFSET = "general.xOffset"
         private const val KEY_Y_OFFSET = "general.yOffset"
 

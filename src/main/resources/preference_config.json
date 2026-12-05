@@ -48,6 +48,23 @@
                                                 "default_value":  true
                                             },
                                             {
+                                                "type":  "list",
+                                                "key":  "general.lyricSource",
+                                                "title":  "歌词来源优先级",
+                                                "summary":  "先读内嵌标签，还是先读同目录的 .lrc；内嵌歌词不准时可以换成 lrc 优先",
+                                                "default_value":  "auto",
+                                                "entries":  [
+                                                                "自动（内嵌优先）",
+                                                                "同名 .lrc 优先",
+                                                                "只用内嵌"
+                                                            ],
+                                                "entry_values":  [
+                                                                     "auto",
+                                                                     "sidecar-first",
+                                                                     "embedded-only"
+                                                                 ]
+                                            },
+                                            {
                                                 "type":  "switch",
                                                 "key":  "general.showNoLyricsHint",
                                                 "title":  "无歌词时显示提示",
@@ -332,6 +349,13 @@
                                                 "summary":  "以后再由这首歌切回来会自动套用这个偏移；本曲有记录时以记录为准，不再叠加全局偏移",
                                                 "arrow_type":  "none",
                                                 "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.rememberSongOffset"
+                                            },
+                                            {
+                                                "type":  "button",
+                                                "title":  "清除全部专属偏移",
+                                                "summary":  "删掉所有歌曲记住的偏移（不影响全局「歌词偏移」）",
+                                                "arrow_type":  "none",
+                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearAllSongOffsets"
                                             },
                                             {
                                                 "type":  "button",

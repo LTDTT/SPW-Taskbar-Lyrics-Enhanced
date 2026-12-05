@@ -98,6 +98,17 @@ class PluginActions {
             )
         }
 
+        /** 清掉所有歌曲的专属偏移。 */
+        @JvmStatic
+        fun clearAllSongOffsets() {
+            val count = SongOffsets.count()
+            SongOffsets.clearAll()
+            WorkshopApi.ui.toast(
+                I18n.t(Str.OFFSET_ALL_CLEARED, count),
+                WorkshopApi.Ui.ToastType.Success
+            )
+        }
+
         /** 清掉这首歌的专属偏移，回到全局设置。 */
         @JvmStatic
         fun clearSongOffset() {

@@ -728,35 +728,32 @@ object LyricsStore {
     @Volatile
     var adaptiveWordTiming: Boolean = true
 
+    /** 歌词来源优先级（设置项 general.lyricSource）。 */
+    @Volatile
+    var lyricSourcePreference: LyricSourcePreference = LyricSourcePreference.AUTO
+
     private class ParseResult(val lines: List<LyricLine>, val origin: LyricsOrigin)
 
     private fun parseFrom(audioFile: File): ParseResult {
-        // 1) 内嵌标签
-        try {
-            val embedded = EmbeddedLyrics.read(audioFile)
-            if (!embedded.isNullOrBlank()) {
-                val lines = LrcParser.parse(embedded, adaptiveTempo = adaptiveWordTiming)
-                if (lines.isNotEmpty()) {
-                    return ParseResult(lines, LyricsOrigin.EMBEDDED)
+        // 按用户选的优先级依次尝试：内嵌标签 / 同名 .lrc。
+        // 某一种读失败或解析出空结果就换下一种，都不行才交给累加兜底。
+        for (origin in lyricSourcePreference.order()) {
+            try {
+                val raw = when (origin) {
+                    LyricsOrigin.EMBEDDED -> EmbeddedLyrics.read(audioFile)
+                    LyricsOrigin.SIDECAR -> EmbeddedLyrics.readSidecar(audioFile)
+                    else -> null
                 }
-            }
-        } catch (_: Throwable) {
-            // 解析失败继续尝试下一种来源
-        }
-
-        // 2) 同目录 .lrc（实测本机为 0，保留作兜底）
-        try {
-            val sidecar = EmbeddedLyrics.readSidecar(audioFile)
-            if (!sidecar.isNullOrBlank()) {
-                val lines = LrcParser.parse(sidecar, adaptiveTempo = adaptiveWordTiming)
-                if (lines.isNotEmpty()) {
-                    return ParseResult(lines, LyricsOrigin.SIDECAR)
+                if (!raw.isNullOrBlank()) {
+                    val lines = LrcParser.parse(raw, adaptiveTempo = adaptiveWordTiming)
+                    if (lines.isNotEmpty()) {
+                        return ParseResult(lines, origin)
+                    }
                 }
+            } catch (_: Throwable) {
+                // 解析失败继续尝试下一种来源
             }
-        } catch (_: Throwable) {
         }
-
-        // 3) 都没有 → 交给累加兜底
         return ParseResult(emptyList(), LyricsOrigin.NONE)
     }
 

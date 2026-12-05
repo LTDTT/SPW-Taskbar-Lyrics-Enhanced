@@ -1,6 +1,7 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.render
 
 import io.github.hiki.spwtaskbarlyricsenhanced.AppLanguage
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricSourcePreference
 
 /**
  * 渲染设置的**不可变快照**。
@@ -157,6 +158,16 @@ data class RenderSettings(
     /** 歌词时间偏移，毫秒。负=提前，正=延后。 */
     /** 歌词偏移（逐字节奏自适应开启时不生效，见 [effectiveLyricOffsetMs]）。 */
     val lyricOffsetMs: Int = 0,
+
+    /**
+     * 歌词来源优先级（内嵌标签 / 同名 .lrc 谁先）。
+     *
+     * 渲染器不直接用它——解析发生在 [io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore]
+     * 的 IO 线程上，那里读的是同一个枚举的 volatile 副本（由 snapshot 同步）。
+     * 放在这里是为了让设置有一份统一的快照，诊断输出也能带上。
+     */
+    val lyricSourcePreference: LyricSourcePreference =
+        LyricSourcePreference.AUTO,
 
     // ── 外观 ─────────────────────────────────────────────────────────────
     val foregroundMode: ForegroundMode = ForegroundMode.SYSTEM,

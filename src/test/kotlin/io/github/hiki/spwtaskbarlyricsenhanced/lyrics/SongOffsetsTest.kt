@@ -79,6 +79,18 @@ class SongOffsetsTest {
     }
 
     @Test
+    fun `clearAll drops every record`() {
+        SongOffsets.put("a", 100)
+        SongOffsets.put("b", -50)
+        assertEquals(2, SongOffsets.count())
+
+        SongOffsets.clearAll()
+        assertEquals(0, SongOffsets.count())
+        assertNull(SongOffsets.get("a"))
+        assertNull(SongOffsets.get("b"))
+    }
+
+    @Test
     fun `blank keys are ignored`() {
         SongOffsets.put("   ", 100)
         assertEquals(0, SongOffsets.count())
