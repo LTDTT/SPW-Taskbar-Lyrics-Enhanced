@@ -34,6 +34,16 @@ internal object TtmlParser {
     private val ANY_TAG = Regex("""<[^>]*>""")
     private val TAG_OR_BR = Regex("""<[^>]*>""")
     private val WHITESPACE = Regex("""\s+""")
+    /** TTML2 的注音：`<ruby>基准<rt>注音</rt></ruby>`。 */
+    private val RUBY_BLOCK = Regex(
+        """<ruby\b[^>]*>(.*?)</ruby\s*>""",
+        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+    )
+    private val RT_BLOCK = Regex(
+        """<rt\b[^>]*>(.*?)</rt\s*>""",
+        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+    )
+
     private val CLOCK = Regex("""^(?:(\d+):)?(\d{1,3}):(\d{1,2})(?:[.,](\d{1,6}))?$""")
     private val OFFSET = Regex("""^(-?\d+(?:[.,]\d+)?)\s*(h|m|s|ms|f|t)?$""", RegexOption.IGNORE_CASE)
 
@@ -77,14 +87,25 @@ internal object TtmlParser {
                 cursor = span.range.last + 1
 
                 val sAttrs = attributes(span.groupValues[1])
-                val spanText = normalize(unescape(stripTags(span.groupValues[2])))
+                val inner = span.groupValues[2]
+                // 注音有两种写法：<ruby>漢<rt>かん</rt></ruby>，或 ttm:ruby="かん" 属性。
+                // 正文只取基准文本，注音单独存进单元里（渲染端直接用它转罗马音）。
+                val ruby = rubyOf(inner) ?: sAttrs["ttm:ruby"]?.trim()?.takeIf { it.isNotEmpty() }
+                val spanText = normalize(unescape(stripTags(stripRuby(inner))))
                 if (spanText.isEmpty()) continue
                 // 追加时**不做 trim**：<span> world</span> 的前导空格是内容的一部分
-                appendRun(textParts, unescape(stripTags(span.groupValues[2])), outsideSpan = false)
+                appendRun(textParts, unescape(stripRuby(inner)), outsideSpan = false)
 
                 val sBegin = parseTime(sAttrs["begin"]) ?: begin
                 val sEnd = parseTime(sAttrs["end"]) ?: parseTime(sAttrs["dur"])?.let { sBegin + it } ?: -1L
-                cells.add(LyricCell(sBegin, if (sEnd > sBegin) sEnd else sBegin, spanText))
+                cells.add(
+                    LyricCell(
+                        sBegin,
+                        if (sEnd > sBegin) sEnd else sBegin,
+                        spanText,
+                        ruby?.let { unescape(ANY_TAG.replace(it, "")).trim() }?.takeIf { it.isNotEmpty() }
+                    )
+                )
             }
             appendRun(textParts, body.substring(cursor), outsideSpan = true)
 
@@ -128,10 +149,48 @@ internal object TtmlParser {
      */
     private fun appendRun(sb: StringBuilder, raw: String, outsideSpan: Boolean) {
         if (raw.isEmpty()) return
-        val decoded = unescape(raw.replace("<br/>", " ").replace("<br />", " "))
-            .replace(TAG_OR_BR, " ")
+        val decoded = unescape(
+            stripRuby(raw.replace("<br/>", " ").replace("<br />", " "))
+        ).replace(TAG_OR_BR, " ")
         if (outsideSpan && decoded.isBlank()) return
         sb.append(decoded.replace(WHITESPACE, " "))
+    }
+
+    /**
+     * 把 `<ruby>基准<rt>注音</rt></ruby>` 还原成只有基准文本。
+     *
+     * `<rt>` 里的内容不能在正文里重复出现，否则会显示成「漢かん」这种双份。
+     */
+    private fun stripRuby(raw: String): String {
+        if (!raw.contains("<ruby", ignoreCase = true) && !raw.contains("<rt", ignoreCase = true)) {
+            return raw
+        }
+        var out = raw
+        for (m in RUBY_BLOCK.findAll(raw)) {
+            out = out.replace(m.value, RT_BLOCK.replace(m.groupValues[1], ""))
+        }
+        return RT_BLOCK.replace(out, "")
+    }
+
+    /** 取出一段 TTML 里的注音文本（多个注音按顺序拼接）。 */
+    private fun rubyOf(raw: String): String? {
+        if (!raw.contains("<ruby", ignoreCase = true) && !raw.contains("<rt", ignoreCase = true)) {
+            return null
+        }
+        val parts = ArrayList<String>()
+        for (m in RUBY_BLOCK.findAll(raw)) {
+            for (rt in RT_BLOCK.findAll(m.groupValues[1])) {
+                val text = unescape(ANY_TAG.replace(rt.groupValues[1], "")).trim()
+                if (text.isNotEmpty()) parts.add(text)
+            }
+        }
+        if (parts.isEmpty()) {
+            for (rt in RT_BLOCK.findAll(raw)) {
+                val text = unescape(ANY_TAG.replace(rt.groupValues[1], "")).trim()
+                if (text.isNotEmpty()) parts.add(text)
+            }
+        }
+        return parts.joinToString("").takeIf { it.isNotEmpty() }
     }
 
     private fun normalize(raw: String): String = raw.replace(WHITESPACE, " ").trim()

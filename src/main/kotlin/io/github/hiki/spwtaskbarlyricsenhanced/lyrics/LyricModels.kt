@@ -14,8 +14,18 @@ data class LyricSong(
     val path: String
 )
 
-/** 逐字单元。没有真实字级数据时由 [SyllableSynthesizer] 合成。 */
-data class LyricCell(val startMs: Long, val endMs: Long, val text: String)
+/**
+ * 逐字单元。没有真实字级数据时由 [SyllableSynthesizer] 合成。
+ *
+ * @param ruby 注音（TTML 的 `<ruby><rt>` 或 `ttm:ruby` 属性），没有就是 null。
+ *   有它时罗马音直接用它转写，比查用户词典更准。
+ */
+data class LyricCell(
+    val startMs: Long,
+    val endMs: Long,
+    val text: String,
+    val ruby: String? = null
+)
 
 data class LyricLine(
     val startMs: Long,

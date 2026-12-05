@@ -186,15 +186,24 @@ object LyricLineSelector {
 
     private fun computeRomaji(line: LyricLine, mode: RomajiMode): Pair<String, List<LyricCell>>? {
         // 有用户词典时，汉字也能注音：先用词典把查得到的词换成读音，再转罗马音
+        // 优先级：歌词自带的注音（TTML ruby）> 用户词典 > 假名直转
+        val hasRuby = line.cells.any { !it.ruby.isNullOrBlank() }
         val hasDictionary = KanjiReadings.hasAnyIn(line.text)
-        if (!Romaji.hasKana(line.text) && !hasDictionary) return null
-        val annotated = if (hasDictionary) KanjiReadings.annotate(line.text) else line.text
+        if (!Romaji.hasKana(line.text) && !hasDictionary && !hasRuby) return null
+        val annotated = when {
+            hasRuby -> line.cells.joinToString("") { cell ->
+                cell.ruby?.takeIf { it.isNotBlank() } ?: cell.text
+            }
+            hasDictionary -> KanjiReadings.annotate(line.text)
+            else -> line.text
+        }
         val text = Romaji.convertCached(annotated).trim()
         if (text.isEmpty()) return null
         // 注音是**按字对齐**的：保留与原文 cells 一一对应的关系（长度相同）。
         // 单元里查不到读音的汉字留空——宁可不标，也不要在汉字上面再画一遍汉字。
         val cells = line.cells.map { cell ->
             val romaji = when {
+                !cell.ruby.isNullOrBlank() -> Romaji.convertCached(cell.ruby)
                 Romaji.isKanaOnly(cell.text) -> Romaji.convertCached(cell.text)
                 else -> KanjiReadings.readingFor(cell.text)
                     ?: KanjiReadings.annotate(cell.text).takeIf { it != cell.text }
