@@ -44,6 +44,9 @@ enum class LyricsOrigin {
     /** 从同目录 .lrc 解析（完整时间轴） */
     SIDECAR,
 
+    /** 用户在设置页手动指定的歌词文件（优先级最高） */
+    MANUAL,
+
     /** 由播放扩展点逐行累加（可能不完整） */
     ACCUMULATED,
 

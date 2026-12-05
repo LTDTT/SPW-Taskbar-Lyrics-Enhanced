@@ -2,6 +2,7 @@ package io.github.hiki.spwtaskbarlyricsenhanced.render
 
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricLine
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.KanjiReadings
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.Romaji
 
 /** 某一时刻该显示的内容：主行 + （可能的）第二行 + （可能的）罗马音行。 */
@@ -159,16 +160,48 @@ object LyricLineSelector {
      *
      * @return 罗马音整行文本 + 按原字级时间切好的罗马音单元
      */
+    // ── 行级注音缓存 ────────────────────────────────────────────────
+    //
+    // pick() 是逐帧调用的，而注音要先查词典、再转写每个字级单元——每帧重算等于
+    // 白白分配一堆字符串。同一行的对象在时间轴里是稳定的，所以直接按引用缓存；
+    // 词典重新加载时用 [KanjiReadings.version] 让缓存失效。
+    private var cachedLine: LyricLine? = null
+    private var cachedMode: RomajiMode = RomajiMode.OFF
+    private var cachedDictVersion: Int = -1
+    private var cachedValue: Pair<String, List<LyricCell>>? = null
+
     private fun romajiFor(line: LyricLine, mode: RomajiMode): Pair<String, List<LyricCell>>? {
         if (mode == RomajiMode.OFF) return null
-        if (!Romaji.hasKana(line.text)) return null
-        val text = Romaji.convertCached(line.text).trim()
+        val dictVersion = KanjiReadings.version
+        if (cachedLine === line && cachedMode == mode && cachedDictVersion == dictVersion) {
+            return cachedValue
+        }
+        val value = computeRomaji(line, mode)
+        cachedLine = line
+        cachedMode = mode
+        cachedDictVersion = dictVersion
+        cachedValue = value
+        return value
+    }
+
+    private fun computeRomaji(line: LyricLine, mode: RomajiMode): Pair<String, List<LyricCell>>? {
+        // 有用户词典时，汉字也能注音：先用词典把查得到的词换成读音，再转罗马音
+        val hasDictionary = KanjiReadings.hasAnyIn(line.text)
+        if (!Romaji.hasKana(line.text) && !hasDictionary) return null
+        val annotated = if (hasDictionary) KanjiReadings.annotate(line.text) else line.text
+        val text = Romaji.convertCached(annotated).trim()
         if (text.isEmpty()) return null
-        // 注音是**按字对齐**的：保留与原文 cells 一一对应的关系（长度相同），
-        // 含汉字的单元留空——汉字读音拿不到，宁可不标，也不要在汉字上面再画一遍汉字。
+        // 注音是**按字对齐**的：保留与原文 cells 一一对应的关系（长度相同）。
+        // 单元里查不到读音的汉字留空——宁可不标，也不要在汉字上面再画一遍汉字。
         val cells = line.cells.map { cell ->
-            val kanaOnly = Romaji.isKanaOnly(cell.text)
-            if (kanaOnly) cell.copy(text = Romaji.convertCached(cell.text)) else cell.copy(text = "")
+            val romaji = when {
+                Romaji.isKanaOnly(cell.text) -> Romaji.convertCached(cell.text)
+                else -> KanjiReadings.readingFor(cell.text)
+                    ?: KanjiReadings.annotate(cell.text).takeIf { it != cell.text }
+                        ?.let { Romaji.convertCached(it) }
+                    ?: ""
+            }
+            cell.copy(text = romaji)
         }
         return text to cells
     }

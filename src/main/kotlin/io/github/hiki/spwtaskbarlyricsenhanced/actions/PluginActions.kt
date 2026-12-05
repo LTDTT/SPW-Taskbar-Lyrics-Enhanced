@@ -1,11 +1,16 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.actions
 
+import javax.swing.filechooser.FileNameExtensionFilter
+import javax.swing.SwingUtilities
+import javax.swing.JFileChooser
 import io.github.hiki.spwtaskbarlyricsenhanced.Diag
 import io.github.hiki.spwtaskbarlyricsenhanced.I18n
 import io.github.hiki.spwtaskbarlyricsenhanced.PluginRuntime
 import io.github.hiki.spwtaskbarlyricsenhanced.Str
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LrcExport
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.KanjiReadings
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.SongLyricFiles
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.SongOffsets
 import com.xuncorp.spw.workshop.api.WorkshopApi
 
@@ -94,6 +99,116 @@ class PluginActions {
             SongOffsets.put(song.key, offset)
             WorkshopApi.ui.toast(
                 I18n.t(Str.OFFSET_REMEMBERED, offset),
+                WorkshopApi.Ui.ToastType.Success
+            )
+        }
+
+        /** 导入用户自己的汉字读音词典（纯文本，一行「词<TAB>读音」）。 */
+        @JvmStatic
+        fun importKanjiReadings() {
+            val dir = PluginRuntime.settingsObject()?.dataDir
+            if (dir == null) {
+                WorkshopApi.ui.toast(
+                    I18n.t(Str.OFFSET_NO_SONG),
+                    WorkshopApi.Ui.ToastType.Warning
+                )
+                return
+            }
+            SwingUtilities.invokeLater {
+                val chooser = JFileChooser()
+                chooser.dialogTitle = I18n.t(Str.READINGS_IMPORT_TITLE)
+                chooser.fileSelectionMode = JFileChooser.FILES_ONLY
+                chooser.fileFilter = FileNameExtensionFilter(I18n.t(Str.READINGS_FILTER), "txt")
+                if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return@invokeLater
+                val chosen = chooser.selectedFile ?: return@invokeLater
+                val ok = runCatching {
+                    dir.mkdirs()
+                    chosen.copyTo(java.io.File(dir, "kanji-readings.txt"), overwrite = true)
+                }.isSuccess
+                if (!ok) {
+                    WorkshopApi.ui.toast(
+                        I18n.t(Str.SEARCH_SAVE_FAILED),
+                        WorkshopApi.Ui.ToastType.Warning
+                    )
+                    return@invokeLater
+                }
+                KanjiReadings.attach(dir)
+                KanjiReadings.reload()
+                WorkshopApi.ui.toast(
+                    I18n.t(Str.READINGS_IMPORTED, KanjiReadings.size),
+                    WorkshopApi.Ui.ToastType.Success
+                )
+                LyricsStore.reloadCurrentLyrics()
+            }
+        }
+
+        /** 删掉读音词典，回到「只标假名」。 */
+        @JvmStatic
+        fun clearKanjiReadings() {
+            val dir = PluginRuntime.settingsObject()?.dataDir
+            if (dir == null) return
+            runCatching { java.io.File(dir, "kanji-readings.txt").delete() }
+            KanjiReadings.attach(dir)
+            KanjiReadings.reload()
+            WorkshopApi.ui.toast(
+                I18n.t(Str.READINGS_CLEARED),
+                WorkshopApi.Ui.ToastType.Success
+            )
+            LyricsStore.reloadCurrentLyrics()
+        }
+
+        /** 给当前歌曲选一份歌词文件（优先级最高，压过内嵌与同名 .lrc）。 */
+        @JvmStatic
+        fun chooseLyricFile() {
+            val song = LyricsStore.song
+            if (song == null) {
+                WorkshopApi.ui.toast(
+                    I18n.t(Str.OFFSET_NO_SONG),
+                    WorkshopApi.Ui.ToastType.Warning
+                )
+                return
+            }
+            SwingUtilities.invokeLater {
+                val chooser = JFileChooser()
+                chooser.dialogTitle = I18n.t(Str.LYRIC_FILE_TITLE)
+                chooser.fileSelectionMode = JFileChooser.FILES_ONLY
+                chooser.fileFilter = FileNameExtensionFilter(
+                    I18n.t(Str.LYRIC_FILE_FILTER), "lrc", "txt"
+                )
+                LyricsStore.currentManualLyricFile()?.let { chooser.selectedFile = it }
+                if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return@invokeLater
+                val chosen = chooser.selectedFile ?: return@invokeLater
+                SongLyricFiles.put(song.key, chosen)
+                LyricsStore.reloadCurrentLyrics()
+                WorkshopApi.ui.toast(
+                    I18n.t(Str.LYRIC_FILE_SET, chosen.name),
+                    WorkshopApi.Ui.ToastType.Success
+                )
+            }
+        }
+
+        /** 清除当前歌曲手动指定的歌词文件，回到内嵌 / 同名 .lrc。 */
+        @JvmStatic
+        fun clearLyricFile() {
+            val song = LyricsStore.song
+            if (song == null) {
+                WorkshopApi.ui.toast(
+                    I18n.t(Str.OFFSET_NO_SONG),
+                    WorkshopApi.Ui.ToastType.Warning
+                )
+                return
+            }
+            if (SongLyricFiles.rawPath(song.key) == null) {
+                WorkshopApi.ui.toast(
+                    I18n.t(Str.LYRIC_FILE_NONE),
+                    WorkshopApi.Ui.ToastType.Warning
+                )
+                return
+            }
+            SongLyricFiles.remove(song.key)
+            LyricsStore.reloadCurrentLyrics()
+            WorkshopApi.ui.toast(
+                I18n.t(Str.LYRIC_FILE_CLEARED),
                 WorkshopApi.Ui.ToastType.Success
             )
         }

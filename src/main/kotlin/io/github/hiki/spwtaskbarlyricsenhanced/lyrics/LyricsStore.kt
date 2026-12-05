@@ -361,7 +361,9 @@ object LyricsStore {
         // 换曲窗口内的行更新是上一首的残余（跨线程乱序送达），丢弃
         if (wallClock() < staleLineGuardUntilMs) return
         // 已经拿到完整时间轴时，忽略累加数据，避免两种来源混在一起
-        if (lyricsOriginValue == LyricsOrigin.EMBEDDED || lyricsOriginValue == LyricsOrigin.SIDECAR) return
+        if (lyricsOriginValue == LyricsOrigin.MANUAL ||
+        lyricsOriginValue == LyricsOrigin.EMBEDDED || lyricsOriginValue == LyricsOrigin.SIDECAR
+    ) return
 
         val mapped = toLyricLine(line)
 
@@ -673,7 +675,7 @@ object LyricsStore {
                 }
 
                 val startedAt = System.currentTimeMillis()
-                val parsed = parseFrom(audioFile)
+                val parsed = parseFrom(audioFile, key)
                 Diag.mark(
                     "load.done",
                     "ms=${System.currentTimeMillis() - startedAt} lines=${parsed.lines.size} origin=${parsed.origin}"
@@ -692,6 +694,24 @@ object LyricsStore {
     }
 
     /**
+     * 手动指定/清除歌词文件后重载当前歌曲。
+     *
+     * 直接复用 [loadEmbeddedAsync] 的 force 分支：清掉内存缓存、按新来源重新解析，
+     * 并让修订号前进，渲染线程下一帧就会用上新歌词。
+     */
+    fun reloadCurrentLyrics() {
+        val song = songValue ?: return
+        synchronized(memoryCache) { memoryCache.remove(song.key) }
+        embeddedRetryCount = 0
+        embeddedRetryAtMs = 0L
+        lyricsRevisionValue++
+        loadEmbeddedAsync(song.key, song.path, force = true)
+    }
+
+    /** 手动歌词文件是否可用（设置页按钮与诊断用）。 */
+    fun currentManualLyricFile(): File? = SongLyricFiles.get(songValue?.key)
+
+    /**
      * 内嵌歌词没拿到时的兜底重试（由每秒的位置回调驱动）。
      *
      * 症状很具体：某些歌会一直停在 [LyricsOrigin.ACCUMULATED]——宿主只把**当前行**
@@ -702,7 +722,10 @@ object LyricsStore {
      * 拿到完整时间轴后自然停止（来源变成 EMBEDDED）。
      */
     private fun retryEmbeddedIfNeeded() {
-        if (lyricsOriginValue == LyricsOrigin.EMBEDDED || lyricsOriginValue == LyricsOrigin.SIDECAR) {
+        if (lyricsOriginValue == LyricsOrigin.MANUAL ||
+            lyricsOriginValue == LyricsOrigin.EMBEDDED ||
+            lyricsOriginValue == LyricsOrigin.SIDECAR
+        ) {
             return
         }
         val song = songValue ?: return
@@ -732,10 +755,23 @@ object LyricsStore {
     @Volatile
     var lyricSourcePreference: LyricSourcePreference = LyricSourcePreference.AUTO
 
-    private class ParseResult(val lines: List<LyricLine>, val origin: LyricsOrigin)
+    internal class ParseResult(val lines: List<LyricLine>, val origin: LyricsOrigin)
 
-    private fun parseFrom(audioFile: File): ParseResult {
-        // 按用户选的优先级依次尝试：内嵌标签 / 同名 .lrc。
+    internal fun parseFrom(audioFile: File, songKey: String? = null): ParseResult {
+        // 0) 用户手动指定的歌词文件：优先级最高（内嵌标签写错时唯一的补救入口）
+        val manual = SongLyricFiles.get(songKey)
+        if (manual != null) {
+            try {
+                val lines = LrcParser.parse(manual.readText(), adaptiveTempo = adaptiveWordTiming)
+                if (lines.isNotEmpty()) {
+                    return ParseResult(lines, LyricsOrigin.MANUAL)
+                }
+            } catch (_: Throwable) {
+                // 文件被删/没权限：退回其余来源
+            }
+        }
+
+        // 1) 按用户选的优先级依次尝试：内嵌标签 / 同名 .lrc。
         // 某一种读失败或解析出空结果就换下一种，都不行才交给累加兜底。
         for (origin in lyricSourcePreference.order()) {
             try {

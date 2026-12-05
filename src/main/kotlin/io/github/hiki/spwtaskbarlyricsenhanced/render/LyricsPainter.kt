@@ -894,6 +894,12 @@ class LyricsPainter {
         return rows
     }
 
+    // 单元 x 区间缓存：同一行、同一字号只测一次（ruby 每帧都要用）
+    private var rubyRangeText: String? = null
+    private var rubyRangeFont: Font? = null
+    private var rubyRangeCells: List<io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell>? = null
+    private var rubyRanges: List<Pair<Double, Double>> = emptyList()
+
     /** 每个原文单元在行内的 x 区间（相对行首）；找不到对应文本的返回 0..0。 */
     private fun cellXRanges(
         g: Graphics2D,
@@ -901,6 +907,9 @@ class LyricsPainter {
         font: Font,
         cells: List<io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell>
     ): List<Pair<Double, Double>> {
+        if (rubyRangeText == text && rubyRangeFont === font && rubyRangeCells === cells) {
+            return rubyRanges
+        }
         g.font = font
         val fm = g.fontMetrics
         val out = ArrayList<Pair<Double, Double>>(cells.size)
@@ -923,6 +932,10 @@ class LyricsPainter {
             x += w
             cursor = idx + c.length
         }
+        rubyRangeText = text
+        rubyRangeFont = font
+        rubyRangeCells = cells
+        rubyRanges = out
         return out
     }
 
