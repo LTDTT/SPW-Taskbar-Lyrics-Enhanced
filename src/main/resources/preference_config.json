@@ -686,6 +686,41 @@
                                                 "summary":  "封面与歌词中间 / 最左端 / 最右端"
                                             },
                                             {
+                                                "type":  "list",
+                                                "key":  "viz.style",
+                                                "title":  "频谱样式",
+                                                "summary":  "圆角柱（默认）/ 药丸 / 圆点 / 上下分离双柱",
+                                                "default_value":  "bars",
+                                                "entries":  [
+                                                                "圆角柱",
+                                                                "药丸",
+                                                                "圆点",
+                                                                "上下分离双柱"
+                                                            ],
+                                                "entry_values":  [
+                                                                     "bars",
+                                                                     "pills",
+                                                                     "dots",
+                                                                     "split"
+                                                                 ]
+                                            },
+                                            {
+                                                "type":  "seekbar",
+                                                "key":  "viz.barWidthPercent",
+                                                "title":  "柱宽（%）",
+                                                "summary":  "相对默认柱宽；太宽会盖住相邻柱，样式选圆点时是圆点直径",
+                                                "default_value":  100,
+                                                "min":  60,
+                                                "max":  200
+                                            },
+                                            {
+                                                "type":  "edittext",
+                                                "key":  "viz.barWidthPercent",
+                                                "title":  "柱宽（%，手动输入数值）",
+                                                "summary":  "相对默认柱宽；太宽会盖住相邻柱",
+                                                "default_value":  "100"
+                                            },
+                                            {
                                                 "type":  "seekbar",
                                                 "key":  "viz.sensitivity",
                                                 "title":  "灵敏度（%）",

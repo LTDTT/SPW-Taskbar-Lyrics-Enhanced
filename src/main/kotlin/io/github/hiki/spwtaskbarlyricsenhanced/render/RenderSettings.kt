@@ -294,6 +294,12 @@ data class RenderSettings(
     /** 频谱条数量（1..9，CAVA 式可变柱数）。 */
     val vizBars: Int = 4,
 
+    /** 频谱样式：圆角柱 / 药丸 / 圆点 / 上下分离双柱。 */
+    val vizStyle: VizStyle = VizStyle.BARS,
+
+    /** 柱宽百分比（60..200，相对默认 3:5 的柱宽:间距）。 */
+    val vizBarWidthPercent: Int = 100,
+
     /** 峰值帽（柱顶细亮片，重力回落）。 */
     val vizPeakCaps: Boolean = true,
 
@@ -503,6 +509,21 @@ enum class SecondaryAnchorMode {
 }
 
 enum class VizSlot { COVER_TEXT, LEFT_EDGE, RIGHT_EDGE }
+
+/** 频谱条的形态。 */
+enum class VizStyle {
+    /** 圆角柱：现在的默认样式。 */
+    BARS,
+
+    /** 药丸：更宽、完全圆头。 */
+    PILLS,
+
+    /** 圆点：一列小圆点随音量点亮。 */
+    DOTS,
+
+    /** 上下分离双柱：中间留一道缝，像对称的柱状图。 */
+    SPLIT
+}
 
 enum class VizColorMode { THEME, GRADIENT, COVER, MONET, MONET_GRADIENT, CUSTOM }
 

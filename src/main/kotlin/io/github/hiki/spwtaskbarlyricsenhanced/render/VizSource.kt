@@ -158,7 +158,10 @@ object VizBars {
             val v = if (i < n) levels[i].coerceIn(0f, 1f) else 0f
             peaks[i] = if (v >= peaks[i]) v else (peaks[i] - GRAVITY * dt.toFloat()).coerceAtLeast(v)
         }
-        val totalW = pitch * (n - 1) + barW
+        // 柱宽设置：默认 3:5 的柱宽:间距，按百分比缩放；上限压到间距的 90%，避免柱子粘连
+        val widthScale = (s.vizBarWidthPercent / 100.0).coerceIn(0.6, 2.0)
+        val barWUsed = (barW * widthScale).coerceAtMost(pitch * 0.9)
+        val totalW = pitch * (n - 1) + barWUsed
         val x0 = x + (w - totalW) / 2.0
         val cy = y + h / 2.0
         val maxH = h * 0.65
@@ -167,38 +170,96 @@ object VizBars {
             val barH = 2.0 * sc + level * (maxH - 2.0 * sc)
             val bx = x0 + i * pitch
             val c = color(i, n, s, accent, monetTones)
-            if (s.vizGlow) {
-                // 辉光：一层放大的低透明度光晕
-                g.color = Color(c.red, c.green, c.blue, 55)
-                g.fill(RoundRectangle2D.Double(bx - barW * 0.4, cy - barH / 2.0 - barW * 0.4, barW * 1.8, barH + barW * 0.8, barW, barW))
-            }
-            // 渐变柱身（顶微亮、底本色）——cava / monstercat 的质感配方；
-            // 短柱（安静段）用纯色，省掉渐变 Paint 的每帧分配
             val topY = cy - barH / 2.0
-            if (barH < 3.0) {
-                g.color = c
-            } else {
-                g.paint = java.awt.LinearGradientPaint(
-                    java.awt.geom.Point2D.Float(bx.toFloat(), topY.toFloat()),
-                    java.awt.geom.Point2D.Float(bx.toFloat(), (topY + barH).toFloat()),
-                    floatArrayOf(0f, 1f),
-                    arrayOf(brighter(c, 0.28f), c)
-                )
-            }
-            g.fill(
-                RoundRectangle2D.Double(
-                    bx, topY, barW, barH, barW / 2.0, barW / 2.0
-                )
-            )
-            g.paint = null
-            // 峰值帽：细亮片停在峰值处，按重力慢慢落下（可关）
-            // 静默时（峰值归零）不画——否则平条上方会浮着一排小点
-            if (s.vizPeakCaps && peaks[i] > 0.02f) {
-                val peakH = 2.0 * sc + peaks[i] * (maxH - 2.0 * sc)
-                val capH = (1.2 * sc).coerceAtLeast(1.0)
-                val capY = cy - peakH / 2.0 - capH
-                g.color = brighter(c, 0.45f)
-                g.fill(RoundRectangle2D.Double(bx, capY, barW, capH, capH / 2.0, capH / 2.0))
+            when (s.vizStyle) {
+                VizStyle.BARS, VizStyle.PILLS -> {
+                    if (s.vizGlow) {
+                        g.color = Color(c.red, c.green, c.blue, 55)
+                        g.fill(
+                            RoundRectangle2D.Double(
+                                bx - barWUsed * 0.4, topY - barWUsed * 0.4,
+                                barWUsed * 1.8, barH + barWUsed * 0.8,
+                                barWUsed, barWUsed
+                            )
+                        )
+                    }
+                    // 渐变柱身（顶微亮、底本色）；短柱用纯色省掉每帧的 Paint 分配
+                    if (barH < 3.0) {
+                        g.color = c
+                    } else {
+                        g.paint = java.awt.LinearGradientPaint(
+                            java.awt.geom.Point2D.Float(bx.toFloat(), topY.toFloat()),
+                            java.awt.geom.Point2D.Float(bx.toFloat(), (topY + barH).toFloat()),
+                            floatArrayOf(0f, 1f),
+                            arrayOf(brighter(c, 0.28f), c)
+                        )
+                    }
+                    // 圆角柱用 0.35 倍柱宽做圆角（略硬朗），药丸直接半宽（完全圆头）
+                    val radius = if (s.vizStyle == VizStyle.PILLS) barWUsed / 2.0 else barWUsed * 0.35
+                    g.fill(
+                        RoundRectangle2D.Double(bx, topY, barWUsed, barH, radius, radius)
+                    )
+                    g.paint = null
+                    if (s.vizPeakCaps && peaks[i] > 0.02f) {
+                        val peakH = 2.0 * sc + peaks[i] * (maxH - 2.0 * sc)
+                        val capH = (1.2 * sc).coerceAtLeast(1.0)
+                        val capY = cy - peakH / 2.0 - capH
+                        g.color = brighter(c, 0.45f)
+                        g.fill(
+                            RoundRectangle2D.Double(
+                                bx, capY, barWUsed, capH, capH / 2.0, capH / 2.0
+                            )
+                        )
+                    }
+                }
+
+                VizStyle.DOTS -> {
+                    // 一列圆点：点亮的点数随音量增加，整体居中
+                    val dot = barWUsed.coerceAtLeast(2.0)
+                    val step = dot * 1.55
+                    val lit = (2 + level * 5f).toInt().coerceIn(1, 7)
+                    val span = step * (lit - 1)
+                    val startY = cy - span / 2.0
+                    for (d in 0 until lit) {
+                        val dotY = startY + d * step - dot / 2.0
+                        val t = if (lit == 1) 0f else d / (lit - 1).toFloat()
+                        g.color = if (t > 0.66f) brighter(c, 0.35f) else c
+                        g.fill(java.awt.geom.Ellipse2D.Double(bx, dotY, dot, dot))
+                    }
+                }
+
+                VizStyle.SPLIT -> {
+                    // 上下分离双柱：中间留 2*sc 的缝，两种高度各画一半
+                    val gap = (2.0 * sc).coerceAtMost(barH * 0.3)
+                    val half = (barH - gap) / 2.0
+                    if (half > 0.5) {
+                        g.color = c
+                        g.fill(
+                            RoundRectangle2D.Double(
+                                bx, cy - gap / 2.0 - half, barWUsed, half,
+                                barWUsed / 2.0, barWUsed / 2.0
+                            )
+                        )
+                        g.color = brighter(c, 0.18f)
+                        g.fill(
+                            RoundRectangle2D.Double(
+                                bx, cy + gap / 2.0, barWUsed, half,
+                                barWUsed / 2.0, barWUsed / 2.0
+                            )
+                        )
+                    }
+                    if (s.vizPeakCaps && peaks[i] > 0.02f) {
+                        val peakH = 2.0 * sc + peaks[i] * (maxH - 2.0 * sc)
+                        val capH = (1.2 * sc).coerceAtLeast(1.0)
+                        g.color = brighter(c, 0.45f)
+                        g.fill(
+                            RoundRectangle2D.Double(
+                                bx, cy - peakH / 2.0 - capH, barWUsed, capH,
+                                capH / 2.0, capH / 2.0
+                            )
+                        )
+                    }
+                }
             }
         }
     }
