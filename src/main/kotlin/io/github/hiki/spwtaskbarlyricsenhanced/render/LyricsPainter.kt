@@ -468,6 +468,7 @@ class LyricsPainter {
     ): List<Row> {
         val (rowTop, rowSecond) = LyricsLayout.rowCentersScaled(h, layout, s.bgHeightPercent)
         val mid = (rowTop + rowSecond) / 2.0
+        val boxMid = boxTop + boxH / 2.0
         // 原版 `--line-transform-origin`：`${对齐} center`，即行盒左/中/右 + 行盒垂直中心
         val originX = when (s.textAlign) {
             TextAlign.LEFT -> textLeft
@@ -477,161 +478,154 @@ class LyricsPainter {
 
         val second = frame.secondText?.takeIf { it.isNotBlank() }
         val romajiText = frame.romajiText?.takeIf { it.isNotBlank() }
-        // 空间放得下两行时，主行**永远**停在第一格（原版轨道固定两格）。
         val hasRoom = boxH >= mainFont.size * 1.8
         val secondLine = if (hasRoom) second else null
-        var mainRestY = if (hasRoom) rowTop else mid
-        var secondRestY = rowSecond
-        var romajiRestY = 0.0
-        var romajiFont: Font? = null
 
-        // ── 有罗马音时重排三行：罗马音 / 原文 / 译文，按内容实际高度居中 ──
+        // ── 无罗马音：保持原来的两行布局（含滚动动画）────────────────────
+        if (romajiText == null) {
+            val mainRestY = if (hasRoom) rowTop else mid
+            val rows = ArrayList<Row>(4)
+            if (transition == null) {
+                val geo = rowGeo(g, frame.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
+                rows += mainRow(
+                    g, frame, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, null, 1.0,
+                    scanFraction(s, frame, nowNanos)
+                )
+                if (secondLine != null) {
+                    val sgeo = rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
+                    rows += secondRow(sgeo, secondFont, secondLineAlpha(frame.secondKind), null)
+                }
+                return rows
+            }
+
+            val st = transition.state()
+            val prev = transition.previous
+            val prevSecond = prev.secondText?.takeIf { it.isNotBlank() }
+            val pitch = rowSecond - mainRestY
+            if (transition.mode == TransitionMode.TRANSLATION_PAIR) {
+                val dyOut = -2.0 * pitch * st.move
+                val dyIn = 2.0 * pitch * (1.0 - st.move)
+                if (prev.mainText.isNotBlank()) {
+                    val geo = rowGeo(g, prev.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
+                    rows += mainRow(
+                        g, prev, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, dy(dyOut), 1.0,
+                        leavingFraction(s, prev)
+                    )
+                }
+                if (prevSecond != null) {
+                    val geo = rowGeo(g, prevSecond, secondFont, textLeft, textRight, s.textAlign, rowSecond)
+                    rows += secondRow(geo, secondFont, secondLineAlpha(prev.secondKind), dy(dyOut))
+                }
+                val geo = rowGeo(g, frame.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
+                rows += mainRow(
+                    g, frame, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, dy(dyIn), 1.0,
+                    scanFraction(s, frame, nowNanos)
+                )
+                if (secondLine != null) {
+                    val sgeo = rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
+                    rows += secondRow(sgeo, secondFont, secondLineAlpha(frame.secondKind), dy(dyIn))
+                }
+                return rows
+            }
+            if (prev.mainText.isNotBlank()) {
+                val geo = rowGeo(g, prev.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
+                val opacity = LINE_ELEMENT_OPACITY +
+                    (LEAVING_END_OPACITY - LINE_ELEMENT_OPACITY) * st.fadeOut
+                val scale = 1.0 + (LEAVING_END_SCALE - 1.0) * st.move
+                rows += mainRow(
+                    g, prev, s, layout, mainFont, geo, opacity,
+                    transform(scale, originX, mainRestY, -pitch * st.move),
+                    opacity / LINE_ELEMENT_OPACITY,
+                    leavingFraction(s, prev)
+                )
+            }
+            val promotedGeo =
+                rowGeo(g, frame.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
+            val promotedOpacity = SECOND_ROW_ELEMENT_OPACITY +
+                (LINE_ELEMENT_OPACITY - SECOND_ROW_ELEMENT_OPACITY) * st.fadeIn
+            val promotedScale = SECOND_FONT_RATIO + (1.0 - SECOND_FONT_RATIO) * st.move
+            val promotedDy = promotedScale * pitch * (1.0 - st.move)
+            rows += mainRow(
+                g, frame, s, layout, mainFont, promotedGeo, promotedOpacity,
+                transform(promotedScale, originX, rowSecond, promotedDy),
+                promotedOpacity / LINE_ELEMENT_OPACITY,
+                scanFraction(s, frame, nowNanos)
+            )
+            if (secondLine != null) {
+                val sgeo = rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
+                rows += secondRow(
+                    sgeo, secondFont, secondLineAlpha(frame.secondKind),
+                    dy(pitch * (1.0 - st.move))
+                )
+            }
+            return rows
+        }
+
+        // ── 有罗马音：三排 ─────────────────────────────────────────────
         //
-        // 之前罗马音直接叠在主行上方（固定上移一个大字），任务栏矮的时候两行会糊在一起：
-        // 调大缩放能避开重叠，但字会大到一行放不下。这里改成按**实际字高**打包三行，
-        // 只有确实放得下才显示罗马音，放不下就宁可不显示，也不重叠。
+        // 左半边「罗马音 / 原文」上下双排（注音式，罗马音按字对齐），
+        // 右半边译文单独一排、在背景里垂直居中。这样三排各自有独立空间，
+        // 不会再出现罗马音和原文压在一起的情况。
         var mainFontUsed = mainFont
         var secondFontUsed = secondFont
-        if (romajiText != null) {
-            // 三行按**实际字高**打包：罗马音 / 原文 / 译文。
-            //
-            // 顶对齐（最多再下移 6px），这样罗马音落在原来主行上方的空间里，
-            // 三行之间按字体度量留足高度，不会互相压字。
-            // 如果三行放不进背景高度，就整体等比缩一点（下限 0.7），
-            // 而不是直接隐藏罗马音——用户开它就是为了看它。
+        var romajiFont = font(s.fontFamily, mainFont.size * romajiFontRatio, s.bold)
+        var mainRestY = rowTop
+        var romajiRestY = rowTop
+        var mainTextRight = textRight
+        var sideTranslationLeft = 0.0
+        var sideTranslation = false
+
+        run {
             var k = 1.0
             var rH: Double
             var mH: Double
-            var sH: Double
             while (true) {
                 val mf = font(s.fontFamily, mainFont.size * k, s.bold)
-                val sf = font(s.fontFamily, secondFont.size * k, s.bold)
                 val rf = font(s.fontFamily, mainFont.size * k * romajiFontRatio, s.bold)
                 g.font = rf
                 rH = g.fontMetrics.height * 1.02
                 g.font = mf
                 mH = g.fontMetrics.height * 1.02
-                sH = if (secondLine != null) {
-                    g.font = sf
-                    g.fontMetrics.height * 1.02
-                } else {
-                    0.0
-                }
-                val needed = rH + mH + sH
-                if (needed <= boxH || k <= 0.7) {
+                if (rH + mH <= boxH || k <= 0.7) {
                     mainFontUsed = mf
-                    secondFontUsed = sf
                     romajiFont = rf
-                    val slack = (boxH - needed).coerceAtLeast(0.0)
-                    val top = boxTop + minOf(6.0, slack / 2.0)
+                    secondFontUsed = font(s.fontFamily, secondFont.size * k, s.bold)
+                    val top = boxTop + ((boxH - (rH + mH)) / 2.0).coerceAtLeast(0.0)
                     romajiRestY = top + rH / 2.0
                     mainRestY = top + rH + mH / 2.0
-                    secondRestY = top + rH + mH + sH / 2.0
                     break
                 }
-                k = (k * boxH / needed * 0.99).coerceAtLeast(0.7)
+                k = (k * boxH / (rH + mH) * 0.99).coerceAtLeast(0.7)
             }
-        }
-
-        val rows = ArrayList<Row>(8)
-        val ruby = romajiFont?.let { rf ->
-            { transform: AffineTransform?, opacity: Double ->
-                rubyRows(
-                    g, frame, s, mainFontUsed, rf, textLeft, textRight, romajiRestY,
-                    transform, opacity
-                )
-            }
-        }
-
-        if (transition == null) {
-            val geo = rowGeo(g, frame.mainText, mainFontUsed, textLeft, textRight, s.textAlign, mainRestY)
-            val scan = scanFraction(s, frame, nowNanos)
-            rows += mainRow(
-                g, frame, s, layout, mainFontUsed, geo, LINE_ELEMENT_OPACITY, null, 1.0, scan
-            )
-            ruby?.invoke(null, 1.0)?.let { rows += it }
             if (secondLine != null) {
-                val sgeo =
-                    rowGeo(g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign, secondRestY)
-                rows += secondRow(sgeo, secondFontUsed, secondLineAlpha(frame.secondKind), null)
+                val avail = textRight - textLeft
+                val gap = maxOf(12.0, mainFontUsed.size * 0.8)
+                val sideW = (avail * 0.34).coerceAtMost(avail - gap - 60.0).coerceAtLeast(48.0)
+                mainTextRight = textRight - sideW - gap
+                sideTranslationLeft = textRight - sideW
+                sideTranslation = true
             }
-            return rows
         }
 
-        val st = transition.state()
-        val prev = transition.previous
-        val prevSecond = prev.secondText?.takeIf { it.isNotBlank() }
-        val pitch = secondRestY - mainRestY
-        val prevMainY = mainRestY
-
-        if (transition.mode == TransitionMode.TRANSLATION_PAIR) {
-            // ── 翻译对：只滚不淡，整对移动 2 行 ────────────────────────────
-            val dyOut = -2.0 * pitch * st.move
-            val dyIn = 2.0 * pitch * (1.0 - st.move)
-            if (prev.mainText.isNotBlank()) {
-                val geo = rowGeo(g, prev.mainText, mainFontUsed, textLeft, textRight, s.textAlign, prevMainY)
-                rows += mainRow(
-                    g, prev, s, layout, mainFontUsed, geo, LINE_ELEMENT_OPACITY, dy(dyOut), 1.0,
-                    leavingFraction(s, prev)
-                )
-            }
-            if (prevSecond != null) {
-                val geo =
-                    rowGeo(g, prevSecond, secondFontUsed, textLeft, textRight, s.textAlign, secondRestY)
-                rows += secondRow(geo, secondFontUsed, secondLineAlpha(prev.secondKind), dy(dyOut))
-            }
-            val geo = rowGeo(g, frame.mainText, mainFontUsed, textLeft, textRight, s.textAlign, mainRestY)
-            rows += mainRow(
-                g, frame, s, layout, mainFontUsed, geo, LINE_ELEMENT_OPACITY, dy(dyIn), 1.0,
-                scanFraction(s, frame, nowNanos)
-            )
-            ruby?.invoke(dy(dyIn), 1.0)?.let { rows += it }
-            if (secondLine != null) {
-                val sgeo =
-                    rowGeo(g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign, secondRestY)
-                rows += secondRow(sgeo, secondFontUsed, secondLineAlpha(frame.secondKind), dy(dyIn))
-            }
-            return rows
-        }
-
-        // ── 单行滚动 ──────────────────────────────────────────────────────
-        // 1) 离场行
-        if (prev.mainText.isNotBlank()) {
-            val geo = rowGeo(g, prev.mainText, mainFontUsed, textLeft, textRight, s.textAlign, prevMainY)
-            val opacity = LINE_ELEMENT_OPACITY +
-                (LEAVING_END_OPACITY - LINE_ELEMENT_OPACITY) * st.fadeOut
-            val scale = 1.0 + (LEAVING_END_SCALE - 1.0) * st.move
-            rows += mainRow(
-                g, prev, s, layout, mainFontUsed, geo, opacity,
-                transform(scale, originX, prevMainY, -pitch * st.move),
-                opacity / LINE_ELEMENT_OPACITY,
-                leavingFraction(s, prev)
-            )
-        }
-
-        // 2) 提升行
-        val promotedGeo =
-            rowGeo(g, frame.mainText, mainFontUsed, textLeft, textRight, s.textAlign, mainRestY)
-        val promotedOpacity = SECOND_ROW_ELEMENT_OPACITY +
-            (LINE_ELEMENT_OPACITY - SECOND_ROW_ELEMENT_OPACITY) * st.fadeIn
-        val promotedScale = SECOND_FONT_RATIO + (1.0 - SECOND_FONT_RATIO) * st.move
-        val promotedDy = promotedScale * pitch * (1.0 - st.move)
-        val promotedTransform = transform(promotedScale, originX, secondRestY, promotedDy)
+        val rows = ArrayList<Row>(4)
+        val geo = rowGeo(g, frame.mainText, mainFontUsed, textLeft, mainTextRight, s.textAlign, mainRestY)
         rows += mainRow(
-            g, frame, s, layout, mainFontUsed, promotedGeo, promotedOpacity,
-            promotedTransform,
-            promotedOpacity / LINE_ELEMENT_OPACITY,
+            g, frame, s, layout, mainFontUsed, geo, LINE_ELEMENT_OPACITY, null, 1.0,
             scanFraction(s, frame, nowNanos)
         )
-        ruby?.invoke(promotedTransform, promotedOpacity / LINE_ELEMENT_OPACITY)?.let { rows += it }
-
-        // 3) 新第二行：从视口下方随 track 一起滚入
-        if (secondLine != null) {
-            val sgeo =
-                rowGeo(g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign, secondRestY)
-            rows += secondRow(
-                sgeo, secondFontUsed, secondLineAlpha(frame.secondKind),
-                dy(pitch * (1.0 - st.move))
+        rows += rubyRows(
+            g, frame, s, mainFontUsed, romajiFont, textLeft, mainTextRight, romajiRestY,
+            null, 1.0
+        )
+        if (sideTranslation) {
+            // 译文：右半边一排，垂直居中；过宽就交给 rowGeo 省略号收尾
+            val tgeo = rowGeo(
+                g, secondLine!!, secondFontUsed, sideTranslationLeft, textRight,
+                s.textAlign, boxMid
+            )
+            rows += Row(
+                tgeo.text, secondFontUsed, tgeo.left, tgeo.baseline, tgeo.width,
+                secondLineAlpha(frame.secondKind), null, 0.0, 0.0, null, 1.0
             )
         }
         return rows

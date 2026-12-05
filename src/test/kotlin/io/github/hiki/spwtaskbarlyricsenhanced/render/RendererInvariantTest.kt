@@ -4,6 +4,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -198,26 +199,62 @@ class RendererInvariantTest {
         )
     }
 
+    /** 每行（y）的墨迹像素数。 */
+    private fun inkRows(px: IntArray): IntArray {
+        val out = IntArray(h)
+        for (y in 0 until h) {
+            var c = 0
+            for (x in 0 until w) if (alpha(px[y * w + x]) > 64) c++
+            out[y] = c
+        }
+        return out
+    }
+
+    /** 墨迹被空白行分成了几段（相邻的墨迹行算一段）。 */
+    private fun bandCount(rows: IntArray): Int {
+        var bands = 0
+        var inBand = false
+        for (v in rows) {
+            if (v > 0 && !inBand) { bands++; inBand = true }
+            if (v == 0) inBand = false
+        }
+        return bands
+    }
+
     @Test
-    fun `romaji row sits above the main line`() {
+    fun `romaji and main text do not overlap`() {
         val frame = LyricsFrame("このそらのあお", null, null, emptyList(), 0L, 0L, 4_000L)
         val withRomaji = frame.copy(romajiText = "konosoranoao")
 
-        val plain = render(settings(), frame)
-        val romaji = render(settings().copy(romajiMode = RomajiMode.ON), withRomaji)
+        val plain = bandCount(inkRows(render(settings(), frame)))
+        val romaji = bandCount(inkRows(render(settings().copy(romajiMode = RomajiMode.ON), withRomaji)))
 
-        val a = boxOf(plain) ?: error("没有文字像素")
-        val b = boxOf(romaji) ?: error("加了罗马音之后应当有更多像素")
-        println("[invariant] plain.y0=${a.y0} romaji.y0=${b.y0} plain.y1=${a.y1} romaji.y1=${b.y1}")
+        println("[invariant] bands plain=$plain romaji=$romaji")
+        assertEquals(1, plain, "没有罗马音时应是一整段文字")
         assertTrue(
-            b.y0 <= a.y0,
-            "罗马音应占据文字区最上方（plain.y0=${a.y0}, romaji.y0=${b.y0}）"
+            romaji >= 2,
+            "罗马音和原文之间应有空白隔开（否则就是重影），实际段数=$romaji"
         )
-        // 三行重排后主行会整体下移，但内容仍应在窗口内
-        // 三行重排后整体内容比两行更高
+    }
+
+    @Test
+    fun `translation sits beside the romaji pair`() {
+        val base = LyricsFrame("あい", null, null, emptyList(), 0L, 0L, 4_000L)
+        val s = settings().copy(romajiMode = RomajiMode.ON)
+
+        val withoutTranslation = render(s, base.copy(romajiText = "ai"), frames = 2)
+        val withTranslation = render(s, base.copy(romajiText = "ai", secondText = "翻译文字"), frames = 2)
+
+        fun maxInkX(px: IntArray): Int {
+            for (x in w - 1 downTo 0) for (y in 0 until h) if (alpha(px[y * w + x]) > 64) return x
+            return -1
+        }
+        val x0 = maxInkX(withoutTranslation)
+        val x1 = maxInkX(withTranslation)
+        println("[invariant] maxInkX without=$x0 with=$x1")
         assertTrue(
-            (b.y1 - b.y0) > (a.y1 - a.y0),
-            "加上罗马音后内容应更高（plain=${a.y1 - a.y0}, romaji=${b.y1 - b.y0}）"
+            x1 > x0 + 80,
+            "译文应排在罗马音+原文的右侧（with=$x1, without=$x0）"
         )
     }
 
