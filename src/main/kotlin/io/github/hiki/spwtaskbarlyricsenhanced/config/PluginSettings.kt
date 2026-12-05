@@ -14,7 +14,6 @@ import io.github.hiki.spwtaskbarlyricsenhanced.render.RenderSettings
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondaryAnchorMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondLineMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.TaskbarAnchor
-import io.github.hiki.spwtaskbarlyricsenhanced.render.VerticalTextDirection
 import io.github.hiki.spwtaskbarlyricsenhanced.render.VizColorMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.VizSlot
 import io.github.hiki.spwtaskbarlyricsenhanced.render.TextAlign
@@ -157,11 +156,6 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         // 动效档位：以前固定 AUTO，现在由用户选（低性能模式还会再封顶 30fps）
         animationFrameRate = AnimationFrameRate.of(display.get(KEY_FRAME_RATE, "auto")),
         lowPerformance = display.get(KEY_LOW_PERF, false),
-        // 纵向任务栏（屏幕左/右侧）的阅读方向；横向任务栏上不生效
-        verticalDirection = enumOf(
-            display.get(KEY_VERTICAL_DIRECTION, "top-to-bottom").replace("-", "_"),
-            VerticalTextDirection.TOP_TO_BOTTOM
-        ),
         // 无障碍：系统里关掉「在 Windows 中显示动画」时，淡入淡出与换行滚动一律瞬切
         animateAutoHide = !WindowsA11y.reduceMotion(),
         animateLineChange = !WindowsA11y.reduceMotion(),
@@ -421,8 +415,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_LAYOUT_SCALE to d.layoutScalePercent,
                 KEY_SECOND_LINE to d.secondLine.name.lowercase(),
                 KEY_FRAME_RATE to AnimationFrameRate.configValue(d.animationFrameRate),
-                KEY_LOW_PERF to d.lowPerformance,
-                KEY_VERTICAL_DIRECTION to "top-to-bottom"
+                KEY_LOW_PERF to d.lowPerformance
             ),
             typography to listOf(
                 KEY_FONT_FAMILY to d.fontFamily,
@@ -682,7 +675,6 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_SECOND_LINE = "display.secondLine"
         private const val KEY_FRAME_RATE = "display.frameRate"
         private const val KEY_LOW_PERF = "display.lowPerformance"
-        private const val KEY_VERTICAL_DIRECTION = "display.verticalDirection"
 
         private const val KEY_FONT_FAMILY = "typography.fontFamily"
         private const val KEY_FONT_SIZE = "typography.fontSize"

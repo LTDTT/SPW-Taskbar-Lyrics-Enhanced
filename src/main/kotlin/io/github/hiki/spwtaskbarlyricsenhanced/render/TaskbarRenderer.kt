@@ -113,38 +113,6 @@ private class TaskbarPane(
     /** 上一帧推进去的画面是否已经是全透明；用于完全隐藏时跳过多余的重画与推图。 */
     private var hiddenPushed = false
 
-    /** 当前画布是否按纵向排版（任务栏在屏幕左/右侧）。 */
-    private var canvasVertical = false
-
-    /** 纵向排版时顺时针旋转还是逆时针（决定阅读方向）。 */
-    private var canvasClockwise = true
-
-    /** 纵向推帧用的转置缓冲，按需扩容后复用。 */
-    private var rotatedPixels: IntArray? = null
-
-    /**
-     * 推一帧到窗口。
-     *
-     * 横向任务栏直接推画布；纵向任务栏需要先把 `长×厚` 的画布旋转成 `厚×长`。
-     * 旋转在渲染线程上做，一次约 6 万像素（0.1ms 量级），比维护两套排版便宜。
-     */
-    private fun pushFrame(win: TaskbarLayerWindow, canvas: BufferedImage, alpha: Int) {
-        if (!canvasVertical) {
-            win.pushFrame(pixelsOf(canvas), alpha)
-            return
-        }
-        val w = canvas.width
-        val h = canvas.height
-        val size = w * h
-        var dst = rotatedPixels
-        if (dst == null || dst.size != size) {
-            dst = IntArray(size)
-            rotatedPixels = dst
-        }
-        BitmapRotation.rotateInto(pixelsOf(canvas), w, h, dst, canvasClockwise)
-        win.pushFrame(dst, alpha)
-    }
-
 
 
     /**
@@ -349,10 +317,19 @@ private class TaskbarPane(
                 val dpiScale = taskbar.dpi / 96.0
                 lastDpiScale = dpiScale
 
-                // 厚度不合理（自动隐藏残影、拿错窗口）时不画。
-                // 纵向任务栏从 v1.4.0 起支持，这里不再按方向拦截。
+                // 任务栏在屏幕左侧或右侧（纵向）时，整条布局模型不适用：
+                // 宽度沿 x、槽位按图标横排、缩放按高度算——纵向时"高度"是整屏高度，
+                // 以前会建出一个和屏幕一样高、字号放大二十倍的窗口。
+                // 这里直接拦掉并给出明确状态，比画出一屏乱码好。
                 if (!TaskbarGeometry.isSupported(taskbar.width(), taskbar.height())) {
-                    statusText = I18n.t(Str.STATUS_NO_SLOT, MIN_SLOT_WIDTH)
+                    val sideways =
+                        TaskbarGeometry.orientation(taskbar.width(), taskbar.height()) ==
+                            TaskbarOrientation.VERTICAL
+                    statusText = if (sideways) {
+                        I18n.t(Str.STATUS_SIDEWAYS_TASKBAR)
+                    } else {
+                        I18n.t(Str.STATUS_NO_SLOT, MIN_SLOT_WIDTH)
+                    }
                     // 用户可能刚把任务栏从底部拖到侧边：把已经建好的窗口收掉。
                     val stale = window
                     if (stale != null) {
@@ -415,7 +392,7 @@ private class TaskbarPane(
 
                 // 走到这里窗口一定已经在上面建好了（创建失败会 continue）
                 val win = requireNotNull(window)
-                val sized = ensureCanvas(image, initial.layoutWidth, initial.layoutHeight)
+                val sized = ensureCanvas(image, initial.width, initial.height)
                 if (sized == null) {
                     continue
                 }
@@ -423,8 +400,6 @@ private class TaskbarPane(
                 // 显式写类型：局部变量后面会被非空的值重新赋值多次
                 var canvas: BufferedImage = sized
                 win.setBounds(initial.x, initial.y, initial.width, initial.height)
-                canvasVertical = initial.vertical
-                canvasClockwise = TaskbarGeometry.clockwiseFor(settings.verticalDirection)
 
                 geometryKey = settings.geometryKey(handle, taskbar.dpi, taskbarHeight)
                 lastScanAt = System.currentTimeMillis()
@@ -473,16 +448,13 @@ private class TaskbarPane(
                             // 绝不能把窗口拆了——那样一有通知弹出来歌词就闪一下
                             statusText = I18n.t(Str.STATUS_NO_SLOT, MIN_SLOT_WIDTH)
                         } else {
-                            val resized = ensureCanvas(image, g.layoutWidth, g.layoutHeight)
+                            val resized = ensureCanvas(image, g.width, g.height)
                             if (resized == null) {
                                 break
                             }
                             image = resized
                             canvas = resized
                             win.setBounds(g.x, g.y, g.width, g.height)
-                            canvasVertical = g.vertical
-                            canvasClockwise =
-                                TaskbarGeometry.clockwiseFor(current.verticalDirection)
                             // 尺寸变了 DIB 是新的，里面是空白：下一帧必须推上去
                             hiddenPushed = false
                             statusText = paneLabel() + describeState(taskbar, g, current)
@@ -533,7 +505,7 @@ private class TaskbarPane(
 
                         // 整体透明度交给分层窗口自己的 SourceConstantAlpha：由 DWM 合成，
                         // 不必为了淡出去重画任何像素
-                        pushFrame(win, canvas, windowAlpha)
+                        win.pushFrame(pixelsOf(canvas), windowAlpha)
                         hiddenPushed = fullyHidden
                     }
 
@@ -916,7 +888,7 @@ private class TaskbarPane(
             val alpha = (level * 255.0).roundToInt().coerceIn(0, 255)
             val dy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
             painter.paint(canvas, content, s, dpiScale, null, dy)
-            pushFrame(win, canvas, alpha)
+            win.pushFrame(pixelsOf(canvas), alpha)
             // 拆除期间也把消息泵着：系统随时可能发 WM_DESTROY 之类的过来
             win.pumpMessages()
             park(stepNanos)
@@ -924,7 +896,7 @@ private class TaskbarPane(
         // 落到 0 之后再补一帧，保证屏幕上的实际状态是"完全没了"，
         // 而不是停在一个肉眼看不出但也不彻底的中间值上
         clearFrame(canvas)
-        pushFrame(win, canvas, 0)
+        win.pushFrame(pixelsOf(canvas), 0)
         win.destroy()
         lastContent = null
         // 内容已经彻底消失，整机定时器粒度还回去
@@ -972,19 +944,12 @@ private class TaskbarPane(
      *
      * 抽成一个量是因为它**每帧都可能变**：任务栏上的图标增减、用户拖偏移量、
      * 改宽度占比都会让它变。以前的做法是变了就把窗口拆了重建，代价是几百毫秒黑屏。
-     *
-     * [width]×[height] 是**窗口**尺寸；[layoutWidth]×[layoutHeight] 是**绘制画布**尺寸。
-     * 横向任务栏上两者相同；纵向任务栏上画布是窗口的转置（长边在前），
-     * 画完之后旋转 90° 再推给窗口。
      */
     private data class Geometry(
         val x: Int,
         val y: Int,
         val width: Int,
         val height: Int,
-        val layoutWidth: Int,
-        val layoutHeight: Int,
-        val vertical: Boolean,
         val slot: Win32.Slot
     ) {
         companion object {
@@ -994,46 +959,21 @@ private class TaskbarPane(
                 val slots = Win32.freeSlots(taskbar)
                 val slot = chooser.choose(slots, s.anchor, taskbar) ?: return null
                 val scale = taskbar.scale()
-                val vertical = TaskbarGeometry.orientation(taskbar.width(), taskbar.height()) ==
-                    TaskbarOrientation.VERTICAL
-                // 长轴：横向任务栏是宽度，纵向任务栏是高度
-                val longAxis = if (vertical) taskbar.height() else taskbar.width()
-                val thickness = TaskbarGeometry.thicknessPx(taskbar.width(), taskbar.height())
-                // 歌词窗口沿长轴的长度：固定逻辑像素优先，否则按空闲区百分比
-                val length = LyricsLayout.windowWidthPx(s, scale, slot.width, longAxis)
-                // 贴靠：左/右（纵向时对应上/下）贴空闲区两端；居中 = 整条长轴居中
-                val along = when (s.anchor) {
+                // 宽度：固定逻辑像素优先（对齐原版的 WindowWidth，允许超出空闲区、
+                // 最多铺满整条任务栏），否则按空闲区百分比。见 LyricsLayout.windowWidthPx
+                val width = LyricsLayout.windowWidthPx(s, scale, slot.width, taskbar.width())
+                val height = taskbar.height()
+                // 显示位置 = 窗口在空闲区里的贴靠方向。只有一块空闲区时
+                // 「选槽」没有区分度，必须靠贴靠方向区分左/中/右（修：三档无效）
+                // 显示位置语义：左/右贴空闲区两端；**居中 = 整条任务栏水平居中**
+                // （空闲区通常偏居中一侧，按空闲区居中会和右侧几乎重合——修）
+                val x = when (s.anchor) {
                     TaskbarAnchor.LEFT -> slot.start
-                    TaskbarAnchor.RIGHT -> slot.start + slot.width - length
-                    TaskbarAnchor.CENTER -> (if (vertical) taskbar.top else taskbar.left) +
-                        (longAxis - length) / 2
-                }
-                // 微调跟着**画布坐标系**走：纵向时画布 x 对应屏幕 y，画布 y 对应屏幕 x
-                val dx = (s.xOffset * scale).toInt()
-                val dy = (s.yOffset * scale).toInt()
-                return if (vertical) {
-                    Geometry(
-                        x = taskbar.left + dy,
-                        y = along + dx,
-                        width = thickness,
-                        height = length,
-                        layoutWidth = length,
-                        layoutHeight = thickness,
-                        vertical = true,
-                        slot = slot
-                    )
-                } else {
-                    Geometry(
-                        x = along + dx,
-                        y = taskbar.top + dy,
-                        width = length,
-                        height = thickness,
-                        layoutWidth = length,
-                        layoutHeight = thickness,
-                        vertical = false,
-                        slot = slot
-                    )
-                }
+                    TaskbarAnchor.RIGHT -> slot.start + slot.width - width
+                    TaskbarAnchor.CENTER -> taskbar.left + (taskbar.width() - width) / 2
+                } + (s.xOffset * scale).toInt()
+                val y = taskbar.top + (s.yOffset * scale).toInt()
+                return Geometry(x, y, width, height, slot)
             }
         }
     }

@@ -12,42 +12,7 @@ permissions:
   contents: write
 
 jobs:
-  # 只改文档 / 流水线的 tag 不生成 Release。
-  # 用户的要求：Release 只推"最终构建版"，CHANGELOG 之类的提交不要出现在发布页。
-  guard:
-    runs-on: windows-latest
-    outputs:
-      changed: ${{ steps.check.outputs.changed }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Did this tag change any source?
-        id: check
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $prev = git describe --tags --abbrev=0 "${{ github.ref_name }}^" 2>$null
-          if (-not $prev) {
-            Write-Host "没有上一个 tag：视为有源码改动"
-            "changed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-            exit 0
-          }
-          $diff = git diff --name-only "$prev..${{ github.ref_name }}" -- src
-          if ($diff) {
-            Write-Host "自 $prev 以来 src/ 有改动："
-            $diff | ForEach-Object { Write-Host "  $_" }
-            "changed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          } else {
-            Write-Host "自 $prev 以来 src/ 没有改动 —— 只改了文档/流水线，不生成 Release"
-            "changed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          }
-
   release:
-    needs: guard
-    if: needs.guard.outputs.changed == 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout

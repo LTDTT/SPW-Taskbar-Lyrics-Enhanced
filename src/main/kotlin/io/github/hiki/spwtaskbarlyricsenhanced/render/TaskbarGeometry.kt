@@ -48,15 +48,8 @@ internal object TaskbarGeometry {
     fun isUsableThickness(widthPx: Int, heightPx: Int): Boolean =
         thicknessPx(widthPx, heightPx) in MIN_THICKNESS_PX..MAX_THICKNESS_PX
 
-    /**
-     * 当前实现能不能在这块任务栏上画。
-     *
-     * 纵向任务栏从 v1.4.0 起支持（整幅旋转 90°），所以这里只检查厚度是否合理。
-     */
+    /** 当前实现能不能在这块任务栏上画。 */
     fun isSupported(widthPx: Int, heightPx: Int): Boolean =
-        isUsableThickness(widthPx, heightPx)
-
-    /** 纵向排版时是否顺时针旋转（决定阅读方向）。 */
-    fun clockwiseFor(direction: VerticalTextDirection): Boolean =
-        direction == VerticalTextDirection.TOP_TO_BOTTOM
+        orientation(widthPx, heightPx) == TaskbarOrientation.HORIZONTAL &&
+            isUsableThickness(widthPx, heightPx)
 }

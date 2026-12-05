@@ -450,7 +450,7 @@ public final class Win32 {
         }
     }
 
-    /** 任务栏上的一段空闲区（沿任务栏长轴：横向任务栏是 x 轴，纵向是 y 轴）。 */
+    /** 任务栏上的一段空闲横条。 */
     public static final class Slot {
         public final int start;
         public final int width;
@@ -543,8 +543,6 @@ public final class Win32 {
      *                   只有探针做「修复前 / 修复后」对照时才传 false。
      */
     public static List<Slot> freeSlots(Taskbar taskbar, boolean excludeOwn) {
-        // 任务栏在屏幕左/右侧时是纵向的：此时沿 y 轴找空隙，厚度取宽度。
-        boolean vertical = taskbar.width() < taskbar.height();
         List<int[]> occupied = new ArrayList<>();
         // RECT 与类名缓冲整轮复用：每 500ms 每窗格扫一遍任务栏子窗口，
         // 逐子窗口 new 原生结构体是纯浪费（4 窗格下每秒上百次）。
@@ -554,31 +552,28 @@ public final class Win32 {
         while (child != null) {
             boolean gotRect = U.GetWindowRect(child, r);
             String cls = className(child, nameBuf);
-            int start = vertical ? r.top : r.left;
-            int end = vertical ? r.bottom : r.right;
             boolean skip = !U.IsWindowVisible(child)
                     || !gotRect
-                    || end - start <= 1
+                    || r.width() <= 1
                     || cls.contains("DesktopWindowContentBridge")
                     || (excludeOwn && LYRICS_WINDOW_CLASS.equals(cls));
             if (!skip) {
-                occupied.add(new int[]{start, end});
+                occupied.add(new int[]{r.left, r.right});
             }
             child = U.FindWindowExW(taskbar.hwnd, child, null, null);
         }
         Collections.sort(occupied, (a, b) -> Integer.compare(a[0], b[0]));
 
         List<Slot> slots = new ArrayList<>();
-        int cursor = vertical ? taskbar.top : taskbar.left;
-        int limit = vertical ? taskbar.bottom : taskbar.right;
+        int cursor = taskbar.left;
         for (int[] seg : occupied) {
             if (seg[0] - cursor > 0) {
                 slots.add(new Slot(cursor, seg[0] - cursor));
             }
             cursor = Math.max(cursor, seg[1]);
         }
-        if (limit - cursor > 0) {
-            slots.add(new Slot(cursor, limit - cursor));
+        if (taskbar.right - cursor > 0) {
+            slots.add(new Slot(cursor, taskbar.right - cursor));
         }
         return slots;
     }
