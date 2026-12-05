@@ -467,7 +467,6 @@ class LyricsPainter {
         nowNanos: Long
     ): List<Row> {
         val (rowTop, rowSecond) = LyricsLayout.rowCentersScaled(h, layout, s.bgHeightPercent)
-        val pitch = rowSecond - rowTop              // 相邻两行的间距 = rowHeight + rowGap
         val mid = (rowTop + rowSecond) / 2.0
         // 原版 `--line-transform-origin`：`${对齐} center`，即行盒左/中/右 + 行盒垂直中心
         val originX = when (s.textAlign) {
@@ -477,35 +476,84 @@ class LyricsPainter {
         }
 
         val second = frame.secondText?.takeIf { it.isNotBlank() }
-        // 空间放得下两行时，主行**永远**停在第一格。
-        //
-        // 原版的轨道固定两格，下一行没有内容就显示一个空格占位
-        // （`toDisplayLine(normalized.next, " ")`），格子位置不因内容为空而变，
-        // `.current-line` 的 `top` 恒定。最后一句歌词因此和其他句子在同一位置。
-        //
-        // 此前写成「没有第二行就把主行落到两格中间」，用户截图抓出来：
-        // 最后一句浮在中间，跟其他句子的位置对不上。
-        // 只有任务栏矮到两行都放不下时才退成单行居中——那时根本没有第二格。
+        val romajiText = frame.romajiText?.takeIf { it.isNotBlank() }
+        // 空间放得下两行时，主行**永远**停在第一格（原版轨道固定两格）。
         val hasRoom = boxH >= mainFont.size * 1.8
         val secondLine = if (hasRoom) second else null
-        val mainRestY = if (hasRoom) rowTop else mid
+        var mainRestY = if (hasRoom) rowTop else mid
+        var secondRestY = rowSecond
+        var romajiRestY = 0.0
+        var romajiFont: Font? = null
 
-        val rows = ArrayList<Row>(4)
+        // ── 有罗马音时重排三行：罗马音 / 原文 / 译文，按内容实际高度居中 ──
+        //
+        // 之前罗马音直接叠在主行上方（固定上移一个大字），任务栏矮的时候两行会糊在一起：
+        // 调大缩放能避开重叠，但字会大到一行放不下。这里改成按**实际字高**打包三行，
+        // 只有确实放得下才显示罗马音，放不下就宁可不显示，也不重叠。
+        var mainFontUsed = mainFont
+        var secondFontUsed = secondFont
+        if (romajiText != null) {
+            // 三行按**实际字高**打包：罗马音 / 原文 / 译文。
+            //
+            // 顶对齐（最多再下移 6px），这样罗马音落在原来主行上方的空间里，
+            // 三行之间按字体度量留足高度，不会互相压字。
+            // 如果三行放不进背景高度，就整体等比缩一点（下限 0.7），
+            // 而不是直接隐藏罗马音——用户开它就是为了看它。
+            var k = 1.0
+            var rH: Double
+            var mH: Double
+            var sH: Double
+            while (true) {
+                val mf = font(s.fontFamily, mainFont.size * k, s.bold)
+                val sf = font(s.fontFamily, secondFont.size * k, s.bold)
+                val rf = font(s.fontFamily, mainFont.size * k * romajiFontRatio, s.bold)
+                g.font = rf
+                rH = g.fontMetrics.height * 1.02
+                g.font = mf
+                mH = g.fontMetrics.height * 1.02
+                sH = if (secondLine != null) {
+                    g.font = sf
+                    g.fontMetrics.height * 1.02
+                } else {
+                    0.0
+                }
+                val needed = rH + mH + sH
+                if (needed <= boxH || k <= 0.7) {
+                    mainFontUsed = mf
+                    secondFontUsed = sf
+                    romajiFont = rf
+                    val slack = (boxH - needed).coerceAtLeast(0.0)
+                    val top = boxTop + minOf(6.0, slack / 2.0)
+                    romajiRestY = top + rH / 2.0
+                    mainRestY = top + rH + mH / 2.0
+                    secondRestY = top + rH + mH + sH / 2.0
+                    break
+                }
+                k = (k * boxH / needed * 0.99).coerceAtLeast(0.7)
+            }
+        }
+
+        val rows = ArrayList<Row>(8)
+        val ruby = romajiFont?.let { rf ->
+            { transform: AffineTransform?, opacity: Double ->
+                rubyRows(
+                    g, frame, s, mainFontUsed, rf, textLeft, textRight, romajiRestY,
+                    transform, opacity
+                )
+            }
+        }
 
         if (transition == null) {
-            val geo = rowGeo(g, frame.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
+            val geo = rowGeo(g, frame.mainText, mainFontUsed, textLeft, textRight, s.textAlign, mainRestY)
             val scan = scanFraction(s, frame, nowNanos)
             rows += mainRow(
-                g, frame, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, null, 1.0, scan
+                g, frame, s, layout, mainFontUsed, geo, LINE_ELEMENT_OPACITY, null, 1.0, scan
             )
-            romajiRow(
-                g, frame, s, layout, h, boxTop, mainFont, textLeft, textRight,
-                mainRestY, null, romajiFraction(s, frame, nowNanos), 1.0
-            )?.let { rows += it }
+            ruby?.invoke(null, 1.0)?.let { rows += it }
             if (secondLine != null) {
                 val sgeo =
-                    rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
-                rows += secondRow(sgeo, secondFont, secondLineAlpha(frame.secondKind), null)
+                    rowGeo(g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign, secondRestY)
+                rows += secondRow(sgeo, secondFontUsed, secondLineAlpha(frame.secondKind), null)
             }
             return rows
         }
@@ -513,9 +561,7 @@ class LyricsPainter {
         val st = transition.state()
         val prev = transition.previous
         val prevSecond = prev.secondText?.takeIf { it.isNotBlank() }
-        // 离场行的主行位置与静止行同一格（见上面 hasRoom 的说明）：
-        // 它当年显示时就在第一格，离场时也得从第一格滚出去，
-        // 否则过渡的起点就先跳一格。
+        val pitch = secondRestY - mainRestY
         val prevMainY = mainRestY
 
         if (transition.mode == TransitionMode.TRANSLATION_PAIR) {
@@ -523,28 +569,27 @@ class LyricsPainter {
             val dyOut = -2.0 * pitch * st.move
             val dyIn = 2.0 * pitch * (1.0 - st.move)
             if (prev.mainText.isNotBlank()) {
-                val geo = rowGeo(g, prev.mainText, mainFont, textLeft, textRight, s.textAlign, prevMainY)
+                val geo = rowGeo(g, prev.mainText, mainFontUsed, textLeft, textRight, s.textAlign, prevMainY)
                 rows += mainRow(
-                    g, prev, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, dy(dyOut), 1.0,
+                    g, prev, s, layout, mainFontUsed, geo, LINE_ELEMENT_OPACITY, dy(dyOut), 1.0,
                     leavingFraction(s, prev)
                 )
             }
             if (prevSecond != null) {
-                val geo = rowGeo(g, prevSecond, secondFont, textLeft, textRight, s.textAlign, rowSecond)
-                rows += secondRow(geo, secondFont, secondLineAlpha(prev.secondKind), dy(dyOut))
+                val geo =
+                    rowGeo(g, prevSecond, secondFontUsed, textLeft, textRight, s.textAlign, secondRestY)
+                rows += secondRow(geo, secondFontUsed, secondLineAlpha(prev.secondKind), dy(dyOut))
             }
-            val geo = rowGeo(g, frame.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
+            val geo = rowGeo(g, frame.mainText, mainFontUsed, textLeft, textRight, s.textAlign, mainRestY)
             rows += mainRow(
-                g, frame, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, dy(dyIn), 1.0,
+                g, frame, s, layout, mainFontUsed, geo, LINE_ELEMENT_OPACITY, dy(dyIn), 1.0,
                 scanFraction(s, frame, nowNanos)
             )
-            romajiRow(
-                g, frame, s, layout, h, boxTop, mainFont, textLeft, textRight,
-                mainRestY, dy(dyIn), romajiFraction(s, frame, nowNanos), 1.0
-            )?.let { rows += it }
+            ruby?.invoke(dy(dyIn), 1.0)?.let { rows += it }
             if (secondLine != null) {
-                val sgeo = rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
-                rows += secondRow(sgeo, secondFont, secondLineAlpha(frame.secondKind), dy(dyIn))
+                val sgeo =
+                    rowGeo(g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign, secondRestY)
+                rows += secondRow(sgeo, secondFontUsed, secondLineAlpha(frame.secondKind), dy(dyIn))
             }
             return rows
         }
@@ -552,50 +597,42 @@ class LyricsPainter {
         // ── 单行滚动 ──────────────────────────────────────────────────────
         // 1) 离场行
         if (prev.mainText.isNotBlank()) {
-            val geo = rowGeo(g, prev.mainText, mainFont, textLeft, textRight, s.textAlign, prevMainY)
+            val geo = rowGeo(g, prev.mainText, mainFontUsed, textLeft, textRight, s.textAlign, prevMainY)
             val opacity = LINE_ELEMENT_OPACITY +
                 (LEAVING_END_OPACITY - LINE_ELEMENT_OPACITY) * st.fadeOut
             val scale = 1.0 + (LEAVING_END_SCALE - 1.0) * st.move
             rows += mainRow(
-                g, prev, s, layout, mainFont, geo, opacity,
+                g, prev, s, layout, mainFontUsed, geo, opacity,
                 transform(scale, originX, prevMainY, -pitch * st.move),
                 opacity / LINE_ELEMENT_OPACITY,
                 leavingFraction(s, prev)
             )
         }
 
-        // 2) 提升行：原版是「先用最终字号排版，再只动画缩放」。
-        //
-        // 这里**按静止位置栅格化**，再用变换把它先摆回第二行的位置、随后滚上来。
-        // 反着写（按第二行位置栅格化再平移）也行，但那样 t=1 的落点会带着
-        // 「两次取整」的误差——两行中心都不是整数时，平移量不等于基线差，
-        // 动画结束会再跳半像素（实测边缘像素差到 132/255）。
-        // 按静止位置栅格化后，t=1 时缩放=1、位移=0，变换退化成恒等，
-        // 落点与静止帧**逐像素一致**，且与静止帧共用同一份掩膜缓存。
+        // 2) 提升行
         val promotedGeo =
-            rowGeo(g, frame.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
+            rowGeo(g, frame.mainText, mainFontUsed, textLeft, textRight, s.textAlign, mainRestY)
         val promotedOpacity = SECOND_ROW_ELEMENT_OPACITY +
             (LINE_ELEMENT_OPACITY - SECOND_ROW_ELEMENT_OPACITY) * st.fadeIn
         val promotedScale = SECOND_FONT_RATIO + (1.0 - SECOND_FONT_RATIO) * st.move
-        // 缩放原点是它「原本所在的那一格」的中心，即第二行的中心
-        val promotedDy = promotedScale * (rowSecond - mainRestY) * (1.0 - st.move)
+        val promotedDy = promotedScale * pitch * (1.0 - st.move)
+        val promotedTransform = transform(promotedScale, originX, secondRestY, promotedDy)
         rows += mainRow(
-            g, frame, s, layout, mainFont, promotedGeo, promotedOpacity,
-            transform(promotedScale, originX, rowSecond, promotedDy),
+            g, frame, s, layout, mainFontUsed, promotedGeo, promotedOpacity,
+            promotedTransform,
             promotedOpacity / LINE_ELEMENT_OPACITY,
             scanFraction(s, frame, nowNanos)
         )
-        romajiRow(
-            g, frame, s, layout, h, boxTop, mainFont, textLeft, textRight,
-            mainRestY, transform(promotedScale, originX, rowSecond, promotedDy),
-            romajiFraction(s, frame, nowNanos),
-            promotedOpacity / LINE_ELEMENT_OPACITY
-        )?.let { rows += it }
+        ruby?.invoke(promotedTransform, promotedOpacity / LINE_ELEMENT_OPACITY)?.let { rows += it }
 
-        // 3) 新第二行：从视口下方随 track 一起滚入，透明度保持静止值
+        // 3) 新第二行：从视口下方随 track 一起滚入
         if (secondLine != null) {
-            val sgeo = rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
-            rows += secondRow(sgeo, secondFont, secondLineAlpha(frame.secondKind), dy(pitch * (1.0 - st.move)))
+            val sgeo =
+                rowGeo(g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign, secondRestY)
+            rows += secondRow(
+                sgeo, secondFontUsed, secondLineAlpha(frame.secondKind),
+                dy(pitch * (1.0 - st.move))
+            )
         }
         return rows
     }
@@ -729,49 +766,100 @@ class LyricsPainter {
     )
 
     /**
-     * 罗马音行：画在主行**上方**，字号更小、颜色更淡，但**跟着同一套字级时间扫描**。
+     * 注音式罗马音：**逐字单元**标注在原文对应字的上方。
      *
-     * 位置：主行中心上移约一个大字（[romajiRowOffsetEm]），顶到背景上沿就贴住不动；
-     * 任务栏很矮时它会和主行靠得很近——这是空间决定的，用户可以调大整体缩放。
+     * 每个单元按它在原文里的 x 区间居中（和注音/furigana 的排法一致），
+     * 颜色按该单元的时间进度从 0.42 渐亮到 1.0——唱到哪个字，哪个字的罗马音就亮起来。
+     *
+     * 含汉字的单元在 selector 里已经被置空：拿不到读音就不标，避免在汉字上方再画一遍汉字。
      */
-    private fun romajiRow(
+    private fun rubyRows(
         g: Graphics2D,
         frame: LyricsFrame,
         s: RenderSettings,
-        layout: Double,
-        h: Int,
-        boxTop: Double,
         mainFont: Font,
+        romajiFont: Font,
         textLeft: Double,
         textRight: Double,
-        mainCenterY: Double,
+        centerY: Double,
         transform: AffineTransform?,
-        scan: Double?,
         opacity: Double
-    ): Row? {
-        val text = frame.romajiText?.takeIf { it.isNotBlank() } ?: return null
-        val font = font(s.fontFamily, mainFont.size * romajiFontRatio, s.bold)
-        val desired = mainCenterY - mainFont.size * romajiRowOffsetEm
-        // 顶到背景上沿就贴住（再往上会被裁掉）
-        val centerY = maxOf(boxTop + font.size * 0.95, desired)
-        val geo = rowGeo(g, text, font, textLeft, textRight, s.textAlign, centerY)
-        val fraction = if (geo.ellipsized) null else scan
-        val alpha = ROMAJI_ROW_ALPHA * opacity.coerceIn(0.0, 1.0)
-        val unsung = (if (fraction == null) SECONDARY_TEXT_RATIO else SCAN_UNSUNG_RATIO) * alpha
-        val sungPx = if (fraction == null) {
-            0.0
-        } else {
-            (fraction * geo.width).coerceIn(0.0, geo.width.toDouble())
+    ): List<Row> {
+        val cells = frame.romajiCells
+        // 没有字级单元（纯 LRC）：退回整行标注，至少还能对齐到行
+        if (cells.isEmpty()) {
+            val text = frame.romajiText?.takeIf { it.isNotBlank() } ?: return emptyList()
+            val geo = rowGeo(g, text, romajiFont, textLeft, textRight, s.textAlign, centerY)
+            return listOf(
+                Row(
+                    geo.text, romajiFont, geo.left, geo.baseline, geo.width,
+                    ROMAJI_ROW_ALPHA * opacity, null, 0.0, 0.0, transform, 1.0
+                )
+            )
         }
-        val feather = minOf(
-            WORD_SCAN_FEATHER_EM * font.size * layout,
-            sungPx,
-            (geo.width - sungPx)
-        )
-        return Row(
-            geo.text, font, geo.left, geo.baseline, geo.width,
-            unsung, WORD_SCAN_OVERLAY_ALPHA * alpha, sungPx, feather, transform, 1.0
-        )
+
+        val ranges = cellXRanges(g, frame.mainText, mainFont, frame.cells)
+        val rows = ArrayList<Row>(cells.size)
+        for (i in cells.indices) {
+            val text = cells[i].text
+            if (text.isEmpty()) continue
+            val range = ranges.getOrNull(i) ?: continue
+            if (range.second - range.first < 2.0) continue
+            val geo = rowGeo(
+                g, text, romajiFont,
+                textLeft + range.first, textLeft + range.second,
+                TextAlign.CENTER, centerY
+            )
+            val progress = cellProgress(cells[i], frame.positionMs)
+            val alpha = (ROMAJI_DIM_ALPHA + (1.0 - ROMAJI_DIM_ALPHA) * progress) * opacity
+            rows += Row(
+                geo.text, romajiFont, geo.left, geo.baseline, geo.width,
+                alpha, null, 0.0, 0.0, transform, 1.0
+            )
+        }
+        return rows
+    }
+
+    /** 每个原文单元在行内的 x 区间（相对行首）；找不到对应文本的返回 0..0。 */
+    private fun cellXRanges(
+        g: Graphics2D,
+        text: String,
+        font: Font,
+        cells: List<io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell>
+    ): List<Pair<Double, Double>> {
+        g.font = font
+        val fm = g.fontMetrics
+        val out = ArrayList<Pair<Double, Double>>(cells.size)
+        var cursor = 0
+        var x = 0.0
+        for (cell in cells) {
+            val c = cell.text
+            if (c.isEmpty()) {
+                out.add(0.0 to 0.0)
+                continue
+            }
+            val idx = text.indexOf(c, cursor)
+            if (idx < 0) {
+                out.add(0.0 to 0.0)
+                continue
+            }
+            x += fm.stringWidth(text.substring(cursor, idx)).toDouble()
+            val w = fm.stringWidth(c).toDouble()
+            out.add(x to x + w)
+            x += w
+            cursor = idx + c.length
+        }
+        return out
+    }
+
+    /** 单元内部的时间进度（0~1）；时长为 0 时按已过/未过二值。 */
+    private fun cellProgress(
+        cell: io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell,
+        positionMs: Long
+    ): Double {
+        val duration = cell.endMs - cell.startMs
+        if (duration <= 0) return if (positionMs >= cell.startMs) 1.0 else 0.0
+        return ((positionMs - cell.startMs).toDouble() / duration).coerceIn(0.0, 1.0)
     }
 
     /**
@@ -1655,6 +1743,9 @@ class LyricsPainter {
 
     /** 罗马音行的整体不透明度（比译文更淡一点，避免抢主行） */
     const val ROMAJI_ROW_ALPHA = 0.78
+
+    /** 还没唱到的罗马音单元的不透明度（唱到后渐亮到 1.0） */
+    const val ROMAJI_DIM_ALPHA = 0.42
 
         // ── 行切换过渡：全部来自 `Web/Lyrics/app.js` 与 `style.css` ──────────
 

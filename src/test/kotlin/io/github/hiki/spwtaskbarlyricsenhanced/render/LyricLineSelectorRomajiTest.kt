@@ -47,26 +47,37 @@ class LyricLineSelectorRomajiTest {
     }
 
     @Test
-    fun `auto converts kana only lines`() {
+    fun `cells keep a one to one mapping with the source`() {
         val pick = LyricLineSelector.pick(
-            kanaLine, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.AUTO
+            kanaLine, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.ON
         )!!
         assertEquals("konosoranoao", pick.romajiText)
-        // 逐字单元跟着原文的时间戳走
+        // 每个原文单元一个罗马音单元（长度相同、时间戳相同），绘制端才能按字对齐
         assertEquals(2, pick.romajiCells.size)
         assertEquals(0L, pick.romajiCells[0].startMs)
         assertEquals(500L, pick.romajiCells[1].startMs)
         assertEquals("kono", pick.romajiCells[0].text)
-        // 第二行仍然是下一句——罗马音不在第二行
+        assertEquals("sorano", pick.romajiCells[1].text)
         assertEquals(SecondLineKind.NEXT, pick.secondKind)
     }
 
     @Test
-    fun `auto skips lines with kanji`() {
-        val pick = LyricLineSelector.pick(
-            kanjiLine, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.AUTO
-        )!!
-        assertNull(pick.romajiText, "汉字行在自动模式下不转写")
+    fun `kanji cells stay empty so nothing is drawn above them`() {
+        val cells = listOf(
+            io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell(0, 500, "この"),
+            io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell(500, 1000, "空の")
+        )
+        val lines = listOf(line(0, "この空の", cells = cells), line(4_000, "つぎ"))
+        val pick = LyricLineSelector.pick(lines, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.ON)!!
+        assertEquals("kono", pick.romajiCells[0].text)
+        assertEquals("", pick.romajiCells[1].text, "含汉字的单元不标注")
+    }
+
+    @Test
+    fun `whole line without kana gets no romaji`() {
+        val lines = listOf(line(0, "空青"), line(4_000, "つぎ"))
+        val pick = LyricLineSelector.pick(lines, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.ON)!!
+        assertNull(pick.romajiText, "没有假名的行不转写")
     }
 
     @Test
@@ -84,7 +95,7 @@ class LyricLineSelectorRomajiTest {
             line(4_000, "つぎ")
         )
         val pick = LyricLineSelector.pick(
-            lines, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.AUTO
+            lines, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.ON
         )!!
         assertEquals("这片天空的蓝", pick.secondText, "第二行仍是译文")
         assertEquals(SecondLineKind.TRANSLATION, pick.secondKind)

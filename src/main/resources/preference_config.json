@@ -333,16 +333,14 @@
                                                 "type":  "list",
                                                 "key":  "typography.romaji",
                                                 "title":  "日语罗马音",
-                                                "summary":  "第二行显示假名转写。自动 = 只转整行假名（汉字读音插件拿不到，混排会保留汉字）；开启 = 混排也转",
+                                                "summary":  "把假名逐字转写后标在原文上方（注音式）。汉字读音插件拿不到，所以只标注假名",
                                                 "default_value":  "off",
                                                 "entries":  [
                                                                 "关闭",
-                                                                "自动（仅纯假名）",
-                                                                "开启（混排也转）"
+                                                                "开启"
                                                             ],
                                                 "entry_values":  [
                                                                      "off",
-                                                                     "auto",
                                                                      "on"
                                                                  ]
                                             },

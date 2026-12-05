@@ -12,7 +12,7 @@ plugins {
 }
 
 group = "io.github.hiki"
-version = "1.4.4"
+version = "1.4.5"
 
 val jnaVersion = "5.15.0"
 
@@ -56,6 +56,15 @@ tasks.processResources {
 // 默认的归档任务会把"文件修改时间"写进 zip 条目，还把文件顺序交给文件系统，
 // 于是本地构建和 CI 构建的 SHA256 永远对不上——用户没法用哈希核对
 // "我在创意工坊下的包"和"GitHub Release 上的包"是不是同一份。
+// spmod-archive-cleanup: 打包前删掉 build/libs 里的旧版产物，只留本次的
+tasks.matching { it.name == "plugin" }.configureEach {
+    doFirst {
+        layout.buildDirectory.dir("libs").get().asFile
+            .listFiles { f -> f.isFile && f.name.endsWith(".spmod") }
+            ?.forEach { it.delete() }
+    }
+}
+
 tasks.withType<AbstractArchiveTask>().configureEach {
     isPreserveFileTimestamps = false   // 条目时间固定，不随构建时刻变
     isReproducibleFileOrder = true     // 条目顺序固定，不随目录遍历顺序变

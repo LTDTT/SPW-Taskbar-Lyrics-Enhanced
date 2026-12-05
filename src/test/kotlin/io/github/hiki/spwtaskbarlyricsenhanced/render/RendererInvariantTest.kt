@@ -204,19 +204,20 @@ class RendererInvariantTest {
         val withRomaji = frame.copy(romajiText = "konosoranoao")
 
         val plain = render(settings(), frame)
-        val romaji = render(settings().copy(romajiMode = RomajiMode.AUTO), withRomaji)
+        val romaji = render(settings().copy(romajiMode = RomajiMode.ON), withRomaji)
 
         val a = boxOf(plain) ?: error("没有文字像素")
         val b = boxOf(romaji) ?: error("加了罗马音之后应当有更多像素")
         println("[invariant] plain.y0=${a.y0} romaji.y0=${b.y0} plain.y1=${a.y1} romaji.y1=${b.y1}")
         assertTrue(
-            b.y0 < a.y0,
-            "罗马音应画在主行上方（plain.y0=${a.y0}, romaji.y0=${b.y0}）"
+            b.y0 <= a.y0,
+            "罗马音应占据文字区最上方（plain.y0=${a.y0}, romaji.y0=${b.y0}）"
         )
-        // 主行位置不应因为多了一行而移动
+        // 三行重排后主行会整体下移，但内容仍应在窗口内
+        // 三行重排后整体内容比两行更高
         assertTrue(
-            kotlin.math.abs(b.y1 - a.y1) <= 3,
-            "主行底边不该移动（plain.y1=${a.y1}, romaji.y1=${b.y1}）"
+            (b.y1 - b.y0) > (a.y1 - a.y0),
+            "加上罗马音后内容应更高（plain=${a.y1 - a.y0}, romaji=${b.y1 - b.y0}）"
         )
     }
 

@@ -162,13 +162,13 @@ object LyricLineSelector {
     private fun romajiFor(line: LyricLine, mode: RomajiMode): Pair<String, List<LyricCell>>? {
         if (mode == RomajiMode.OFF) return null
         if (!Romaji.hasKana(line.text)) return null
-        if (mode == RomajiMode.AUTO && !Romaji.isKanaOnly(line.text)) return null
         val text = Romaji.convertCached(line.text).trim()
         if (text.isEmpty()) return null
-        // 逐字单元照搬原文时间戳，只把文本换成罗马音——绘制端据此做逐字扫描
-        val cells = line.cells.mapNotNull { cell ->
-            val romaji = Romaji.convertCached(cell.text)
-            if (romaji.isEmpty()) null else cell.copy(text = romaji)
+        // 注音是**按字对齐**的：保留与原文 cells 一一对应的关系（长度相同），
+        // 含汉字的单元留空——汉字读音拿不到，宁可不标，也不要在汉字上面再画一遍汉字。
+        val cells = line.cells.map { cell ->
+            val kanaOnly = Romaji.isKanaOnly(cell.text)
+            if (kanaOnly) cell.copy(text = Romaji.convertCached(cell.text)) else cell.copy(text = "")
         }
         return text to cells
     }

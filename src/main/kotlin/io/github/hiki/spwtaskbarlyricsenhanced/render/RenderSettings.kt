@@ -120,12 +120,14 @@ data class RenderSettings(
     val lowPerformance: Boolean = false,
 
     /**
-     * 日语罗马音：第二行的兜底内容。
+     * 日语罗马音：以**注音**形式画在原文对应字的上方。
      *
-     * - [RomajiMode.OFF]：不显示（默认，保持老行为）
-     * - [RomajiMode.AUTO]：只在**整行假名**时显示。汉字行跳过——插件拿不到汉字读音
-     *   （宿主 SPW 1.20.0 EA 能显示汉字歌词的罗马音，但那是它自带的读音数据，没有通过 API 暴露）
-     * - [RomajiMode.ON]：混排也转，汉字原样保留
+     * - [RomajiMode.OFF]：不显示（默认）
+     * - [RomajiMode.ON]：假名（逐字单元）上方逐字标注罗马音
+     *
+     * 汉字读音插件拿不到（宿主 SPW 1.20.0 EA 的罗马音来自它自己的读音库，
+     * API 只暴露 `pureMainText` / `pureSubText`），所以**只标注假名单元**，
+     * 汉字不标注——这样不会出现「汉字上面又标一遍汉字」或半吊子混排。
      */
     val romajiMode: RomajiMode = RomajiMode.OFF,
 
@@ -454,8 +456,8 @@ enum class AnimationFrameRate {
     }
 }
 
-/** 日语罗马音的显示方式。 */
-enum class RomajiMode { OFF, AUTO, ON }
+/** 日语罗马音的显示方式（注音式，标在假名上方）。 */
+enum class RomajiMode { OFF, ON }
 
 enum class ForegroundMode {
     /** 跟随系统明暗主题 */
