@@ -455,9 +455,15 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
      *
      * @return true 表示全部写成功
      */
-    fun resetToDefaults(): Boolean {
+    /**
+     * 每个配置文件里的键 + 默认值（类型也从默认值推断）。
+     *
+     * 「重置全部」「导出设置」「导入设置」共用这一张表：默认值既提供重置值，
+     * 也告诉导入端该把这个键写成布尔/数字/字符串。
+     */
+    internal fun defaultValueGroups(): List<Pair<ConfigHelper, List<Pair<String, Any>>>> {
         val d = RenderSettings()
-        val groups: List<Pair<ConfigHelper, List<Pair<String, Any>>>> = listOf(
+        return listOf(
             general to listOf(
                 KEY_ANCHOR to d.anchor.name.lowercase(),
                 KEY_AUTO_HIDE to d.autoHideWhenNoPlayback,
@@ -531,6 +537,11 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_VIZ_COLOR to d.vizColor
             )
         )
+    }
+
+    fun resetToDefaults(): Boolean {
+        val d = RenderSettings()
+        val groups = defaultValueGroups()
         var ok = true
         for ((helper, pairs) in groups) {
             for ((key, value) in pairs) {

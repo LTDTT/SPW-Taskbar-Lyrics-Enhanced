@@ -193,6 +193,39 @@ class LyricsPainter {
     private var maskGradA = 0
     private var maskGradB = 0
 
+    private var accentFrom: Color? = null
+    private var accentTweenTarget: Color? = null
+    private var accentStartNanos = 0L
+
+    /**
+     * 封面取色的过渡：换歌时颜色在约 420ms 内平滑过渡，
+     * 而不是"啪"一下换成新歌的主色。
+     */
+    private fun animatedAccent(cover: BufferedImage?, nowNanos: Long): Color? {
+        val target = coverAccent(cover)
+        if (target != accentTweenTarget) {
+            accentFrom = currentAccent(nowNanos) ?: target
+            accentTweenTarget = target
+            accentStartNanos = nowNanos
+        }
+        return currentAccent(nowNanos)
+    }
+
+    private fun currentAccent(nowNanos: Long): Color? {
+        val to = accentTweenTarget ?: return null
+        val from = accentFrom ?: return to
+        if (from == to) return to
+        val t = ((nowNanos - accentStartNanos) / 1_000_000.0 / accentTweenMs).coerceIn(0.0, 1.0)
+        if (t >= 1.0) return to
+        val e = (t * t * (3.0 - 2.0 * t)).toFloat()
+        return Color(
+            (from.red + (to.red - from.red) * e).toInt(),
+            (from.green + (to.green - from.green) * e).toInt(),
+            (from.blue + (to.blue - from.blue) * e).toInt(),
+            (from.alpha + (to.alpha - from.alpha) * e).toInt()
+        )
+    }
+
     private fun coverAccent(cover: BufferedImage?): Color? {
         if (cover == null) return null
         if (cover !== accentSrc) {
@@ -446,7 +479,7 @@ class LyricsPainter {
             if (vizOn) {
                 VizBars.paint(
                     g, vizX, boxTop, vizW, boxH,
-                    VizLevels.levels(s), s, coverAccent(frame.cover),
+                    VizLevels.levels(s), s, animatedAccent(frame.cover, nowNanos),
                     accentTones
                 )
             }
@@ -1043,6 +1076,23 @@ class LyricsPainter {
             // 常暗基线 0.42，随进度点亮到 1.0
             val alpha = (0.42 + 0.58 * level) * opacity
             rows += Row(".", font, dotLeft, geo.baseline, dotW, alpha, null, 0.0, 0.0, transform, 1.0)
+            // 刚点亮的一瞬间给一点微光 + 上浮回落的弹跳，避免只是"变亮"而已
+            if (phase != null) {
+                val since = phase - (dot + 1) / 3.0
+                if (since in 0.0..haloWindow) {
+                    val k = (since / haloWindow).coerceIn(0.0, 1.0)
+                    val haloFont = font.deriveFont(font.size * 1.8f)
+                    g.font = haloFont
+                    val haloW = g.fontMetrics.stringWidth(".").coerceAtLeast(1)
+                    g.font = font
+                    val haloX = (centerX - haloW / 2.0).toInt()
+                    val bounce = (3.0 * (1.0 - k)).toInt()
+                    rows += Row(
+                        ".", haloFont, haloX, geo.baseline - bounce, haloW,
+                        0.32 * (1.0 - k) * opacity, null, 0.0, 0.0, transform, 1.0
+                    )
+                }
+            }
         }
         return rows
     }
@@ -1685,6 +1735,12 @@ class LyricsPainter {
 
     /** 没有字级数据时的退路：按行内时间比例匀速推进。 */
     /** 罗马音行相对主行字号的比例。 */
+    /** 卡拉 OK 点「刚点亮」的微光窗口（占尾部进度的比例）。 */
+    private val haloWindow = 0.10
+
+    /** 封面取色过渡时长（毫秒）。 */
+    private val accentTweenMs = 420.0
+
     private val romajiFontRatio = 0.62
 
     /** 罗马音行中心相对主行中心上移多少（以主行字号为单位）。 */

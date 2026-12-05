@@ -183,23 +183,23 @@ object VizBars {
                         pts.add(java.awt.geom.Point2D.Double(px, py))
                     }
                     if (pts.size >= 2) {
-                        val curve = java.awt.geom.Path2D.Double()
-                        curve.moveTo(pts[0].x, pts[0].y)
-                        for (i in 1 until pts.size) {
-                            val prev = pts[i - 1]
-                            val cur = pts[i]
-                            val mx = (prev.x + cur.x) / 2.0
-                            val my = (prev.y + cur.y) / 2.0
-                            curve.quadTo(prev.x, prev.y, mx, my)
-                        }
-                        curve.lineTo(pts.last().x, pts.last().y)
-
+                        val curve = smoothPath(pts)
                         val fill = java.awt.geom.Path2D.Double(curve)
                         fill.lineTo(pts.last().x, cy + maxH / 2.0)
                         fill.lineTo(pts[0].x, cy + maxH / 2.0)
                         fill.closePath()
                         g.color = Color(c.red, c.green, c.blue, 46)
                         g.fill(fill)
+
+                        if (s.vizGlow) {
+                            g.color = Color(c.red, c.green, c.blue, 60)
+                            g.stroke = java.awt.BasicStroke(
+                                (5.0 * sc).toFloat(),
+                                java.awt.BasicStroke.CAP_ROUND,
+                                java.awt.BasicStroke.JOIN_ROUND
+                            )
+                            g.draw(curve)
+                        }
 
                         g.color = c
                         g.stroke = java.awt.BasicStroke(
@@ -348,6 +348,43 @@ object VizBars {
                 }
             }
         }
+    }
+
+    /**
+     * Catmull-Rom 平滑：把各柱电平连成真正顺滑、且穿过每个点的曲线。
+     *
+     * 4 个点时二次贝塞尔仍显棱角；这里每段再采样 12 个点，端点夹紧不甩出去。
+     */
+    private fun smoothPath(points: List<java.awt.geom.Point2D.Double>): java.awt.geom.Path2D.Double {
+        val path = java.awt.geom.Path2D.Double()
+        if (points.isEmpty()) return path
+        path.moveTo(points[0].x, points[0].y)
+        val n = points.size
+        for (i in 0 until n - 1) {
+            val p0 = points[(i - 1).coerceAtLeast(0)]
+            val p1 = points[i]
+            val p2 = points[i + 1]
+            val p3 = points[(i + 2).coerceAtMost(n - 1)]
+            for (step in 1..12) {
+                val t = step / 12.0
+                path.lineTo(
+                    catmullRom(p0.x, p1.x, p2.x, p3.x, t),
+                    catmullRom(p0.y, p1.y, p2.y, p3.y, t)
+                )
+            }
+        }
+        return path
+    }
+
+    private fun catmullRom(p0: Double, p1: Double, p2: Double, p3: Double, t: Double): Double {
+        val t2 = t * t
+        val t3 = t2 * t
+        return 0.5 * (
+            2.0 * p1 +
+                (-p0 + p2) * t +
+                (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
+                (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+            )
     }
 
     /** 向白提亮 t（0..1）。 */

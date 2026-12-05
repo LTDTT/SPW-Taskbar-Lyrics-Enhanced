@@ -232,7 +232,7 @@ VizBars (gradient body + peak caps + optional glow)
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **316 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
+- **322 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
   cache tri-state, tone mapping, spectrum aggregation, config round-trips plus a **config contract test**, secondary persistence, and **renderer structural invariants**
 - GitHub Actions builds and packages on every push / PR
 

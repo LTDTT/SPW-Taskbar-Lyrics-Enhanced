@@ -1,5 +1,6 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.actions
 
+import io.github.hiki.spwtaskbarlyricsenhanced.config.SettingsBackup
 import javax.swing.filechooser.FileNameExtensionFilter
 import javax.swing.SwingUtilities
 import javax.swing.JFileChooser
@@ -100,6 +101,68 @@ class PluginActions {
                 I18n.t(Str.OFFSET_REMEMBERED, offset),
                 WorkshopApi.Ui.ToastType.Success
             )
+        }
+
+        /** 把当前全部设置导出成一份纯文本备份。 */
+        @JvmStatic
+        fun exportSettings() {
+            val settings = PluginRuntime.settingsObject()
+            if (settings == null) {
+                WorkshopApi.ui.toast(I18n.t(Str.SEARCH_NOT_ACTIVE), WorkshopApi.Ui.ToastType.Warning)
+                return
+            }
+            SwingUtilities.invokeLater {
+                val chooser = JFileChooser()
+                chooser.dialogTitle = I18n.t(Str.BACKUP_EXPORT_TITLE)
+                chooser.fileSelectionMode = JFileChooser.FILES_ONLY
+                chooser.fileFilter = FileNameExtensionFilter(I18n.t(Str.BACKUP_FILTER), "txt")
+                chooser.selectedFile = java.io.File("spw-taskbar-lyrics-settings.txt")
+                if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return@invokeLater
+                val target = chooser.selectedFile ?: return@invokeLater
+                val ok = runCatching {
+                    target.writeText(SettingsBackup.exportText(settings), Charsets.UTF_8)
+                }.isSuccess
+                WorkshopApi.ui.toast(
+                    I18n.t(if (ok) Str.BACKUP_EXPORTED else Str.BACKUP_FAILED, target.name),
+                    if (ok) WorkshopApi.Ui.ToastType.Success else WorkshopApi.Ui.ToastType.Warning
+                )
+            }
+        }
+
+        /** 从文本备份恢复设置（会覆盖当前七组设置）。 */
+        @JvmStatic
+        fun importSettings() {
+            val settings = PluginRuntime.settingsObject()
+            if (settings == null) {
+                WorkshopApi.ui.toast(I18n.t(Str.SEARCH_NOT_ACTIVE), WorkshopApi.Ui.ToastType.Warning)
+                return
+            }
+            SwingUtilities.invokeLater {
+                val chooser = JFileChooser()
+                chooser.dialogTitle = I18n.t(Str.BACKUP_IMPORT_TITLE)
+                chooser.fileSelectionMode = JFileChooser.FILES_ONLY
+                chooser.fileFilter = FileNameExtensionFilter(I18n.t(Str.BACKUP_FILTER), "txt")
+                if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return@invokeLater
+                val source = chooser.selectedFile ?: return@invokeLater
+                val confirm = javax.swing.JOptionPane.showConfirmDialog(
+                    null,
+                    I18n.t(Str.BACKUP_IMPORT_CONFIRM),
+                    I18n.t(Str.BACKUP_IMPORT_TITLE),
+                    javax.swing.JOptionPane.YES_NO_OPTION
+                )
+                if (confirm != javax.swing.JOptionPane.YES_OPTION) return@invokeLater
+                val applied = runCatching {
+                    SettingsBackup.importText(settings, source.readText(Charsets.UTF_8))
+                }.getOrDefault(0)
+                if (applied > 0) PluginRuntime.reloadSettings()
+                WorkshopApi.ui.toast(
+                    I18n.t(
+                        if (applied > 0) Str.BACKUP_IMPORTED else Str.BACKUP_FAILED,
+                        applied.toString()
+                    ),
+                    if (applied > 0) WorkshopApi.Ui.ToastType.Success else WorkshopApi.Ui.ToastType.Warning
+                )
+            }
         }
 
         /** 给当前歌曲选一份歌词文件（优先级最高，压过内嵌与同名 .lrc）。 */

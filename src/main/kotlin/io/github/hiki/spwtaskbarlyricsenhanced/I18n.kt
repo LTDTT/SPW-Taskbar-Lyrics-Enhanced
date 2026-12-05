@@ -78,6 +78,13 @@ enum class Str(val zhCN: String, val zhTW: String, val en: String) {
     STATUS_THREAD_ERROR("渲染线程异常：", "繪圖執行緒異常：", "Render thread error: "),
     STATUS_JOIN("；", "；", "; "),
 
+    BACKUP_EXPORT_TITLE("导出设置备份", "匯出設定備份", "Export settings"),
+    BACKUP_IMPORT_TITLE("从备份恢复设置", "從備份還原設定", "Restore settings"),
+    BACKUP_FILTER("设置备份（文本）", "設定備份（文字）", "Settings backup (text)"),
+    BACKUP_EXPORTED("已导出到 {0}", "已匯出到 {0}", "Exported to {0}"),
+    BACKUP_IMPORTED("已恢复 {0} 项设置", "已還原 {0} 項設定", "Restored {0} settings"),
+    BACKUP_IMPORT_CONFIRM("导入会覆盖当前全部七组设置，确定继续吗？", "匯入會覆蓋目前全部七組設定，確定繼續嗎？", "This overwrites all settings. Continue?"),
+    BACKUP_FAILED("操作失败，请检查文件", "操作失敗，請檢查檔案", "Failed, check the file"),
     SEARCH_TITLE("设置搜索 / 快速修改", "設定搜尋 / 快速修改", "Search & tweak settings"),
     SEARCH_HINT("输入关键词过滤设置…", "輸入關鍵字過濾設定…", "Type to filter settings..."),
     SEARCH_APPLY("应用", "套用", "Apply"),
