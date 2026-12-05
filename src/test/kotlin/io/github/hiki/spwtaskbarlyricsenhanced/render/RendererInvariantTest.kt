@@ -62,16 +62,25 @@ class RendererInvariantTest {
         s: RenderSettings,
         frame: LyricsFrame,
         frames: Int = 10,
-        cover: BufferedImage? = null
+        cover: BufferedImage? = null,
+        transition: LineTransition? = null
     ): IntArray {
         val painter = LyricsPainter()
         val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE)
         val f = if (cover != null) frame.copy(cover = cover, coverKey = "inv") else frame
         repeat(frames) { i ->
-            painter.paint(img, f, s, dpi, null, 0.0, 1_000_000_000L + i * 16_000_000L)
+            painter.paint(img, f, s, dpi, transition, 0.0, 1_000_000_000L + i * 16_000_000L)
         }
         return (img.raster.dataBuffer as DataBufferInt).data.copyOf()
     }
+
+    /** 把转场进度钉死在 [progress]，避免依赖真实时钟。 */
+    private fun pinned(mode: TransitionMode, previous: LyricsFrame, progress: Double): LineTransition =
+        object : LineTransition(mode, previous, 0L) {
+            override fun state(nowNanos: Long): TransitionState =
+                TransitionState(progress, progress, progress, 1.0 - progress)
+            override fun finished(nowNanos: Long): Boolean = false
+        }
 
     private fun alpha(p: Int) = (p ushr 24) and 0xFF
 
@@ -335,6 +344,27 @@ class RendererInvariantTest {
             romajiMax <= mainMax + 8,
             "罗马音不应超出被截断的原文（romajiMax=$romajiMax, mainMax=$mainMax）"
         )
+    }
+
+    @Test
+    fun `romaji layout still animates line changes`() {
+        val prev = LyricsFrame(
+            "あいうえお", "译文", null, emptyList(), 0L, 0L, 4_000L,
+            romajiText = "aiueo"
+        )
+        val curr = LyricsFrame(
+            "かきくけこ", "另一句", null, emptyList(), 0L, 0L, 4_000L,
+            romajiText = "kakikukeko"
+        )
+        val s = settings().copy(romajiMode = RomajiMode.ON)
+
+        val still = render(s, curr, frames = 2)
+        val moving = render(s, curr, frames = 2, transition = pinned(TransitionMode.SINGLE, prev, 0.5))
+
+        var diff = 0
+        for (i in still.indices) if (still[i] != moving[i]) diff++
+        println("[invariant] romaji transition diff=$diff")
+        assertTrue(diff > 500, "罗马音布局换句时应处于动画中间态（diff=$diff）")
     }
 
     @Test

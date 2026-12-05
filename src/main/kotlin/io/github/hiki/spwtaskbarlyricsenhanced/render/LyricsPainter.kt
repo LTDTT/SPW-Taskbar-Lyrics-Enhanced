@@ -321,16 +321,14 @@ class LyricsPainter {
                     shrinkW = targetW
                     shrinkLeft = targetLeft
                     shrinkReady = true
-                } else if (!shrinkReady || shrinkW <= 0.0) {
-                    // 首帧（或刚从「非收缩」切回来）直接贴齐，避免从 0 拉开
+                } else if (!shrinkReady || targetW > boxW * 1.5) {
+                    // 首帧或目标突变（换曲）直接贴齐，避免从 0 拉开
                     shrinkW = targetW
                     shrinkLeft = targetLeft
                     shrinkReady = true
                 } else {
-                    // 260ms 指数逼近：译文出现/消失时背景宽度变化比较明显，
-                    // 120ms 会显得"一下子缩过去"，长一点更像 Apple Music 那种舒展
                     val dtMs = ((nowNanos - shrinkLastNanos) / 1_000_000.0).coerceIn(1.0, 120.0)
-                    val k = 1.0 - kotlin.math.exp(-dtMs / SHRINK_TAU_MS)
+                    val k = 1.0 - kotlin.math.exp(-dtMs / 120.0)
                     shrinkW += (targetW - shrinkW) * k
                     shrinkLeft += (targetLeft - shrinkLeft) * k
                     if (kotlin.math.abs(shrinkW - targetW) < 0.5) {
@@ -596,11 +594,11 @@ class LyricsPainter {
         var mainTextRight = textRight
         var sideTranslationLeft = 0.0
         var sideTranslation = false
+        var rH = 0.0
+        var mH = 0.0
 
         run {
             var k = 1.0
-            var rH: Double
-            var mH: Double
             while (true) {
                 val mf = font(s.fontFamily, mainFont.size * k, s.bold)
                 val rf = font(s.fontFamily, mainFont.size * k * romajiFontRatio, s.bold)
@@ -639,27 +637,59 @@ class LyricsPainter {
             }
         }
 
-        val rows = ArrayList<Row>(4)
-        val geo = rowGeo(g, frame.mainText, mainFontUsed, textLeft, mainTextRight, s.textAlign, mainRestY)
-        rows += mainRow(
-            g, frame, s, layout, mainFontUsed, geo, LINE_ELEMENT_OPACITY, null, 1.0,
-            scanFraction(s, frame, nowNanos)
-        )
-        rows += rubyRows(
-            g, frame, s, mainFontUsed, romajiFont, geo, textLeft, mainTextRight, romajiRestY,
-            null, 1.0
-        )
-        if (sideTranslation) {
-            // 译文：右半边一排，垂直居中；过宽就交给 rowGeo 省略号收尾
-            val tgeo = rowGeo(
-                g, secondLine!!, secondFontUsed, sideTranslationLeft, textRight,
-                s.textAlign, boxMid
+        val rows = ArrayList<Row>(8)
+        // 换句滚动距离 = 一组「罗马音 + 原文」的总高
+        val pitch = rH + mH
+        val st = transition?.state()
+        val prev = transition?.previous
+
+        fun emitPair(f: LyricsFrame, dy: AffineTransform?, opacity: Double, leaving: Boolean) {
+            val mgeo =
+                rowGeo(g, f.mainText, mainFontUsed, textLeft, mainTextRight, s.textAlign, mainRestY)
+            val scan = if (leaving) leavingFraction(s, f) else scanFraction(s, f, nowNanos)
+            rows += mainRow(
+                g, f, s, layout, mainFontUsed, mgeo,
+                LINE_ELEMENT_OPACITY * opacity, dy, 1.0, scan
             )
-            rows += Row(
-                tgeo.text, secondFontUsed, tgeo.left, tgeo.baseline, tgeo.width,
-                secondLineAlpha(frame.secondKind), null, 0.0, 0.0, null, 1.0
+            rows += rubyRows(
+                g, f, s, mainFontUsed, romajiFont, mgeo, textLeft, mainTextRight,
+                romajiRestY, dy, opacity
             )
         }
+
+        fun emitTranslation(f: LyricsFrame, dy: AffineTransform?, opacity: Double) {
+            val text = f.secondText?.takeIf { it.isNotBlank() } ?: return
+            if (!sideTranslation) return
+            val tgeo =
+                rowGeo(g, text, secondFontUsed, sideTranslationLeft, textRight, s.textAlign, boxMid)
+            rows += Row(
+                tgeo.text, secondFontUsed, tgeo.left, tgeo.baseline, tgeo.width,
+                secondLineAlpha(f.secondKind) * opacity, null, 0.0, 0.0, dy, 1.0
+            )
+        }
+
+        if (transition == null || st == null || prev == null) {
+            emitPair(frame, null, 1.0, leaving = false)
+            emitTranslation(frame, null, 1.0)
+            return rows
+        }
+
+        // ── 换句动画：整组「罗马音 + 原文」一起滚，译文跟着自己那一行走 ──
+        //
+        // 之前这里直接 return 静止帧，等于把动画关掉了；用户反馈换句"很生硬"。
+        // 现在复用两行版的那套曲线：离场组上移 + 淡出、入场组从下方滚入 + 淡入。
+        val dyOut = dy(-pitch * st.move)
+        val dyIn = dy(pitch * (1.0 - st.move))
+        val outOpacity = LINE_ELEMENT_OPACITY +
+            (LEAVING_END_OPACITY - LINE_ELEMENT_OPACITY) * st.fadeOut
+        val inOpacity = SECOND_ROW_ELEMENT_OPACITY +
+            (LINE_ELEMENT_OPACITY - SECOND_ROW_ELEMENT_OPACITY) * st.fadeIn
+        if (prev.mainText.isNotBlank()) {
+            emitPair(prev, dyOut, outOpacity / LINE_ELEMENT_OPACITY, leaving = true)
+            emitTranslation(prev, dyOut, outOpacity / LINE_ELEMENT_OPACITY)
+        }
+        emitPair(frame, dyIn, inOpacity / LINE_ELEMENT_OPACITY, leaving = false)
+        emitTranslation(frame, dyIn, inOpacity / LINE_ELEMENT_OPACITY)
         return rows
     }
 
@@ -1783,9 +1813,6 @@ class LyricsPainter {
         const val PLACEHOLDER_LINE_ALPHA = 0.70 * 0.55
 
     /** 罗马音：介于译文（0.70）与下一句（约 0.43）之间 */
-    /** 背景随歌词收缩的时间常数（指数逼近，约 4τ 到目标）。 */
-    const val SHRINK_TAU_MS = 260.0
-
     const val ROMAJI_LINE_ALPHA = 0.62
 
     /** 罗马音行的整体不透明度（比译文更淡一点，避免抢主行） */
