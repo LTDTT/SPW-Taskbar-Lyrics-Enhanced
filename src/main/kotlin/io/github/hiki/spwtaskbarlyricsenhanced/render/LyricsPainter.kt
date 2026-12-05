@@ -512,7 +512,7 @@ class LyricsPainter {
                     g, frame, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, null, 1.0,
                     scanFraction(s, frame, nowNanos)
                 )
-                karaokeEllipsisRow(g, frame, geo, mainFont, null, 1.0)?.let { rows += it }
+                rows += ellipsisRows(g, frame, geo, mainFont, null, 1.0)
                 if (secondLine != null) {
                     val sgeo = rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
                     rows += secondRow(sgeo, secondFont, secondLineAlpha(frame.secondKind), null)
@@ -657,7 +657,7 @@ class LyricsPainter {
                 g, f, s, mainFontUsed, romajiFont, mgeo, textLeft, mainTextRight,
                 romajiRestY, dy, opacity
             )
-            karaokeEllipsisRow(g, f, mgeo, mainFontUsed, dy, opacity)?.let { rows += it }
+            rows += ellipsisRows(g, f, mgeo, mainFontUsed, dy, opacity)
         }
 
         fun emitTranslation(f: LyricsFrame, dy: AffineTransform?, opacity: Double) {
@@ -769,8 +769,16 @@ class LyricsPainter {
             (geo.width - sungPx)
         )
         val emph = if (scanFraction != null) longNoteEmphasis(g, frame, font, geo) else null
+        // 关键：把结尾的「…」从主行里摘出去。
+        // 否则可见部分刚唱完，整行（含省略号）就被扫描叠加层点亮——看起来就是
+        // "省略号提前 100% 亮"，我们的卡拉 OK 渐亮叠在上面也不起作用。
+        val drawnText = if (geo.ellipsized && geo.text.endsWith("…")) {
+            geo.text.dropLast(1)
+        } else {
+            geo.text
+        }
         return Row(
-            geo.text, font, geo.left, geo.baseline, geo.width,
+            drawnText, font, geo.left, geo.baseline, geo.width,
             unsung, overlay, sungPx, feather, transform, shadowScale,
             emph?.get(0) ?: -1f, emph?.get(1) ?: -1f, emph?.get(2) ?: 0f
         )
@@ -996,26 +1004,37 @@ class LyricsPainter {
      * 基行里已经画了一个暗淡的「…」；这里只在同一位置叠一层更亮的，两者叠加
      * 就是"省略号被点亮"的效果，不需要改动行绘制管线。
      */
-    private fun karaokeEllipsisRow(
+    private fun ellipsisRows(
         g: Graphics2D,
         frame: LyricsFrame,
         geo: RowGeo,
         font: Font,
         transform: AffineTransform?,
         opacity: Double
-    ): Row? {
-        if (!geo.ellipsized) return null
-        val time = proportionalFraction(frame) ?: return null
-        val fullLen = frame.mainText.length.coerceAtLeast(1)
-        val visible = (geo.text.length - 1).coerceAtLeast(1)
-        if (visible >= fullLen) return null
-        val level = karaokeEllipsisLevel(time, visible.toDouble() / fullLen)
-        if (level <= 0.02) return null
+    ): List<Row> {
+        if (!geo.ellipsized) return emptyList()
         g.font = font
         val ellipsisW = g.fontMetrics.stringWidth("…").coerceAtLeast(1)
         val left = geo.left + geo.width - ellipsisW
-        val alpha = (0.15 + 0.85 * level) * opacity
-        return Row("…", font, left, geo.baseline, ellipsisW, alpha, null, 0.0, 0.0, transform, 1.0)
+        val rows = ArrayList<Row>(2)
+        // 基行：常暗（未唱状态），保证省略号始终可见
+        rows += Row(
+            "…", font, left, geo.baseline, ellipsisW,
+            0.42 * opacity, null, 0.0, 0.0, transform, 1.0
+        )
+        val time = proportionalFraction(frame)
+        val fullLen = frame.mainText.length.coerceAtLeast(1)
+        val visible = (geo.text.length - 1).coerceAtLeast(1)
+        if (time != null && visible < fullLen) {
+            val level = karaokeEllipsisLevel(time, visible.toDouble() / fullLen)
+            if (level > 0.02) {
+                rows += Row(
+                    "…", font, left, geo.baseline, ellipsisW,
+                    (0.15 + 0.85 * level) * opacity, null, 0.0, 0.0, transform, 1.0
+                )
+            }
+        }
+        return rows
     }
 
     /**
