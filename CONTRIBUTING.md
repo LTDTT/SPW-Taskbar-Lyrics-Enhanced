@@ -35,11 +35,12 @@
 
 ```powershell
 # 版本号与 CHANGELOG 都改好之后
-git tag -a v1.3.3 -m "v1.3.3"
-git push origin v1.3.3
+git tag -a v1.4.1 -m "v1.4.1"
+git push origin v1.4.1
 ```
 
-推 tag 会触发 `.github/workflows/release.yml`：跑测试 → 打包 → 校验 manifest
+**推 tag 不会自动发布 Release。** 确认要发的时候，去 Actions → Release → Run workflow 填 tag
+（或调用 `workflow_dispatch` 接口）。workflow 会跑测试 → 打包 → 校验 manifest
 （版本号、权限必须是 `library-read`）→ 生成 Release 正文 → 上传 `.spmod` 与 SHA256。
 
 如果 `docs/release/<版本>.md` 存在，Release 正文用它；否则从 CHANGELOG 截取对应段落。
