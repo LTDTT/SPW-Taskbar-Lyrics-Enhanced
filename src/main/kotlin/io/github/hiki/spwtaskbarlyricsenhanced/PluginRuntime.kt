@@ -6,7 +6,6 @@ import io.github.hiki.spwtaskbarlyricsenhanced.config.PluginSettings
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.CoverArt
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.CoverCache
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
-import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.KanjiReadings
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.SongLyricFiles
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.SongOffsets
 import io.github.hiki.spwtaskbarlyricsenhanced.render.RenderSettings
@@ -294,7 +293,6 @@ object PluginRuntime {
             val dir = source.dataDir
             SongOffsets.attach(dir)
             SongLyricFiles.attach(dir)
-            KanjiReadings.attach(dir)
             CoverCache.attach(dir)
         }
     }

@@ -23,7 +23,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell
 object WordScan {
 
     /** 原版 `.line.word-scan-smoothing`： `--word-scan-progress 90ms linear`。 */
-    const val SMOOTH_MS = 90L
+    const val SMOOTH_MS = 60L
 
     /**
      * 原版 `setLineWordScanProgress` 里 `isContinuousProgress` 的上界：

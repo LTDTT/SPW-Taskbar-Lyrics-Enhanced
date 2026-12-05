@@ -72,6 +72,15 @@ object LyricsStore {
     @Volatile private var playingValue: Boolean = false
     @Volatile private var positionMsValue: Long = 0L
     @Volatile private var positionAtNanosValue: Long = 0L
+
+    /**
+     * 播放速率估计（倍速播放时外推用）。
+     *
+     * 以前这个类写了但**从没被调用过**：外推永远按 1x 算，1.25x/1.5x 播放时
+     * 位置在两次宿主回调之间越走越慢，逐字高亮表现为「略微跟不上唱」，
+     * 每秒回调时再猛跳一下。现在按实测速率外推。
+     */
+    private val rateEstimator = PlaybackRateEstimator()
     @Volatile private var songChangedAtMs: Long = 0L
 
     /**
@@ -514,6 +523,7 @@ object LyricsStore {
                 playbackEvidenceAtNanos = now
             }
         } else {
+            rateEstimator.discontinuity()
             // ⚠️ 宿主在**换曲时也会报一次 isPlaying=false**（状态机 Idle 那条路径）。
             // 那不是用户按暂停，但打上「显式暂停」标记会让渲染器**立刻淡出**，
             // 新歌就绪后再淡入——观感正是「点歌后卡一下才出现」。
@@ -558,6 +568,12 @@ object LyricsStore {
         // 此时绝不能继续外推：估算位置会在两次回调之间往前飘、又被下一次回调拽回，
         // 表现就是「歌词反复滚到下一句再跳回上一句」。
         positionAdvancing = advanced
+        if (advanced) {
+            rateEstimator.onAdvance(position, nanoClock())
+        } else {
+            // 同值 = 暂停 / 换音频设备后的假播放：速率样本不可信
+            rateEstimator.discontinuity()
+        }
         positionMsValue = position
         // 顺带兜一次内嵌歌词：没拿到就会停在「累加模式」，第二行永远是空的
         retryEmbeddedIfNeeded()
@@ -570,6 +586,7 @@ object LyricsStore {
      */
     fun onSeekTo(position: Long) {
         lastPositionMs = -1L
+        rateEstimator.discontinuity()
         onPositionUpdated(position)
         // seek 后到下一次「推进」证据之间也允许外推，否则拖动进度条后
         // 歌词会停一秒多才开始动。
@@ -598,11 +615,12 @@ object LyricsStore {
         if (at == 0L) {
             return base
         }
-        val elapsed = (nanoClock() - at) / 1_000_000L
-        if (elapsed <= 0L) {
+        val elapsed = ((nanoClock() - at) / 1_000_000.0).coerceAtMost(MAX_EXTRAPOLATION_MS.toDouble())
+        if (elapsed <= 0.0) {
             return base
         }
-        return base + elapsed.coerceAtMost(MAX_EXTRAPOLATION_MS)
+        // 倍速播放时要按实测速率外推，否则两次宿主回调之间会持续落后
+        return base + (elapsed * rateEstimator.rate).toLong()
     }
 
     fun clear() {
@@ -611,6 +629,7 @@ object LyricsStore {
             lyricsStateValue = LyricsState.NONE
             lyricsOriginValue = LyricsOrigin.NONE
             accumulated.clear()
+            rateEstimator.reset()
             linesValue = emptyList()
             hasTranslationValue = false
             playingValue = false

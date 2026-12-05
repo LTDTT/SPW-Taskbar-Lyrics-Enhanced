@@ -521,57 +521,69 @@ class LyricsPainter {
                 listOf(frame.mainText)
             }
             if (parts.size > 1 && transition == null) {
-                var fontUsed = mainFont
-                var secondFontUsed = secondFont
-                val lineGap = 2.0 * layout
-                var needed = 0.0
-                var k = 1.0
-                while (true) {
-                    fontUsed = font(s.fontFamily, mainFont.size * k, s.bold)
-                    secondFontUsed = font(s.fontFamily, secondFont.size * k, s.bold)
-                    g.font = fontUsed
+                // 折行只在「最低 0.85 倍字号也放得下」时启用。
+                // 以前一路缩到 0.7，主行两排 + 译文三行挤在一起，译文小到看不清——
+                // 用户反馈的正是这个。放不下就干脆不折行：保持单行 + 省略号，
+                // 译文尺寸不变。
+                fun measureBlock(k: Double): Double {
+                    val mf = font(s.fontFamily, mainFont.size * k, s.bold)
+                    g.font = mf
                     val mH = g.fontMetrics.height.toDouble()
                     val sH = if (secondLine != null) {
-                        g.font = secondFontUsed
+                        g.font = font(s.fontFamily, secondFont.size * k, s.bold)
                         g.fontMetrics.height.toDouble()
                     } else {
                         0.0
                     }
-                    needed = parts.size * mH + (parts.size - 1) * lineGap +
-                        (if (secondLine != null) lineGap + sH else 0.0)
-                    if (needed <= boxH || k <= 0.7) break
-                    k = (k * boxH / needed * 0.99).coerceAtLeast(0.7)
+                    val gap = 2.0 * layout
+                    return parts.size * mH + (parts.size - 1) * gap +
+                        (if (secondLine != null) gap + sH else 0.0)
                 }
-                g.font = fontUsed
-                val fm = g.fontMetrics
-                val top = boxTop + ((boxH - needed) / 2.0).coerceAtLeast(0.0)
-                var y = top
-                val overall = scanFraction(s, frame, nowNanos)
-                var cursor = 0
-                for (part in parts) {
-                    val at = frame.mainText.indexOf(part, cursor)
-                    val idx = if (at < 0) cursor else at
-                    val centerY = y + fm.height / 2.0
-                    val geo = rowGeo(g, part, fontUsed, textLeft, textRight, s.textAlign, centerY)
-                    val local = overall?.let { fraction ->
-                        val scanned = fraction * frame.mainText.length
-                        ((scanned - idx) / part.length.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+
+                var k = 1.0
+                var needed = measureBlock(1.0)
+                if (needed > boxH) {
+                    k = (boxH / needed).coerceIn(0.85, 1.0)
+                    needed = measureBlock(k)
+                }
+                if (needed <= boxH) {
+                    val fontUsed = font(s.fontFamily, mainFont.size * k, s.bold)
+                    val secondFontUsed = font(s.fontFamily, secondFont.size * k, s.bold)
+                    val lineGap = 2.0 * layout
+                    g.font = fontUsed
+                    val fm = g.fontMetrics
+                    val top = boxTop + ((boxH - needed) / 2.0).coerceAtLeast(0.0)
+                    var y = top
+                    val overall = scanFraction(s, frame, nowNanos)
+                    var cursor = 0
+                    for (part in parts) {
+                        val at = frame.mainText.indexOf(part, cursor)
+                        val idx = if (at < 0) cursor else at
+                        val centerY = y + fm.height / 2.0
+                        val geo = rowGeo(g, part, fontUsed, textLeft, textRight, s.textAlign, centerY)
+                        val local = overall?.let { fraction ->
+                            val scanned = fraction * frame.mainText.length
+                            ((scanned - idx) / part.length.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+                        }
+                        rows += mainRow(
+                            g, frame, s, layout, fontUsed, geo, LINE_ELEMENT_OPACITY,
+                            null, 1.0, local
+                        )
+                        y += fm.height + lineGap
+                        cursor = idx + part.length
                     }
-                    rows += mainRow(
-                        g, frame, s, layout, fontUsed, geo, LINE_ELEMENT_OPACITY, null, 1.0, local
-                    )
-                    y += fm.height + lineGap
-                    cursor = idx + part.length
+                    if (secondLine != null) {
+                        g.font = secondFontUsed
+                        val sgeo = rowGeo(
+                            g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign,
+                            y + g.fontMetrics.height / 2.0
+                        )
+                        rows += secondRow(
+                            sgeo, secondFontUsed, secondLineAlpha(frame.secondKind), null
+                        )
+                    }
+                    return rows
                 }
-                if (secondLine != null) {
-                    g.font = secondFontUsed
-                    val sgeo = rowGeo(
-                        g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign,
-                        y + g.fontMetrics.height / 2.0
-                    )
-                    rows += secondRow(sgeo, secondFontUsed, secondLineAlpha(frame.secondKind), null)
-                }
-                return rows
             }
             if (transition == null) {
                 val geo = rowGeo(g, frame.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)

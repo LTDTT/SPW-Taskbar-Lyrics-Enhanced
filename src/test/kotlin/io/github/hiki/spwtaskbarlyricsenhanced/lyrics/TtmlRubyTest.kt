@@ -7,7 +7,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * TTML 注音（ruby）。
@@ -87,31 +86,5 @@ class TtmlRubyTest {
         assertEquals("sorano", pick.romajiText)
         assertEquals("sora", pick.romajiCells[0].text)
         assertEquals("no", pick.romajiCells[1].text)
-    }
-
-    @Test
-    fun `ruby wins over the user dictionary`() {
-        val dir = java.nio.file.Files.createTempDirectory("spw-ruby-dict").toFile()
-        try {
-            KanjiReadings.resetForTest()
-            java.io.File(dir, "kanji-readings.txt").writeText("空\tから\n")
-            KanjiReadings.attach(dir)
-
-            val lines = parse(
-                """
-                <p begin="00:01.000" end="00:05.000">
-                  <span begin="00:01.000" end="00:05.000"><ruby>空<rt>そら</rt></ruby></span>
-                </p>
-                """.trimIndent()
-            )
-            val pick = LyricLineSelector.pick(
-                lines, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.ON
-            )
-            assertNotNull(pick)
-            assertTrue(pick.romajiText!!.contains("sora"), "歌词自带注音优先于词典：${pick.romajiText}")
-        } finally {
-            KanjiReadings.resetForTest()
-            dir.deleteRecursively()
-        }
     }
 }

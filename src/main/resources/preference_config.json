@@ -1,875 +1,862 @@
 {
-    "configs":  [
-                    {
-                        "title":  "通用（位置、歌词来源与工具）",
-                        "config":  "general.json",
-                        "preferences":  [
-                                            {
-                                                "type":  "list",
-                                                "key":  "general.language",
-                                                "title":  "界面语言",
-                                                "summary":  "插件提示与状态文字的语言；设置页文字由播放器渲染，不跟随此项",
-                                                "entries":  [
-                                                                "跟随系统",
-                                                                "简体中文",
-                                                                "繁體中文",
-                                                                "English"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "system",
-                                                                     "zh-cn",
-                                                                     "zh-tw",
-                                                                     "en"
-                                                                 ],
-                                                "default_value":  "system"
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "general.anchor",
-                                                "title":  "显示位置",
-                                                "default_value":  "center",
-                                                "entries":  [
-                                                                "左侧",
-                                                                "居中",
-                                                                "右侧"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "left",
-                                                                     "center",
-                                                                     "right"
-                                                                 ],
-                                                "summary":  "歌词窗口占据任务栏的哪块空闲区：最左侧 / 最靠近屏幕中心 / 最右侧"
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "general.autoHideWhenNoPlayback",
-                                                "title":  "无播放时隐藏",
-                                                "summary":  "停止播放后歌词淡出，开始播放自动回来",
-                                                "default_value":  true
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "general.lyricSource",
-                                                "title":  "歌词来源优先级",
-                                                "summary":  "先读内嵌标签还是先读同目录 .lrc；内嵌歌词不准时切成「同名 .lrc 优先」",
-                                                "default_value":  "auto",
-                                                "entries":  [
-                                                                "自动（内嵌优先）",
-                                                                "同名 .lrc 优先",
-                                                                "只用内嵌"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "auto",
-                                                                     "sidecar-first",
-                                                                     "embedded-only"
-                                                                 ]
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "给当前歌曲选择歌词文件",
-                                                "summary":  "优先级最高，压过内嵌标签与同名 .lrc；内嵌歌词时间轴写错时用这个补救",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.chooseLyricFile"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "清除本曲手动歌词",
-                                                "summary":  "删掉这首歌的手动歌词文件记录，回到内嵌 / 同名 .lrc",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearLyricFile"
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "general.showNoLyricsHint",
-                                                "title":  "无歌词时显示提示",
-                                                "summary":  "纯音乐或无歌词曲目显示「无歌词」小提示",
-                                                "default_value":  true
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "general.xOffset",
-                                                "title":  "水平微调（像素）",
-                                                "default_value":  0,
-                                                "min":  -400,
-                                                "max":  400,
-                                                "summary":  "歌词整体左右微调，负数向左"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "general.xOffset",
-                                                "title":  "水平微调（像素）：手动输入数值",
-                                                "summary":  "歌词整体左右微调，负数向左",
-                                                "default_value":  "0"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "general.yOffset",
-                                                "title":  "垂直微调（像素）",
-                                                "default_value":  0,
-                                                "min":  -200,
-                                                "max":  200,
-                                                "summary":  "歌词整体上下微调，负数向上"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "general.yOffset",
-                                                "title":  "垂直微调（像素）：手动输入数值",
-                                                "summary":  "歌词整体上下微调，负数向上",
-                                                "default_value":  "0"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "重启任务栏歌词",
-                                                "summary":  "强制重建窗口，用于排查显示异常",
-                                                "arrow_type":  "arrow",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.restartRenderer"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "显示当前状态",
-                                                "summary":  "提示显示位置、字号与歌词来源",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.showStatus"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "复制诊断信息",
-                                                "summary":  "把当前状态与最近的事件时序复制到剪贴板（只读内存，不落盘、不上传）。反馈切歌卡顿这类问题时请附带它",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.copyDiagnostics"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "复制当前歌词",
-                                                "summary":  "按 LRC 格式复制到剪贴板（带时间戳；双语会写成同时间戳的两行），方便分享或存成 .lrc",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.copyLyrics"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "搜索设置（可在此直接修改）",
-                                                "summary":  "按关键词找人话，找到后可直接改；改完立即生效，不用回设置页翻",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.ui.SettingsSearchDialog.open"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "重置所有设置",
-                                                "summary":  "把全部七组设置写回默认值，立即生效、不可撤销；重置后请关闭本页再打开（本页继续调整会把旧值写回）",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.resetToDefaults"
-                                            }
-                                        ]
-                    },
-                    {
-                        "title":  "显示（窗口尺寸与动画）",
-                        "config":  "display.json",
-                        "preferences":  [
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "display.widthPercent",
-                                                "title":  "窗口宽度占比（%）",
-                                                "default_value":  100,
-                                                "min":  20,
-                                                "max":  100,
-                                                "summary":  "窗口宽度 = 任务栏空闲区 × 此百分比；「固定宽度」> 0 时以它为优先"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "display.widthPercent",
-                                                "title":  "窗口宽度占比（%）：手动输入数值",
-                                                "summary":  "窗口宽度 = 任务栏空闲区 × 此百分比；「固定宽度」> 0 时以它为优先",
-                                                "default_value":  "100"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "display.fixedWidth",
-                                                "title":  "固定宽度（逻辑像素）",
-                                                "default_value":  0,
-                                                "min":  0,
-                                                "max":  3840,
-                                                "summary":  "优先于「窗口宽度占比」；0 = 用占比。它决定窗口宽度，不是背景胶囊宽度"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "display.fixedWidth",
-                                                "title":  "固定宽度（逻辑像素）：手动输入数值",
-                                                "summary":  "优先于「窗口宽度占比」；0 = 用占比。它决定窗口宽度，不是背景胶囊宽度",
-                                                "default_value":  "0"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "display.layoutScalePercent",
-                                                "title":  "整体缩放（%）",
-                                                "default_value":  100,
-                                                "min":  25,
-                                                "max":  300,
-                                                "summary":  "与「字号」叠加：最终字号 = 字号 × 缩放%；封面、边距、圆角也一起缩放"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "display.layoutScalePercent",
-                                                "title":  "整体缩放（%）：手动输入数值",
-                                                "summary":  "与「字号」叠加：最终字号 = 字号 × 缩放%；封面、边距、圆角也一起缩放",
-                                                "default_value":  "100"
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "display.secondLine",
-                                                "title":  "第二行",
-                                                "summary":  "决定第二行放什么；开启「风味日语罗马音」后，这里的内容改放到右侧那一排",
-                                                "default_value":  "auto",
-                                                "entries":  [
-                                                                "不显示",
-                                                                "显示下一句",
-                                                                "显示翻译",
-                                                                "自动"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "none",
-                                                                     "next",
-                                                                     "translation",
-                                                                     "auto"
-                                                                 ]
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "display.frameRate",
-                                                "title":  "动画帧率",
-                                                "summary":  "换句滚动、淡入淡出的帧率上限；「低性能模式」会把上限压到 30fps",
-                                                "default_value":  "auto",
-                                                "entries":  [
-                                                                "自动（跟随屏幕）",
-                                                                "30 fps",
-                                                                "60 fps",
-                                                                "120 fps"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "auto",
-                                                                     "30",
-                                                                     "60",
-                                                                     "120"
-                                                                 ]
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "display.lowPerformance",
-                                                "title":  "低性能模式",
-                                                "summary":  "一键降低动效开销：帧率封顶 30fps、背景收缩不做平滑、封面换图不淡化、换句动画简化；文字与排版不变",
-                                                "default_value":  false
-                                            }
-                                        ]
-                    },
-                    {
-                        "title":  "排版（字体、字幕与时间）",
-                        "config":  "typography.json",
-                        "preferences":  [
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "typography.fontFamily",
-                                                "title":  "字体",
-                                                "summary":  "留空使用默认回退链（思源黑体 → 微软雅黑）",
-                                                "default_value":  "Source Han Sans SC"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "typography.fontSize",
-                                                "title":  "字号（像素）",
-                                                "default_value":  14,
-                                                "min":  6,
-                                                "max":  96,
-                                                "summary":  "主行字号；第二行按 0.72、罗马音按 0.62 自动缩小；还会被「整体缩放」放大"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "typography.fontSize",
-                                                "title":  "字号（像素）：手动输入数值",
-                                                "summary":  "主行字号；第二行按 0.72、罗马音按 0.62 自动缩小；还会被「整体缩放」放大",
-                                                "default_value":  "14"
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "typography.bold",
-                                                "title":  "加粗",
-                                                "summary":  "主行与第二行同时生效",
-                                                "default_value":  true
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "typography.textGammaPercent",
-                                                "title":  "笔画粗细补偿（%）",
-                                                "summary":  "抗锯齿 gamma 校正：笔画偏细调大、偏粗调小",
-                                                "default_value":  130,
-                                                "min":  100,
-                                                "max":  260
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "typography.textGammaPercent",
-                                                "title":  "笔画粗细补偿（%）：手动输入数值",
-                                                "summary":  "抗锯齿 gamma 校正：笔画偏细调大、偏粗调小",
-                                                "default_value":  "130"
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "typography.textAlign",
-                                                "title":  "文本对齐",
-                                                "summary":  "歌词在窗口里的对齐方式",
-                                                "default_value":  "left",
-                                                "entries":  [
-                                                                "靠左",
-                                                                "居中",
-                                                                "靠右"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "left",
-                                                                     "center",
-                                                                     "right"
-                                                                 ]
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "typography.wordScanning",
-                                                "title":  "逐字扫描",
-                                                "summary":  "已唱到的字用亮色。内嵌歌词没有字级时间时按字数均分估算",
-                                                "default_value":  true
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "typography.lyricOffsetMs",
-                                                "title":  "歌词偏移（毫秒）",
-                                                "default_value":  0,
-                                                "min":  -5000,
-                                                "max":  5000,
-                                                "summary":  "整体提前/延后；「逐字节奏自适应」开启时不生效。单曲可用「把当前偏移记到这首歌」覆盖"
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "typography.romaji",
-                                                "title":  "风味日语罗马音",
-                                                "summary":  "开启后固定三排：左边「罗马音 / 原文」上下双排，右边译文单独一排；只标注假名（汉字读音插件拿不到）",
-                                                "default_value":  "off",
-                                                "entries":  [
-                                                                "关闭",
-                                                                "开启"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "off",
-                                                                     "on"
-                                                                 ]
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "导入汉字读音词典",
-                                                "summary":  "纯文本，一行一条「词<TAB>假名或罗马音」，例如 空<TAB>sora；导入后汉字也能注音",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.importKanjiReadings"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "删除读音词典",
-                                                "summary":  "删掉导入的词典，汉字注音回到「只标假名」",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearKanjiReadings"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "typography.translationGap",
-                                                "title":  "译文间距（% 字号）",
-                                                "summary":  "仅当「风味日语罗马音」开启且本句有译文时生效：译文与原文块之间的距离；0 = 贴着",
-                                                "default_value":  40,
-                                                "min":  0,
-                                                "max":  300
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "typography.translationGap",
-                                                "title":  "译文间距（% 字号，手动输入数值）",
-                                                "summary":  "仅当「风味日语罗马音」开启且本句有译文时生效：译文与原文块之间的距离；0 = 贴着",
-                                                "default_value":  "40"
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "typography.wrapLongLines",
-                                                "summary":  "一行放不下时折成两行；换句滚动时仍整行切走。关闭则用省略号截断",
-                                                "default_value":  true
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "typography.adaptiveWordTiming",
-                                                "title":  "逐字节奏自适应",
-                                                "summary":  "按节奏自动校准逐字推进；开启时「歌词偏移」不生效，单曲专属偏移仍可用",
-                                                "default_value":  true
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "typography.lyricOffsetMs",
-                                                "title":  "歌词偏移（毫秒）：手动输入数值",
-                                                "summary":  "整体提前/延后；单曲专属偏移优先于它",
-                                                "default_value":  "0"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "把当前偏移记到这首歌",
-                                                "summary":  "以后再由这首歌切回来会自动套用这个偏移；本曲有记录时以记录为准，不再叠加全局偏移",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.rememberSongOffset"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "清除全部专属偏移",
-                                                "summary":  "删掉所有歌曲记住的偏移（不影响全局「歌词偏移」）",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearAllSongOffsets"
-                                            },
-                                            {
-                                                "type":  "button",
-                                                "title":  "清除这首歌的专属偏移",
-                                                "summary":  "删掉当前这首歌记住的偏移，回到跟随全局设置",
-                                                "arrow_type":  "none",
-                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearSongOffset"
-                                            }
-                                        ]
-                    },
-                    {
-                        "title":  "外观（背景与颜色）",
-                        "config":  "appearance.json",
-                        "preferences":  [
-                                            {
-                                                "type":  "switch",
-                                                "key":  "appearance.bgShrink",
-                                                "title":  "背景随歌词收缩",
-                                                "summary":  "背景胶囊宽度跟着当前歌词内容收窄；上限由「背景宽度」决定。关闭则恒定宽度",
-                                                "default_value":  true
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "appearance.foregroundMode",
-                                                "title":  "文字颜色",
-                                                "summary":  "跟随系统 / 深浅色 / 封面莫奈 / 渐变莫奈 / 自定义",
-                                                "entries":  [
-                                                                "跟随系统",
-                                                                "深色",
-                                                                "浅色",
-                                                                "封面莫奈",
-                                                                "渐变莫奈",
-                                                                "自定义"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "system",
-                                                                     "dark",
-                                                                     "light",
-                                                                     "monet",
-                                                                     "monet-gradient",
-                                                                     "custom"
-                                                                 ],
-                                                "default_value":  "system"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "appearance.foregroundColor",
-                                                "title":  "自定义文字颜色",
-                                                "summary":  "仅文字颜色=自定义时生效",
-                                                "default_value":  "#FFFFFF"
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "appearance.showBackground",
-                                                "title":  "显示背景胶囊",
-                                                "summary":  "关闭后只有文字漂在任务栏上",
-                                                "default_value":  false
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "appearance.backgroundOpacity",
-                                                "title":  "背景不透明度（%）",
-                                                "default_value":  55,
-                                                "min":  0,
-                                                "max":  100,
-                                                "summary":  "背景胶囊的透明度；0 = 完全透明（只剩文字和阴影）"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "appearance.backgroundOpacity",
-                                                "title":  "背景不透明度（%）：手动输入数值",
-                                                "default_value":  "55",
-                                                "summary":  "背景胶囊的透明度；0 = 完全透明（只剩文字和阴影）"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "appearance.backgroundColor",
-                                                "title":  "背景颜色",
-                                                "default_value":  "#121218",
-                                                "summary":  "十六进制颜色，例如 #1E1E28"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "appearance.bgWidthPercent",
-                                                "title":  "背景宽度（%）",
-                                                "summary":  "背景胶囊的最大宽度（相对窗口）；开启「背景随歌词收缩」后实际宽度随内容变窄",
-                                                "default_value":  100,
-                                                "min":  40,
-                                                "max":  100
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "appearance.bgWidthPercent",
-                                                "title":  "背景宽度（%）：手动输入数值",
-                                                "summary":  "背景胶囊的最大宽度（相对窗口）；开启「背景随歌词收缩」后实际宽度随内容变窄",
-                                                "default_value":  "100"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "appearance.bgHeightPercent",
-                                                "title":  "背景高度（%）",
-                                                "summary":  "背景胶囊高度（相对任务栏），同时决定文字上下留白与封面/频谱的可用高度",
-                                                "default_value":  100,
-                                                "min":  40,
-                                                "max":  150
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "appearance.bgHeightPercent",
-                                                "title":  "背景高度（%）：手动输入数值",
-                                                "summary":  "背景胶囊高度（相对任务栏），同时决定文字上下留白与封面/频谱的可用高度",
-                                                "default_value":  "100"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "appearance.cornerRadius",
-                                                "title":  "背景圆角（半径像素）",
-                                                "default_value":  8,
-                                                "min":  0,
-                                                "max":  60,
-                                                "summary":  "越大越圆；超过高度一半即为胶囊形"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "appearance.cornerRadius",
-                                                "title":  "背景圆角（半径像素）：手动输入数值",
-                                                "default_value":  "8",
-                                                "summary":  "越大越圆；超过高度一半即为胶囊形"
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "appearance.showBorder",
-                                                "title":  "显示边框",
-                                                "default_value":  false,
-                                                "summary":  "在背景胶囊边缘描一圈细边"
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "appearance.showTextShadow",
-                                                "title":  "文字阴影",
-                                                "default_value":  true,
-                                                "summary":  "原版同款阴影，浅色背景下提升可读性"
-                                            }
-                                        ]
-                    },
-                    {
-                        "title":  "封面",
-                        "config":  "cover.json",
-                        "preferences":  [
-                                            {
-                                                "type":  "switch",
-                                                "key":  "cover.show",
-                                                "title":  "显示封面",
-                                                "default_value":  true,
-                                                "summary":  "在歌词一侧显示专辑封面"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "cover.size",
-                                                "title":  "封面大小（% 背景高度）",
-                                                "default_value":  80,
-                                                "min":  30,
-                                                "max":  100,
-                                                "summary":  "封面边长 = 背景高度 × 此百分比；背景高度变化时封面跟着变"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "cover.size",
-                                                "title":  "封面大小（% 背景高度）：手动输入数值",
-                                                "default_value":  "80",
-                                                "summary":  "封面边长 = 背景高度 × 此百分比；背景高度变化时封面跟着变"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "cover.gap",
-                                                "title":  "封面与歌词间距（像素）",
-                                                "default_value":  8,
-                                                "min":  0,
-                                                "max":  240,
-                                                "summary":  "封面与歌词文字之间的间距"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "cover.gap",
-                                                "title":  "封面与歌词间距（像素）：手动输入数值",
-                                                "default_value":  "8",
-                                                "summary":  "封面与歌词文字之间的间距"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "cover.cornerRadius",
-                                                "title":  "封面圆角（占封面边长百分比）",
-                                                "default_value":  18,
-                                                "min":  0,
-                                                "max":  50,
-                                                "summary":  "圆角半径占封面边长的百分比；0 = 直角，50 = 正圆（跟着封面大小走）"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "cover.cornerRadius",
-                                                "title":  "封面圆角（百分比）：手动输入数值",
-                                                "default_value":  "18",
-                                                "summary":  "圆角半径占封面边长的百分比；0 = 直角，50 = 正圆（跟着封面大小走）"
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "cover.position",
-                                                "title":  "封面位置",
-                                                "default_value":  "left",
-                                                "entries":  [
-                                                                "左侧",
-                                                                "右侧"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "left",
-                                                                     "right"
-                                                                 ],
-                                                "summary":  "歌词左侧 / 右侧"
-                                            }
-                                        ]
-                    },
-                    {
-                        "title":  "可视化（频谱条）",
-                        "config":  "viz.json",
-                        "preferences":  [
-                                            {
-                                                "type":  "switch",
-                                                "key":  "viz.enabled",
-                                                "title":  "显示迷你频谱条",
-                                                "summary":  "4 根频谱条嵌入歌词窗口（样式参考灵动词岛）",
-                                                "default_value":  false
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "viz.live",
-                                                "title":  "实时音频频谱",
-                                                "summary":  "只采集播放器自己的声音（Win11 按进程回环，通知音不干扰）；老系统自动回落全局回环，不可用再回落模拟律动",
-                                                "default_value":  true
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "viz.glow",
-                                                "title":  "辉光效果",
-                                                "summary":  "每根频谱柱带柔光（默认关，扁平干净）",
-                                                "default_value":  false
-                                            },
-                                            {
-                                                "type":  "switch",
-                                                "key":  "viz.peakCaps",
-                                                "title":  "峰值帽",
-                                                "summary":  "柱顶细亮片：即时跟峰、按重力慢慢回落",
-                                                "default_value":  true
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "viz.position",
-                                                "title":  "放置位置",
-                                                "entries":  [
-                                                                "封面与歌词中间",
-                                                                "最左端",
-                                                                "最右端"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "cover-text",
-                                                                     "left-edge",
-                                                                     "right-edge"
-                                                                 ],
-                                                "default_value":  "cover-text",
-                                                "summary":  "封面与歌词中间 / 最左端 / 最右端"
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "viz.style",
-                                                "title":  "频谱样式",
-                                                "summary":  "圆角柱（默认）/ 药丸 / 圆点 / 上下分离双柱",
-                                                "default_value":  "bars",
-                                                "entries":  [
-                                                                "圆角柱",
-                                                                "药丸",
-                                                                "圆点",
-                                                                "上下分离双柱"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "bars",
-                                                                     "pills",
-                                                                     "dots",
-                                                                     "split"
-                                                                 ]
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "viz.barWidthPercent",
-                                                "title":  "柱宽（%）",
-                                                "summary":  "相对默认柱宽；太宽会盖住相邻柱，样式选圆点时是圆点直径",
-                                                "default_value":  100,
-                                                "min":  60,
-                                                "max":  200
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "viz.barWidthPercent",
-                                                "title":  "柱宽（%，手动输入数值）",
-                                                "summary":  "相对默认柱宽；太宽会盖住相邻柱",
-                                                "default_value":  "100"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "viz.sensitivity",
-                                                "title":  "灵敏度（%）",
-                                                "default_value":  100,
-                                                "min":  50,
-                                                "max":  200,
-                                                "summary":  "频谱跳动幅度（只影响动态范围，不影响大小）"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "viz.sensitivity",
-                                                "title":  "灵敏度（%）：手动输入数值",
-                                                "summary":  "频谱跳动幅度（只影响动态范围，不影响大小）",
-                                                "default_value":  "100"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "viz.size",
-                                                "title":  "大小（%）",
-                                                "summary":  "频谱条长度与高度（相对背景高度），与「整体缩放」叠加",
-                                                "default_value":  100,
-                                                "min":  50,
-                                                "max":  200
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "viz.size",
-                                                "title":  "大小（%）：手动输入数值",
-                                                "summary":  "频谱条长度与高度（相对背景高度），与「整体缩放」叠加",
-                                                "default_value":  "100"
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "viz.colorMode",
-                                                "title":  "配色",
-                                                "entries":  [
-                                                                "跟随主题",
-                                                                "渐变",
-                                                                "封面取色",
-                                                                "封面莫奈",
-                                                                "渐变莫奈",
-                                                                "自定义"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "theme",
-                                                                     "gradient",
-                                                                     "cover",
-                                                                     "monet",
-                                                                     "monet-gradient",
-                                                                     "custom"
-                                                                 ],
-                                                "default_value":  "theme",
-                                                "summary":  "跟随主题（默认，统一白/深）/ 白→紫渐变 / 封面取色 / 封面莫奈 / 渐变莫奈 / 自定义"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "viz.bars",
-                                                "title":  "频谱条数量（1-9）",
-                                                "summary":  "可视化柱子的数量（CAVA 式可变柱数）",
-                                                "min":  1,
-                                                "max":  9,
-                                                "default_value":  4
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "viz.bars",
-                                                "title":  "频谱条数量：手动输入数值",
-                                                "summary":  "与上方滑块是同一设置；输入后自动取整并限制在 1..9",
-                                                "input_type":  "int",
-                                                "default_value":  "4"
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "viz.color",
-                                                "title":  "自定义颜色",
-                                                "summary":  "仅配色=自定义时生效；#RRGGBB 或 #AARRGGBB",
-                                                "default_value":  "#4CC2FF"
-                                            }
-                                        ]
-                    },
-                    {
-                        "title":  "副屏（外接屏）",
-                        "config":  "secondary.json",
-                        "preferences":  [
-                                            {
-                                                "type":  "switch",
-                                                "key":  "secondary.enabled",
-                                                "title":  "在副屏任务栏显示",
-                                                "summary":  "外接显示器的底部任务栏也显示歌词",
-                                                "default_value":  true
-                                            },
-                                            {
-                                                "type":  "list",
-                                                "key":  "secondary.anchor",
-                                                "title":  "副屏显示位置",
-                                                "summary":  "副屏任务栏空闲区选择，与主屏独立",
-                                                "default_value":  "follow",
-                                                "entries":  [
-                                                                "跟随主屏",
-                                                                "左侧",
-                                                                "居中",
-                                                                "右侧"
-                                                            ],
-                                                "entry_values":  [
-                                                                     "follow",
-                                                                     "left",
-                                                                     "center",
-                                                                     "right"
-                                                                 ]
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "secondary.xOffset",
-                                                "title":  "副屏水平微调（像素）",
-                                                "summary":  "仅作用于副屏",
-                                                "default_value":  0,
-                                                "min":  -400,
-                                                "max":  400
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "secondary.xOffset",
-                                                "title":  "副屏水平微调（像素）：手动输入数值",
-                                                "summary":  "仅作用于副屏",
-                                                "default_value":  "0"
-                                            },
-                                            {
-                                                "type":  "seekbar",
-                                                "key":  "secondary.yOffset",
-                                                "title":  "副屏垂直微调（像素）",
-                                                "summary":  "仅作用于副屏",
-                                                "default_value":  0,
-                                                "min":  -200,
-                                                "max":  200
-                                            },
-                                            {
-                                                "type":  "edittext",
-                                                "key":  "secondary.yOffset",
-                                                "title":  "副屏垂直微调（像素）：手动输入数值",
-                                                "summary":  "仅作用于副屏",
-                                                "default_value":  "0"
-                                            }
-                                        ]
-                    }
-                ]
+  "configs": [
+    {
+      "title": "通用（位置、歌词来源与工具）",
+      "config": "general.json",
+      "preferences": [
+        {
+          "type": "list",
+          "key": "general.language",
+          "title": "界面语言",
+          "summary": "插件提示与状态文字的语言；设置页文字由播放器渲染，不跟随此项",
+          "entries": [
+            "跟随系统",
+            "简体中文",
+            "繁體中文",
+            "English"
+          ],
+          "entry_values": [
+            "system",
+            "zh-cn",
+            "zh-tw",
+            "en"
+          ],
+          "default_value": "system"
+        },
+        {
+          "type": "list",
+          "key": "general.anchor",
+          "title": "显示位置",
+          "default_value": "center",
+          "entries": [
+            "左侧",
+            "居中",
+            "右侧"
+          ],
+          "entry_values": [
+            "left",
+            "center",
+            "right"
+          ],
+          "summary": "歌词窗口占据任务栏的哪块空闲区：最左侧 / 最靠近屏幕中心 / 最右侧"
+        },
+        {
+          "type": "switch",
+          "key": "general.autoHideWhenNoPlayback",
+          "title": "无播放时隐藏",
+          "summary": "停止播放后歌词淡出，开始播放自动回来",
+          "default_value": true
+        },
+        {
+          "type": "list",
+          "key": "general.lyricSource",
+          "title": "歌词来源优先级",
+          "summary": "先读内嵌标签还是先读同目录 .lrc；内嵌歌词不准时切成「同名 .lrc 优先」",
+          "default_value": "auto",
+          "entries": [
+            "自动（内嵌优先）",
+            "同名 .lrc 优先",
+            "只用内嵌"
+          ],
+          "entry_values": [
+            "auto",
+            "sidecar-first",
+            "embedded-only"
+          ]
+        },
+        {
+          "type": "button",
+          "title": "给当前歌曲选择歌词文件",
+          "summary": "优先级最高，压过内嵌标签与同名 .lrc；内嵌歌词时间轴写错时用这个补救",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.chooseLyricFile"
+        },
+        {
+          "type": "button",
+          "title": "清除本曲手动歌词",
+          "summary": "删掉这首歌的手动歌词文件记录，回到内嵌 / 同名 .lrc",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearLyricFile"
+        },
+        {
+          "type": "switch",
+          "key": "general.showNoLyricsHint",
+          "title": "无歌词时显示提示",
+          "summary": "纯音乐或无歌词曲目显示「无歌词」小提示",
+          "default_value": true
+        },
+        {
+          "type": "seekbar",
+          "key": "general.xOffset",
+          "title": "水平微调（像素）",
+          "default_value": 0,
+          "min": -400,
+          "max": 400,
+          "summary": "歌词整体左右微调，负数向左"
+        },
+        {
+          "type": "edittext",
+          "key": "general.xOffset",
+          "title": "水平微调（像素）：手动输入数值",
+          "summary": "歌词整体左右微调，负数向左",
+          "default_value": "0"
+        },
+        {
+          "type": "seekbar",
+          "key": "general.yOffset",
+          "title": "垂直微调（像素）",
+          "default_value": 0,
+          "min": -200,
+          "max": 200,
+          "summary": "歌词整体上下微调，负数向上"
+        },
+        {
+          "type": "edittext",
+          "key": "general.yOffset",
+          "title": "垂直微调（像素）：手动输入数值",
+          "summary": "歌词整体上下微调，负数向上",
+          "default_value": "0"
+        },
+        {
+          "type": "button",
+          "title": "重启任务栏歌词",
+          "summary": "强制重建窗口，用于排查显示异常",
+          "arrow_type": "arrow",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.restartRenderer"
+        },
+        {
+          "type": "button",
+          "title": "显示当前状态",
+          "summary": "提示显示位置、字号与歌词来源",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.showStatus"
+        },
+        {
+          "type": "button",
+          "title": "复制诊断信息",
+          "summary": "把当前状态与最近的事件时序复制到剪贴板（只读内存，不落盘、不上传）。反馈切歌卡顿这类问题时请附带它",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.copyDiagnostics"
+        },
+        {
+          "type": "button",
+          "title": "复制当前歌词",
+          "summary": "按 LRC 格式复制到剪贴板（带时间戳；双语会写成同时间戳的两行），方便分享或存成 .lrc",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.copyLyrics"
+        },
+        {
+          "type": "button",
+          "title": "搜索设置（可在此直接修改）",
+          "summary": "按关键词找人话，找到后可直接改；改完立即生效，不用回设置页翻",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.ui.SettingsSearchDialog.open"
+        },
+        {
+          "type": "button",
+          "title": "重置所有设置",
+          "summary": "把全部七组设置写回默认值，立即生效、不可撤销；重置后请关闭本页再打开（本页继续调整会把旧值写回）",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.resetToDefaults"
+        }
+      ]
+    },
+    {
+      "title": "显示（窗口尺寸与动画）",
+      "config": "display.json",
+      "preferences": [
+        {
+          "type": "seekbar",
+          "key": "display.widthPercent",
+          "title": "窗口宽度占比（%）",
+          "default_value": 100,
+          "min": 20,
+          "max": 100,
+          "summary": "窗口宽度 = 任务栏空闲区 × 此百分比；「固定宽度」> 0 时以它为优先"
+        },
+        {
+          "type": "edittext",
+          "key": "display.widthPercent",
+          "title": "窗口宽度占比（%）：手动输入数值",
+          "summary": "窗口宽度 = 任务栏空闲区 × 此百分比；「固定宽度」> 0 时以它为优先",
+          "default_value": "100"
+        },
+        {
+          "type": "seekbar",
+          "key": "display.fixedWidth",
+          "title": "固定宽度（逻辑像素）",
+          "default_value": 0,
+          "min": 0,
+          "max": 3840,
+          "summary": "优先于「窗口宽度占比」；0 = 用占比。它决定窗口宽度，不是背景胶囊宽度"
+        },
+        {
+          "type": "edittext",
+          "key": "display.fixedWidth",
+          "title": "固定宽度（逻辑像素）：手动输入数值",
+          "summary": "优先于「窗口宽度占比」；0 = 用占比。它决定窗口宽度，不是背景胶囊宽度",
+          "default_value": "0"
+        },
+        {
+          "type": "seekbar",
+          "key": "display.layoutScalePercent",
+          "title": "整体缩放（%）",
+          "default_value": 100,
+          "min": 25,
+          "max": 300,
+          "summary": "与「字号」叠加：最终字号 = 字号 × 缩放%；封面、边距、圆角也一起缩放"
+        },
+        {
+          "type": "edittext",
+          "key": "display.layoutScalePercent",
+          "title": "整体缩放（%）：手动输入数值",
+          "summary": "与「字号」叠加：最终字号 = 字号 × 缩放%；封面、边距、圆角也一起缩放",
+          "default_value": "100"
+        },
+        {
+          "type": "list",
+          "key": "display.secondLine",
+          "title": "第二行",
+          "summary": "决定第二行放什么；开启「风味日语罗马音」后，这里的内容改放到右侧那一排",
+          "default_value": "auto",
+          "entries": [
+            "不显示",
+            "显示下一句",
+            "显示翻译",
+            "自动"
+          ],
+          "entry_values": [
+            "none",
+            "next",
+            "translation",
+            "auto"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "display.frameRate",
+          "title": "动画帧率",
+          "summary": "换句滚动、淡入淡出的帧率上限；「低性能模式」会把上限压到 30fps",
+          "default_value": "auto",
+          "entries": [
+            "自动（跟随屏幕）",
+            "30 fps",
+            "60 fps",
+            "120 fps"
+          ],
+          "entry_values": [
+            "auto",
+            "30",
+            "60",
+            "120"
+          ]
+        },
+        {
+          "type": "switch",
+          "key": "display.lowPerformance",
+          "title": "低性能模式",
+          "summary": "一键降低动效开销：帧率封顶 30fps、背景收缩不做平滑、封面换图不淡化、换句动画简化；文字与排版不变",
+          "default_value": false
+        }
+      ]
+    },
+    {
+      "title": "排版（字体、字幕与时间）",
+      "config": "typography.json",
+      "preferences": [
+        {
+          "type": "edittext",
+          "key": "typography.fontFamily",
+          "title": "字体",
+          "summary": "留空使用默认回退链（思源黑体 → 微软雅黑）",
+          "default_value": "Source Han Sans SC"
+        },
+        {
+          "type": "seekbar",
+          "key": "typography.fontSize",
+          "title": "字号（像素）",
+          "default_value": 14,
+          "min": 6,
+          "max": 96,
+          "summary": "主行字号；第二行按 0.72、罗马音按 0.62 自动缩小；还会被「整体缩放」放大"
+        },
+        {
+          "type": "edittext",
+          "key": "typography.fontSize",
+          "title": "字号（像素）：手动输入数值",
+          "summary": "主行字号；第二行按 0.72、罗马音按 0.62 自动缩小；还会被「整体缩放」放大",
+          "default_value": "14"
+        },
+        {
+          "type": "switch",
+          "key": "typography.bold",
+          "title": "加粗",
+          "summary": "主行与第二行同时生效",
+          "default_value": true
+        },
+        {
+          "type": "seekbar",
+          "key": "typography.textGammaPercent",
+          "title": "笔画粗细补偿（%）",
+          "summary": "抗锯齿 gamma 校正：笔画偏细调大、偏粗调小",
+          "default_value": 130,
+          "min": 100,
+          "max": 260
+        },
+        {
+          "type": "edittext",
+          "key": "typography.textGammaPercent",
+          "title": "笔画粗细补偿（%）：手动输入数值",
+          "summary": "抗锯齿 gamma 校正：笔画偏细调大、偏粗调小",
+          "default_value": "130"
+        },
+        {
+          "type": "list",
+          "key": "typography.textAlign",
+          "title": "文本对齐",
+          "summary": "歌词在窗口里的对齐方式",
+          "default_value": "left",
+          "entries": [
+            "靠左",
+            "居中",
+            "靠右"
+          ],
+          "entry_values": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        {
+          "type": "switch",
+          "key": "typography.wordScanning",
+          "title": "逐字扫描",
+          "summary": "已唱到的字用亮色。内嵌歌词没有字级时间时按字数均分估算",
+          "default_value": true
+        },
+        {
+          "type": "switch",
+          "key": "typography.adaptiveWordTiming",
+          "title": "逐字节奏自适应",
+          "summary": "按节奏自动校准逐字推进；开启时「歌词偏移」不生效，单曲专属偏移仍可用",
+          "default_value": true
+        },
+        {
+          "type": "seekbar",
+          "key": "typography.lyricOffsetMs",
+          "title": "歌词偏移（毫秒）",
+          "default_value": 0,
+          "min": -5000,
+          "max": 5000,
+          "summary": "整体提前/延后；「逐字节奏自适应」开启时不生效。单曲可用「把当前偏移记到这首歌」覆盖"
+        },
+        {
+          "type": "edittext",
+          "key": "typography.lyricOffsetMs",
+          "title": "歌词偏移（毫秒）：手动输入数值",
+          "summary": "整体提前/延后；单曲专属偏移优先于它",
+          "default_value": "0"
+        },
+        {
+          "type": "switch",
+          "key": "typography.wrapLongLines",
+          "title": "长句折行",
+          "summary": "一行放不下时折成两行；空间不够把译文挤到看不清时会放弃折行、保持单行，译文不变小",
+          "default_value": true
+        },
+        {
+          "type": "list",
+          "key": "typography.romaji",
+          "title": "风味日语罗马音",
+          "summary": "开启后固定三排：左边「罗马音 / 原文」上下双排，右边译文单独一排；只标注假名（汉字读音插件拿不到）",
+          "default_value": "off",
+          "entries": [
+            "关闭",
+            "开启"
+          ],
+          "entry_values": [
+            "off",
+            "on"
+          ]
+        },
+        {
+          "type": "seekbar",
+          "key": "typography.translationGap",
+          "title": "译文间距（% 字号）",
+          "summary": "仅当「风味日语罗马音」开启且本句有译文时生效：译文与原文块之间的距离；0 = 贴着",
+          "default_value": 40,
+          "min": 0,
+          "max": 300
+        },
+        {
+          "type": "edittext",
+          "key": "typography.translationGap",
+          "title": "译文间距（% 字号，手动输入数值）",
+          "summary": "仅当「风味日语罗马音」开启且本句有译文时生效：译文与原文块之间的距离；0 = 贴着",
+          "default_value": "40"
+        },
+        {
+          "type": "button",
+          "title": "把当前偏移记到这首歌",
+          "summary": "以后再由这首歌切回来会自动套用这个偏移；本曲有记录时以记录为准，不再叠加全局偏移",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.rememberSongOffset"
+        },
+        {
+          "type": "button",
+          "title": "清除全部专属偏移",
+          "summary": "删掉所有歌曲记住的偏移（不影响全局「歌词偏移」）",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearAllSongOffsets"
+        },
+        {
+          "type": "button",
+          "title": "清除这首歌的专属偏移",
+          "summary": "删掉当前这首歌记住的偏移，回到跟随全局设置",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearSongOffset"
+        }
+      ]
+    },
+    {
+      "title": "外观（背景与颜色）",
+      "config": "appearance.json",
+      "preferences": [
+        {
+          "type": "switch",
+          "key": "appearance.showBackground",
+          "title": "显示背景胶囊",
+          "summary": "关闭后只有文字漂在任务栏上",
+          "default_value": false
+        },
+        {
+          "type": "seekbar",
+          "key": "appearance.backgroundOpacity",
+          "title": "背景不透明度（%）",
+          "default_value": 55,
+          "min": 0,
+          "max": 100,
+          "summary": "背景胶囊的透明度；0 = 完全透明（只剩文字和阴影）"
+        },
+        {
+          "type": "edittext",
+          "key": "appearance.backgroundOpacity",
+          "title": "背景不透明度（%）：手动输入数值",
+          "default_value": "55",
+          "summary": "背景胶囊的透明度；0 = 完全透明（只剩文字和阴影）"
+        },
+        {
+          "type": "edittext",
+          "key": "appearance.backgroundColor",
+          "title": "背景颜色",
+          "default_value": "#121218",
+          "summary": "十六进制颜色，例如 #1E1E28"
+        },
+        {
+          "type": "seekbar",
+          "key": "appearance.bgWidthPercent",
+          "title": "背景宽度（%）",
+          "summary": "背景胶囊的最大宽度（相对窗口）；开启「背景随歌词收缩」后实际宽度随内容变窄",
+          "default_value": 100,
+          "min": 40,
+          "max": 100
+        },
+        {
+          "type": "edittext",
+          "key": "appearance.bgWidthPercent",
+          "title": "背景宽度（%）：手动输入数值",
+          "summary": "背景胶囊的最大宽度（相对窗口）；开启「背景随歌词收缩」后实际宽度随内容变窄",
+          "default_value": "100"
+        },
+        {
+          "type": "seekbar",
+          "key": "appearance.bgHeightPercent",
+          "title": "背景高度（%）",
+          "summary": "背景胶囊高度（相对任务栏），同时决定文字上下留白与封面/频谱的可用高度",
+          "default_value": 100,
+          "min": 40,
+          "max": 150
+        },
+        {
+          "type": "edittext",
+          "key": "appearance.bgHeightPercent",
+          "title": "背景高度（%）：手动输入数值",
+          "summary": "背景胶囊高度（相对任务栏），同时决定文字上下留白与封面/频谱的可用高度",
+          "default_value": "100"
+        },
+        {
+          "type": "switch",
+          "key": "appearance.bgShrink",
+          "title": "背景随歌词收缩",
+          "summary": "背景胶囊宽度跟着当前歌词内容收窄；上限由「背景宽度」决定。关闭则恒定宽度",
+          "default_value": true
+        },
+        {
+          "type": "seekbar",
+          "key": "appearance.cornerRadius",
+          "title": "背景圆角（半径像素）",
+          "default_value": 8,
+          "min": 0,
+          "max": 60,
+          "summary": "越大越圆；超过高度一半即为胶囊形"
+        },
+        {
+          "type": "edittext",
+          "key": "appearance.cornerRadius",
+          "title": "背景圆角（半径像素）：手动输入数值",
+          "default_value": "8",
+          "summary": "越大越圆；超过高度一半即为胶囊形"
+        },
+        {
+          "type": "switch",
+          "key": "appearance.showBorder",
+          "title": "显示边框",
+          "default_value": false,
+          "summary": "在背景胶囊边缘描一圈细边"
+        },
+        {
+          "type": "switch",
+          "key": "appearance.showTextShadow",
+          "title": "文字阴影",
+          "default_value": true,
+          "summary": "原版同款阴影，浅色背景下提升可读性"
+        },
+        {
+          "type": "list",
+          "key": "appearance.foregroundMode",
+          "title": "文字颜色",
+          "summary": "跟随系统 / 深浅色 / 封面莫奈 / 渐变莫奈 / 自定义",
+          "entries": [
+            "跟随系统",
+            "深色",
+            "浅色",
+            "封面莫奈",
+            "渐变莫奈",
+            "自定义"
+          ],
+          "entry_values": [
+            "system",
+            "dark",
+            "light",
+            "monet",
+            "monet-gradient",
+            "custom"
+          ],
+          "default_value": "system"
+        },
+        {
+          "type": "edittext",
+          "key": "appearance.foregroundColor",
+          "title": "自定义文字颜色",
+          "summary": "仅文字颜色=自定义时生效",
+          "default_value": "#FFFFFF"
+        }
+      ]
+    },
+    {
+      "title": "封面",
+      "config": "cover.json",
+      "preferences": [
+        {
+          "type": "switch",
+          "key": "cover.show",
+          "title": "显示封面",
+          "default_value": true,
+          "summary": "在歌词一侧显示专辑封面"
+        },
+        {
+          "type": "list",
+          "key": "cover.position",
+          "title": "封面位置",
+          "default_value": "left",
+          "entries": [
+            "左侧",
+            "右侧"
+          ],
+          "entry_values": [
+            "left",
+            "right"
+          ],
+          "summary": "歌词左侧 / 右侧"
+        },
+        {
+          "type": "seekbar",
+          "key": "cover.size",
+          "title": "封面大小（% 背景高度）",
+          "default_value": 80,
+          "min": 30,
+          "max": 100,
+          "summary": "封面边长 = 背景高度 × 此百分比；背景高度变化时封面跟着变"
+        },
+        {
+          "type": "edittext",
+          "key": "cover.size",
+          "title": "封面大小（% 背景高度）：手动输入数值",
+          "default_value": "80",
+          "summary": "封面边长 = 背景高度 × 此百分比；背景高度变化时封面跟着变"
+        },
+        {
+          "type": "seekbar",
+          "key": "cover.gap",
+          "title": "封面与歌词间距（像素）",
+          "default_value": 8,
+          "min": 0,
+          "max": 240,
+          "summary": "封面与歌词文字之间的间距"
+        },
+        {
+          "type": "edittext",
+          "key": "cover.gap",
+          "title": "封面与歌词间距（像素）：手动输入数值",
+          "default_value": "8",
+          "summary": "封面与歌词文字之间的间距"
+        },
+        {
+          "type": "seekbar",
+          "key": "cover.cornerRadius",
+          "title": "封面圆角（占封面边长百分比）",
+          "default_value": 18,
+          "min": 0,
+          "max": 50,
+          "summary": "圆角半径占封面边长的百分比；0 = 直角，50 = 正圆（跟着封面大小走）"
+        },
+        {
+          "type": "edittext",
+          "key": "cover.cornerRadius",
+          "title": "封面圆角（百分比）：手动输入数值",
+          "default_value": "18",
+          "summary": "圆角半径占封面边长的百分比；0 = 直角，50 = 正圆（跟着封面大小走）"
+        }
+      ]
+    },
+    {
+      "title": "可视化（频谱）",
+      "config": "viz.json",
+      "preferences": [
+        {
+          "type": "switch",
+          "key": "viz.enabled",
+          "title": "显示迷你频谱条",
+          "summary": "4 根频谱条嵌入歌词窗口（样式参考灵动词岛）",
+          "default_value": false
+        },
+        {
+          "type": "switch",
+          "key": "viz.live",
+          "title": "实时音频频谱",
+          "summary": "只采集播放器自己的声音（Win11 按进程回环，通知音不干扰）；老系统自动回落全局回环，不可用再回落模拟律动",
+          "default_value": true
+        },
+        {
+          "type": "list",
+          "key": "viz.position",
+          "title": "放置位置",
+          "entries": [
+            "封面与歌词中间",
+            "最左端",
+            "最右端"
+          ],
+          "entry_values": [
+            "cover-text",
+            "left-edge",
+            "right-edge"
+          ],
+          "default_value": "cover-text",
+          "summary": "封面与歌词中间 / 最左端 / 最右端"
+        },
+        {
+          "type": "list",
+          "key": "viz.style",
+          "title": "频谱样式",
+          "summary": "圆角柱（默认）/ 药丸 / 圆点 / 上下分离双柱",
+          "default_value": "bars",
+          "entries": [
+            "圆角柱",
+            "药丸",
+            "圆点",
+            "波形"
+          ],
+          "entry_values": [
+            "bars",
+            "pills",
+            "dots",
+            "wave"
+          ]
+        },
+        {
+          "type": "seekbar",
+          "key": "viz.barWidthPercent",
+          "title": "柱宽（%）",
+          "summary": "相对默认柱宽；太宽会盖住相邻柱，样式选圆点时是圆点直径",
+          "default_value": 100,
+          "min": 60,
+          "max": 200
+        },
+        {
+          "type": "edittext",
+          "key": "viz.barWidthPercent",
+          "title": "柱宽（%，手动输入数值）",
+          "summary": "相对默认柱宽；太宽会盖住相邻柱",
+          "default_value": "100"
+        },
+        {
+          "type": "seekbar",
+          "key": "viz.bars",
+          "title": "频谱条数量（1-9）",
+          "summary": "可视化柱子的数量（CAVA 式可变柱数）",
+          "min": 1,
+          "max": 9,
+          "default_value": 4
+        },
+        {
+          "type": "edittext",
+          "key": "viz.bars",
+          "title": "频谱条数量：手动输入数值",
+          "summary": "与上方滑块是同一设置；输入后自动取整并限制在 1..9",
+          "input_type": "int",
+          "default_value": "4"
+        },
+        {
+          "type": "seekbar",
+          "key": "viz.sensitivity",
+          "title": "灵敏度（%）",
+          "default_value": 100,
+          "min": 50,
+          "max": 200,
+          "summary": "频谱跳动幅度（只影响动态范围，不影响大小）"
+        },
+        {
+          "type": "edittext",
+          "key": "viz.sensitivity",
+          "title": "灵敏度（%）：手动输入数值",
+          "summary": "频谱跳动幅度（只影响动态范围，不影响大小）",
+          "default_value": "100"
+        },
+        {
+          "type": "seekbar",
+          "key": "viz.size",
+          "title": "大小（%）",
+          "summary": "频谱条长度与高度（相对背景高度），与「整体缩放」叠加",
+          "default_value": 100,
+          "min": 50,
+          "max": 200
+        },
+        {
+          "type": "edittext",
+          "key": "viz.size",
+          "title": "大小（%）：手动输入数值",
+          "summary": "频谱条长度与高度（相对背景高度），与「整体缩放」叠加",
+          "default_value": "100"
+        },
+        {
+          "type": "list",
+          "key": "viz.colorMode",
+          "title": "配色",
+          "entries": [
+            "跟随主题",
+            "渐变",
+            "封面取色",
+            "封面莫奈",
+            "渐变莫奈",
+            "自定义"
+          ],
+          "entry_values": [
+            "theme",
+            "gradient",
+            "cover",
+            "monet",
+            "monet-gradient",
+            "custom"
+          ],
+          "default_value": "theme",
+          "summary": "跟随主题（默认，统一白/深）/ 白→紫渐变 / 封面取色 / 封面莫奈 / 渐变莫奈 / 自定义"
+        },
+        {
+          "type": "edittext",
+          "key": "viz.color",
+          "title": "自定义颜色",
+          "summary": "仅配色=自定义时生效；#RRGGBB 或 #AARRGGBB",
+          "default_value": "#4CC2FF"
+        },
+        {
+          "type": "switch",
+          "key": "viz.glow",
+          "title": "辉光效果",
+          "summary": "每根频谱柱带柔光（默认关，扁平干净）",
+          "default_value": false
+        },
+        {
+          "type": "switch",
+          "key": "viz.peakCaps",
+          "title": "峰值帽",
+          "summary": "柱顶细亮片：即时跟峰、按重力慢慢回落",
+          "default_value": true
+        }
+      ]
+    },
+    {
+      "title": "副屏（外接显示器）",
+      "config": "secondary.json",
+      "preferences": [
+        {
+          "type": "switch",
+          "key": "secondary.enabled",
+          "title": "在副屏任务栏显示",
+          "summary": "外接显示器的底部任务栏也显示歌词",
+          "default_value": true
+        },
+        {
+          "type": "list",
+          "key": "secondary.anchor",
+          "title": "副屏显示位置",
+          "summary": "副屏任务栏空闲区选择，与主屏独立",
+          "default_value": "follow",
+          "entries": [
+            "跟随主屏",
+            "左侧",
+            "居中",
+            "右侧"
+          ],
+          "entry_values": [
+            "follow",
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        {
+          "type": "seekbar",
+          "key": "secondary.xOffset",
+          "title": "副屏水平微调（像素）",
+          "summary": "仅作用于副屏",
+          "default_value": 0,
+          "min": -400,
+          "max": 400
+        },
+        {
+          "type": "edittext",
+          "key": "secondary.xOffset",
+          "title": "副屏水平微调（像素）：手动输入数值",
+          "summary": "仅作用于副屏",
+          "default_value": "0"
+        },
+        {
+          "type": "seekbar",
+          "key": "secondary.yOffset",
+          "title": "副屏垂直微调（像素）",
+          "summary": "仅作用于副屏",
+          "default_value": 0,
+          "min": -200,
+          "max": 200
+        },
+        {
+          "type": "edittext",
+          "key": "secondary.yOffset",
+          "title": "副屏垂直微调（像素）：手动输入数值",
+          "summary": "仅作用于副屏",
+          "default_value": "0"
+        }
+      ]
+    }
+  ]
 }

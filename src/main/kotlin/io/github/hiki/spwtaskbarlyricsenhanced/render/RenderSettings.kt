@@ -526,8 +526,11 @@ enum class VizStyle {
     /** 圆点：一列小圆点随音量点亮。 */
     DOTS,
 
-    /** 上下分离双柱：中间留一道缝，像对称的柱状图。 */
-    SPLIT
+    /** 上下分离双柱（旧样式，仅兼容已有配置，设置页不再提供）。 */
+    SPLIT,
+
+    /** 波形：把各柱电平连成一条平滑折线，下方带淡填充。 */
+    WAVE
 }
 
 enum class VizColorMode { THEME, GRADIENT, COVER, MONET, MONET_GRADIENT, CUSTOM }

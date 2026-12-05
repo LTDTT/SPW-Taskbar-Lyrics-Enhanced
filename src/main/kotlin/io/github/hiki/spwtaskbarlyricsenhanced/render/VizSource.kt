@@ -172,19 +172,79 @@ object VizBars {
             val c = color(i, n, s, accent, monetTones)
             val topY = cy - barH / 2.0
             when (s.vizStyle) {
+                VizStyle.WAVE -> {
+                    // 波形：把各柱电平连成折线，下方铺一层很淡的填充
+                    val pts = ArrayList<java.awt.geom.Point2D.Double>(n)
+                    for (i in 0 until n) {
+                        val lv = levels[i].coerceIn(0f, 1f)
+                        val px = x0 + i * pitch + barWUsed / 2.0
+                        val py = cy - lv * maxH / 2.0
+                        pts.add(java.awt.geom.Point2D.Double(px, py))
+                    }
+                    if (pts.size >= 2) {
+                        val fill = java.awt.geom.GeneralPath()
+                        fill.moveTo(pts[0].x, cy + maxH / 2.0)
+                        for (pt in pts) fill.lineTo(pt.x, pt.y)
+                        fill.lineTo(pts.last().x, cy + maxH / 2.0)
+                        fill.closePath()
+                        g.color = Color(c.red, c.green, c.blue, 38)
+                        g.fill(fill)
+                        val line = java.awt.geom.GeneralPath()
+                        line.moveTo(pts[0].x, pts[0].y)
+                        for (i in 1 until pts.size) line.lineTo(pts[i].x, pts[i].y)
+                        g.color = c
+                        g.stroke = java.awt.BasicStroke(
+                            (2.0 * sc).toFloat(),
+                            java.awt.BasicStroke.CAP_ROUND,
+                            java.awt.BasicStroke.JOIN_ROUND
+                        )
+                        g.draw(line)
+                        g.stroke = java.awt.BasicStroke()
+                    }
+                }
+
+                VizStyle.SPLIT -> {
+                    val gap = (2.0 * sc).coerceAtMost(barH * 0.3)
+                    val half = (barH - gap) / 2.0
+                    if (half > 0.5) {
+                        g.color = c
+                        g.fill(
+                            RoundRectangle2D.Double(
+                                bx, cy - gap / 2.0 - half, barWUsed, half,
+                                barWUsed / 2.0, barWUsed / 2.0
+                            )
+                        )
+                        g.color = brighter(c, 0.18f)
+                        g.fill(
+                            RoundRectangle2D.Double(
+                                bx, cy + gap / 2.0, barWUsed, half,
+                                barWUsed / 2.0, barWUsed / 2.0
+                            )
+                        )
+                    }
+                }
+
                 VizStyle.BARS, VizStyle.PILLS -> {
+                    // 药丸比圆角柱明显更宽（占满间距的 ~80%），并且用平涂 + 顶部高光，
+                    // 避免「两种样式看起来一样」
+                    val pill = s.vizStyle == VizStyle.PILLS
+                    val bw = if (pill) {
+                        minOf(pitch * 0.82, barWUsed * 2.4)
+                    } else {
+                        minOf(barWUsed, pitch * 0.5)
+                    }
+                    val pillX = bx + (barWUsed - bw) / 2.0
                     if (s.vizGlow) {
                         g.color = Color(c.red, c.green, c.blue, 55)
                         g.fill(
                             RoundRectangle2D.Double(
-                                bx - barWUsed * 0.4, topY - barWUsed * 0.4,
-                                barWUsed * 1.8, barH + barWUsed * 0.8,
-                                barWUsed, barWUsed
+                                pillX - bw * 0.4, topY - bw * 0.4,
+                                bw * 1.8, barH + bw * 0.8, bw, bw
                             )
                         )
                     }
-                    // 渐变柱身（顶微亮、底本色）；短柱用纯色省掉每帧的 Paint 分配
-                    if (barH < 3.0) {
+                    // 圆角柱：渐变；药丸：平涂（顶部叠一条高光）
+                    if (pill || barH < 3.0) {
                         g.color = c
                     } else {
                         g.paint = java.awt.LinearGradientPaint(
@@ -194,20 +254,29 @@ object VizBars {
                             arrayOf(brighter(c, 0.28f), c)
                         )
                     }
-                    // 圆角柱用 0.35 倍柱宽做圆角（略硬朗），药丸直接半宽（完全圆头）
-                    val radius = if (s.vizStyle == VizStyle.PILLS) barWUsed / 2.0 else barWUsed * 0.35
-                    g.fill(
-                        RoundRectangle2D.Double(bx, topY, barWUsed, barH, radius, radius)
-                    )
+                    val radius = bw / 2.0
+                    g.fill(RoundRectangle2D.Double(pillX, topY, bw, barH, radius, radius))
                     g.paint = null
-                    if (s.vizPeakCaps && peaks[i] > 0.02f) {
+                    if (pill && barH > 4.0) {
+                        // 药丸顶部高光，和圆角柱的渐变质感拉开区别
+                        g.color = Color(255, 255, 255, 40)
+                        g.fill(
+                            RoundRectangle2D.Double(
+                                pillX + bw * 0.18, topY + bw * 0.18,
+                                bw * 0.64, (barH * 0.18).coerceAtLeast(1.0),
+                                bw * 0.32, bw * 0.32
+                            )
+                        )
+                    }
+                    if (!pill && s.vizPeakCaps && peaks[i] > 0.02f) {
                         val peakH = 2.0 * sc + peaks[i] * (maxH - 2.0 * sc)
                         val capH = (1.2 * sc).coerceAtLeast(1.0)
                         val capY = cy - peakH / 2.0 - capH
                         g.color = brighter(c, 0.45f)
                         g.fill(
                             RoundRectangle2D.Double(
-                                bx, capY, barWUsed, capH, capH / 2.0, capH / 2.0
+                                pillX + (bw - barWUsed.coerceAtMost(bw)) / 2.0, capY,
+                                barWUsed.coerceAtMost(bw), capH, capH / 2.0, capH / 2.0
                             )
                         )
                     }
