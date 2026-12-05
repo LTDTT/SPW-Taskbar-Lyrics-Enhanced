@@ -12,6 +12,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.render.AnimationFrameRate
 import io.github.hiki.spwtaskbarlyricsenhanced.render.CoverSide
 import io.github.hiki.spwtaskbarlyricsenhanced.render.ForegroundMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.RenderSettings
+import io.github.hiki.spwtaskbarlyricsenhanced.render.RomajiMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondaryAnchorMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondLineMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.TaskbarAnchor
@@ -180,6 +181,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         adaptiveWordTiming = typography.get(KEY_ADAPTIVE_WORD_TIMING, true)
             .also { if (LyricsStore.adaptiveWordTiming != it) LyricsStore.adaptiveWordTiming = it },
         lyricOffsetMs = int(typography, KEY_LYRIC_OFFSET, 0, MIN_LYRIC_OFFSET..MAX_LYRIC_OFFSET),
+        romajiMode = enumOf(typography.get(KEY_ROMAJI, "off"), RomajiMode.OFF),
 
         foregroundMode = enumOf(appearance.get(KEY_FG_MODE, "system").replace('-', '_'), ForegroundMode.SYSTEM),
         foregroundColor = appearance.get(KEY_FG_COLOR, "#FFFFFF"),
@@ -434,6 +436,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_ALIGN to d.textAlign.name.lowercase(),
                 KEY_WORD_SCAN to d.wordScanning,
                 KEY_LYRIC_OFFSET to d.lyricOffsetMs,
+                KEY_ROMAJI to "off",
                 // 键是 typography.adaptiveWordTiming，以前被放进了 general 组，
                 // 于是重置写进了错的文件、typography.json 里那一项根本没被重置
                 KEY_ADAPTIVE_WORD_TIMING to d.adaptiveWordTiming
@@ -693,6 +696,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_ALIGN = "typography.textAlign"
         private const val KEY_WORD_SCAN = "typography.wordScanning"
         private const val KEY_LYRIC_OFFSET = "typography.lyricOffsetMs"
+        private const val KEY_ROMAJI = "typography.romaji"
         private const val KEY_ADAPTIVE_WORD_TIMING = "typography.adaptiveWordTiming"
 
         private const val KEY_FG_MODE = "appearance.foregroundMode"

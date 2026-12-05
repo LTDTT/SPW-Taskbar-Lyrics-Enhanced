@@ -765,7 +765,7 @@ private class TaskbarPane(
         // 选行逻辑抽在 LyricLineSelector 里，这样探针能把「解析 → 选行 → 绘制」
         // 这条真实链路整条跑通来验证，而不是只看解析结果。
         val selection = LyricLineSelector.pick(
-            lines, position, s.secondLine, LyricsStore.hasTranslation
+            lines, position, s.secondLine, LyricsStore.hasTranslation, s.romajiMode
         ) ?: return nullFrame("pick null")
         val line = lines[selection.index]
 
@@ -820,8 +820,8 @@ private class TaskbarPane(
                 val mode = when (frame.secondKind) {
                     // 原版 `translationMode = ShowLyricTranslation && HasTrackTranslation`
                     // 决定用哪种布局：有翻译（含「…」占位）就是翻译对，滚两行
-                    SecondLineKind.TRANSLATION, SecondLineKind.PLACEHOLDER ->
-                        TransitionMode.TRANSLATION_PAIR
+                    SecondLineKind.TRANSLATION, SecondLineKind.PLACEHOLDER,
+                    SecondLineKind.ROMAJI -> TransitionMode.TRANSLATION_PAIR
                     SecondLineKind.NEXT -> TransitionMode.SINGLE
                 }
                 // 没有上一帧时给个空帧：等于「只滚入、不滚出」，效果和原版从

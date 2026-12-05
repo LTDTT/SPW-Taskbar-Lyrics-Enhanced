@@ -30,7 +30,10 @@ enum class SecondLineKind {
     NEXT,
 
     /** 没有翻译时把下一句当占位显示：foreground × 0.70 × 0.55 */
-    PLACEHOLDER
+    PLACEHOLDER,
+
+    /** 假名罗马音：比下一句亮一点、比译文暗一点 */
+    ROMAJI
 }
 
 /** 一帧要画的内容。 */
@@ -1412,6 +1415,7 @@ class LyricsPainter {
         SecondLineKind.TRANSLATION -> TRANSLATION_LINE_ALPHA
         SecondLineKind.NEXT -> NEXT_LINE_ALPHA
         SecondLineKind.PLACEHOLDER -> PLACEHOLDER_LINE_ALPHA
+        SecondLineKind.ROMAJI -> ROMAJI_LINE_ALPHA
     }
 
     private fun multiplyAlpha(color: Int, factor: Double): Int {
@@ -1546,6 +1550,9 @@ class LyricsPainter {
 
         /** 无翻译时把下一句当占位：0.70 × 0.55 = 0.385 */
         const val PLACEHOLDER_LINE_ALPHA = 0.70 * 0.55
+
+    /** 罗马音：介于译文（0.70）与下一句（约 0.43）之间 */
+    const val ROMAJI_LINE_ALPHA = 0.62
 
         // ── 行切换过渡：全部来自 `Web/Lyrics/app.js` 与 `style.css` ──────────
 

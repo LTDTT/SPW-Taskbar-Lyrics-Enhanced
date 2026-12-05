@@ -1,6 +1,7 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.render
 
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricLine
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.Romaji
 
 /** 某一时刻该显示的内容：主行 + （可能的）第二行。 */
 data class LyricSelection(
@@ -57,6 +58,10 @@ object LyricLineSelector {
      *
      * 第二行按 [SecondLineMode] 取内容，并且要把「类型」一起带回给绘制端——
      * 原版对译文、下一句、占位符用了三档不同的透明度（见 [SecondLineKind]）。
+     *
+     * 罗马音（[RomajiMode]）是**兜底位**：本句有译文时译文优先，没有译文且这一行
+     * 适合转写时才显示罗马音。汉字行在 [RomajiMode.AUTO] 下会被跳过，
+     * 因为插件拿不到汉字读音，只能保证假名部分正确。
      */
     /**
      * @param trackHasTranslation 整首是否有翻译。生产路径由 `LyricsStore` 在解析时
@@ -67,7 +72,8 @@ object LyricLineSelector {
         lines: List<LyricLine>,
         positionMs: Long,
         mode: SecondLineMode,
-        trackHasTranslation: Boolean = lines.any { !it.translation.isNullOrBlank() }
+        trackHasTranslation: Boolean = lines.any { !it.translation.isNullOrBlank() },
+        romajiMode: RomajiMode = RomajiMode.OFF
     ): LyricSelection? {
         if (lines.isEmpty()) {
             return null
@@ -80,6 +86,7 @@ object LyricLineSelector {
         }
 
         val translation = line.translation?.takeIf { it.isNotBlank() }
+        val romaji = romajiFor(line.text, romajiMode)
         // 原版只有「整首歌词里有翻译」时才进入翻译模式：
         // `MainWindow.xaml.cs`: translationMode = ShowLyricTranslation && HasTrackTranslation
 
@@ -95,17 +102,31 @@ object LyricLineSelector {
                 // 翻译模式下原版**只取本句翻译，不回落成下一句**
                 // （app.js: visibleSecondary = 翻译模式 ? currentTranslation : next）。
                 // 本句没有翻译时渲染成 `…` 占位，透明度 0.70 × 0.55。
-                secondText = translation ?: ELLIPSIS.takeIf { trackHasTranslation }
-                secondKind = if (translation != null) {
-                    SecondLineKind.TRANSLATION
-                } else {
-                    SecondLineKind.PLACEHOLDER
+                when {
+                    translation != null -> {
+                        secondText = translation
+                        secondKind = SecondLineKind.TRANSLATION
+                    }
+                    // 没有翻译但有罗马音：罗马音比省略号有用
+                    romaji != null -> {
+                        secondText = romaji
+                        secondKind = SecondLineKind.ROMAJI
+                    }
+                    else -> {
+                        secondText = ELLIPSIS.takeIf { trackHasTranslation }
+                        secondKind = SecondLineKind.PLACEHOLDER
+                    }
                 }
             }
 
             SecondLineMode.NEXT -> {
-                secondText = nextLineText(lines, index)
-                secondKind = SecondLineKind.NEXT
+                if (romaji != null) {
+                    secondText = romaji
+                    secondKind = SecondLineKind.ROMAJI
+                } else {
+                    secondText = nextLineText(lines, index)
+                    secondKind = SecondLineKind.NEXT
+                }
             }
 
             SecondLineMode.AUTO -> when {
@@ -113,6 +134,12 @@ object LyricLineSelector {
                 translation != null -> {
                     secondText = translation
                     secondKind = SecondLineKind.TRANSLATION
+                }
+
+                // 没有译文但有罗马音 → 显示罗马音
+                romaji != null -> {
+                    secondText = romaji
+                    secondKind = SecondLineKind.ROMAJI
                 }
 
                 // 整首有翻译但本句没有（LRC 里通常写作 `[mm:ss.xx]//`）→ 原版显示 `…` 占位。
@@ -137,6 +164,19 @@ object LyricLineSelector {
             secondText = secondText,
             secondKind = secondKind
         )
+    }
+
+    /**
+     * 这一行要不要转罗马音。
+     *
+     * [RomajiMode.AUTO] 只转**整行假名**（汉字读音拿不到，半转写会输出中英混排）；
+     * [RomajiMode.ON] 对混排也转——汉字原样保留，用户自己接受这个折中。
+     */
+    private fun romajiFor(text: String, mode: RomajiMode): String? {
+        if (mode == RomajiMode.OFF) return null
+        if (!Romaji.hasKana(text)) return null
+        if (mode == RomajiMode.AUTO && !Romaji.isKanaOnly(text)) return null
+        return Romaji.convertCached(text).takeIf { it.isNotBlank() }
     }
 
     /** 原版 `resolveTranslationDisplay()` 在译文为空时用的占位符。 */
