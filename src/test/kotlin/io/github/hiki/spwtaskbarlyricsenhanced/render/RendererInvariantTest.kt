@@ -368,6 +368,20 @@ class RendererInvariantTest {
     }
 
     @Test
+    fun `long lines wrap into two bands when enabled`() {
+        // 200 个假名：一行绝对放不下
+        val long = "あ".repeat(200)
+        val frame = LyricsFrame(long, null, null, emptyList(), 0L, 0L, 4_000L)
+
+        val truncated = bandCount(inkRows(render(settings().copy(wrapLongLines = false), frame)))
+        val wrapped = bandCount(inkRows(render(settings().copy(wrapLongLines = true), frame)))
+
+        println("[invariant] bands truncated=$truncated wrapped=$wrapped")
+        assertEquals(1, truncated, "关闭折行时应是单行 + 省略号")
+        assertTrue(wrapped >= 2, "开启折行后应折成两段文字（实际 $wrapped 段）")
+    }
+
+    @Test
     fun `scan boundary follows the sung width`() {
         // 注意：不能拿「开扫描」和「关扫描」相比——那是整行底色都不一样（0.588 vs 0.882），
         // 差集会覆盖整行。要比的是**两个不同进度**的扫描：差异只出现在两段边界之间。

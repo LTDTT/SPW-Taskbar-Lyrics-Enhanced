@@ -217,6 +217,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         bgShrink = appearance.get(KEY_BG_SHRINK, true),
         vizLive = viz.get(KEY_VIZ_LIVE, true),
         vizBars = int(viz, KEY_VIZ_BARS, 4, 1..9),
+        wrapLongLines = typography.get(KEY_WRAP_LONG_LINES, true),
         vizStyle = enumOf(viz.get(KEY_VIZ_STYLE, "bars"), VizStyle.BARS),
         vizBarWidthPercent = int(
             viz, KEY_VIZ_BAR_WIDTH, 100,
@@ -520,6 +521,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_VIZ_ENABLED to d.vizEnabled,
                 KEY_VIZ_LIVE to d.vizLive,
                 KEY_VIZ_BARS to d.vizBars,
+                KEY_WRAP_LONG_LINES to true,
                 KEY_VIZ_STYLE to "bars",
                 KEY_VIZ_BAR_WIDTH to 100,
                 KEY_VIZ_PEAK to d.vizPeakCaps,
@@ -786,6 +788,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_VIZ_ENABLED = "viz.enabled"
         private const val KEY_VIZ_LIVE = "viz.live"
         private const val KEY_VIZ_BARS = "viz.bars"
+        private const val KEY_WRAP_LONG_LINES = "typography.wrapLongLines"
         private const val KEY_VIZ_STYLE = "viz.style"
         private const val KEY_VIZ_BAR_WIDTH = "viz.barWidthPercent"
         private const val KEY_VIZ_PEAK = "viz.peakCaps"

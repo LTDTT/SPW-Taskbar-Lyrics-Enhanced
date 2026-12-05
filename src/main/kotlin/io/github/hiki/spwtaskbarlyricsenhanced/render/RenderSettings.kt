@@ -300,6 +300,11 @@ data class RenderSettings(
     /** 柱宽百分比（60..200，相对默认 3:5 的柱宽:间距）。 */
     val vizBarWidthPercent: Int = 100,
 
+    /**
+     * 长句折行：一行放不下时折成最多两行（换句滚动时仍整行切走）。
+     */
+    val wrapLongLines: Boolean = true,
+
     /** 峰值帽（柱顶细亮片，重力回落）。 */
     val vizPeakCaps: Boolean = true,
 

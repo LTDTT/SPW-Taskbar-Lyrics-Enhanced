@@ -505,6 +505,74 @@ class LyricsPainter {
         if (romajiText == null) {
             val mainRestY = if (hasRoom) rowTop else mid
             val rows = ArrayList<Row>(4)
+
+            // ── 长句折行：一行放不下时折成最多两行 ──────────────────────────
+            //
+            // 以前一律省略号截断，后半句永远看不到。折行只在**静止帧**做：
+            // 折行带来的高度变化会破坏滚动动画的几何假设，换句时保持整行切走，
+            // 下一句静止时再折行显示。
+            val parts = if (s.wrapLongLines) {
+                TextWrap.wrap(
+                    frame.mainText,
+                    (textRight - textLeft),
+                    2
+                ) { text -> textWidth(g, mainFont, text).toDouble() }
+            } else {
+                listOf(frame.mainText)
+            }
+            if (parts.size > 1 && transition == null) {
+                var fontUsed = mainFont
+                var secondFontUsed = secondFont
+                val lineGap = 2.0 * layout
+                var needed = 0.0
+                var k = 1.0
+                while (true) {
+                    fontUsed = font(s.fontFamily, mainFont.size * k, s.bold)
+                    secondFontUsed = font(s.fontFamily, secondFont.size * k, s.bold)
+                    g.font = fontUsed
+                    val mH = g.fontMetrics.height.toDouble()
+                    val sH = if (secondLine != null) {
+                        g.font = secondFontUsed
+                        g.fontMetrics.height.toDouble()
+                    } else {
+                        0.0
+                    }
+                    needed = parts.size * mH + (parts.size - 1) * lineGap +
+                        (if (secondLine != null) lineGap + sH else 0.0)
+                    if (needed <= boxH || k <= 0.7) break
+                    k = (k * boxH / needed * 0.99).coerceAtLeast(0.7)
+                }
+                g.font = fontUsed
+                val fm = g.fontMetrics
+                val top = boxTop + ((boxH - needed) / 2.0).coerceAtLeast(0.0)
+                var y = top
+                val overall = scanFraction(s, frame, nowNanos)
+                var cursor = 0
+                for (part in parts) {
+                    val at = frame.mainText.indexOf(part, cursor)
+                    val idx = if (at < 0) cursor else at
+                    val centerY = y + fm.height / 2.0
+                    val geo = rowGeo(g, part, fontUsed, textLeft, textRight, s.textAlign, centerY)
+                    val local = overall?.let { fraction ->
+                        val scanned = fraction * frame.mainText.length
+                        ((scanned - idx) / part.length.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+                    }
+                    rows += mainRow(
+                        g, frame, s, layout, fontUsed, geo, LINE_ELEMENT_OPACITY, null, 1.0, local
+                    )
+                    y += fm.height + lineGap
+                    cursor = idx + part.length
+                }
+                if (secondLine != null) {
+                    g.font = secondFontUsed
+                    val sgeo = rowGeo(
+                        g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign,
+                        y + g.fontMetrics.height / 2.0
+                    )
+                    rows += secondRow(sgeo, secondFontUsed, secondLineAlpha(frame.secondKind), null)
+                }
+                return rows
+            }
             if (transition == null) {
                 val geo = rowGeo(g, frame.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
                 rows += mainRow(

@@ -390,6 +390,12 @@
                                             },
                                             {
                                                 "type":  "switch",
+                                                "key":  "typography.wrapLongLines",
+                                                "summary":  "一行放不下时折成两行；换句滚动时仍整行切走。关闭则用省略号截断",
+                                                "default_value":  true
+                                            },
+                                            {
+                                                "type":  "switch",
                                                 "key":  "typography.adaptiveWordTiming",
                                                 "title":  "逐字节奏自适应",
                                                 "summary":  "按节奏自动校准逐字推进；开启时「歌词偏移」不生效，单曲专属偏移仍可用",
