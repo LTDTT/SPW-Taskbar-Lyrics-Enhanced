@@ -512,6 +512,7 @@ class LyricsPainter {
                     g, frame, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, null, 1.0,
                     scanFraction(s, frame, nowNanos)
                 )
+                karaokeEllipsisRow(g, frame, geo, mainFont, null, 1.0)?.let { rows += it }
                 if (secondLine != null) {
                     val sgeo = rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
                     rows += secondRow(sgeo, secondFont, secondLineAlpha(frame.secondKind), null)
@@ -656,6 +657,7 @@ class LyricsPainter {
                 g, f, s, mainFontUsed, romajiFont, mgeo, textLeft, mainTextRight,
                 romajiRestY, dy, opacity
             )
+            karaokeEllipsisRow(g, f, mgeo, mainFontUsed, dy, opacity)?.let { rows += it }
         }
 
         fun emitTranslation(f: LyricsFrame, dy: AffineTransform?, opacity: Double) {
@@ -746,8 +748,12 @@ class LyricsPainter {
         // 文本被省略号截断时不能用「整行时长摊到可见部分」：那样高亮会远远落后于
         // 实际唱到的字（只有前 40% 的字可见，却按整行时长扫过去）。
         // 这里把「已唱字符数」换算成**可见字符**的比例，唱过可见部分后停在行尾。
+        // 截断行还要处理一种情况：字级数据（合成的逐字单元）在长行里会提前耗尽
+        // （单字时长上限把单元压在行前半段），此时 scanFraction 已经到 1，而实际
+        // 还唱到句子中间——表现就是"手动跳到长句时高亮对不上"。
+        // 所以：字级数据还没耗尽时用它，已经耗尽（或没有）就退回按行内时间摊。
         val fraction = if (geo.ellipsized) {
-            val base = scanFraction ?: proportionalFraction(frame)
+            val base = ellipsisScanBase(scanFraction, proportionalFraction(frame))
             base?.let { ellipsisAdjustedFraction(it, frame.mainText.length, geo.text.length) }
         } else {
             scanFraction
@@ -955,6 +961,59 @@ class LyricsPainter {
         val duration = cell.endMs - cell.startMs
         if (duration <= 0) return if (positionMs >= cell.startMs) 1.0 else 0.0
         return ((positionMs - cell.startMs).toDouble() / duration).coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * 截断行用哪个进度当基准。
+     *
+     * 字级数据（合成的逐字单元）在长行里可能提前耗尽——单字时长上限把单元压在
+     * 行前半段，`scanFraction` 已经到 1 而实际还唱到句子中间。这时改用行内时间
+     * 比例，才是"实际唱到哪"。
+     *
+     * @param wordFraction 字级扫描进度（0~1），null = 没有字级数据
+     * @param timeFraction 行内时间进度（0~1）
+     */
+    internal fun ellipsisScanBase(wordFraction: Double?, timeFraction: Double?): Double? {
+        val saturated = wordFraction != null && wordFraction >= 0.999
+        return if (saturated) timeFraction else (wordFraction ?: timeFraction)
+    }
+
+    /**
+     * 省略号在「可见部分唱完之后」的亮度（0~1，卡拉 OK 式渐亮）。
+     */
+    internal fun karaokeEllipsisLevel(timeFraction: Double, visibleShare: Double): Double {
+        val share = visibleShare.coerceIn(0.0, 1.0)
+        if (share >= 1.0) return 0.0
+        val phase = ((timeFraction.coerceIn(0.0, 1.0) - share) / (1.0 - share)).coerceIn(0.0, 1.0)
+        return (phase * 1.4).coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * 省略号叠加层：可见部分唱完后，「…」随剩余时间渐亮，像卡拉 OK 的尾音。
+     *
+     * 基行里已经画了一个暗淡的「…」；这里只在同一位置叠一层更亮的，两者叠加
+     * 就是"省略号被点亮"的效果，不需要改动行绘制管线。
+     */
+    private fun karaokeEllipsisRow(
+        g: Graphics2D,
+        frame: LyricsFrame,
+        geo: RowGeo,
+        font: Font,
+        transform: AffineTransform?,
+        opacity: Double
+    ): Row? {
+        if (!geo.ellipsized) return null
+        val time = proportionalFraction(frame) ?: return null
+        val fullLen = frame.mainText.length.coerceAtLeast(1)
+        val visible = (geo.text.length - 1).coerceAtLeast(1)
+        if (visible >= fullLen) return null
+        val level = karaokeEllipsisLevel(time, visible.toDouble() / fullLen)
+        if (level <= 0.02) return null
+        g.font = font
+        val ellipsisW = g.fontMetrics.stringWidth("…").coerceAtLeast(1)
+        val left = geo.left + geo.width - ellipsisW
+        val alpha = (0.15 + 0.85 * level) * opacity
+        return Row("…", font, left, geo.baseline, ellipsisW, alpha, null, 0.0, 0.0, transform, 1.0)
     }
 
     /**
