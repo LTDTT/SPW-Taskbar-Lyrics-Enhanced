@@ -39,7 +39,7 @@ git tag -a v1.4.1 -m "v1.4.1"
 git push origin v1.4.1
 ```
 
-**推 tag 不会自动发布 Release。** 确认要发的时候，去 Actions → Release → Run workflow 填 tag
+**推 tag 不会触发任何流水线，也不会自动发布 Release。** 确认要发的时候，去 Actions → Release → Run workflow 填 tag
 （或调用 `workflow_dispatch` 接口）。workflow 会跑测试 → 打包 → 校验 manifest
 （版本号、权限必须是 `library-read`）→ 生成 Release 正文 → 上传 `.spmod` 与 SHA256。
 
