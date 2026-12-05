@@ -283,10 +283,30 @@ class LyricsPainter {
             if (s.bgShrink) {
                 val mf = font(s.fontFamily, s.fontSize * layout, s.bold)
                 val sf = font(s.fontFamily, s.fontSize * layout * SECOND_FONT_RATIO, s.bold)
-                val textW = maxOf(
-                    textWidth(g, mf, frame.mainText),
-                    textWidth(g, sf, frame.secondText ?: "")
+                // 内容宽度要按**实际版式**算：开启罗马音时左边是「罗马音/原文」双排、
+                // 右边是译文，所以宽度 = 双排里较宽的一行 + 间距 + 译文宽度。
+                // 只取 max(原文, 译文) 会让背景缩得比译文还窄，译文就被挤到背景外面——
+                // 截图里「罗马音、原文、译文糊在一起」就是这么来的。
+                val romajiFont = if (frame.romajiText != null) {
+                    font(s.fontFamily, s.fontSize * layout * romajiFontRatio, s.bold)
+                } else {
+                    null
+                }
+                val leftW = maxOf(
+                    textWidth(g, mf, frame.mainText).toDouble(),
+                    if (romajiFont != null) textWidth(g, romajiFont, frame.romajiText!!).toDouble() else 0.0
                 )
+                val secondW = textWidth(g, sf, frame.secondText ?: "").toDouble()
+                val sideGap = if (frame.romajiText != null && !frame.secondText.isNullOrBlank()) {
+                    mf.size * (s.translationGapPercent / 100.0)
+                } else {
+                    0.0
+                }
+                val textW = if (frame.romajiText != null && !frame.secondText.isNullOrBlank()) {
+                    leftW + sideGap + secondW
+                } else {
+                    maxOf(leftW, secondW)
+                }
                 val coverW =
                     if (s.showCover && frame.cover != null) LyricsLayout.coverSizePx(s, layout, boxH) + s.coverGap * layout else 0.0
                 val edgeVizW =
@@ -301,14 +321,16 @@ class LyricsPainter {
                     shrinkW = targetW
                     shrinkLeft = targetLeft
                     shrinkReady = true
-                } else if (!shrinkReady || targetW > boxW * 1.5) {
-                    // 首帧或目标突变（换曲）直接贴齐，避免从 0 拉开
+                } else if (!shrinkReady || shrinkW <= 0.0) {
+                    // 首帧（或刚从「非收缩」切回来）直接贴齐，避免从 0 拉开
                     shrinkW = targetW
                     shrinkLeft = targetLeft
                     shrinkReady = true
                 } else {
+                    // 260ms 指数逼近：译文出现/消失时背景宽度变化比较明显，
+                    // 120ms 会显得"一下子缩过去"，长一点更像 Apple Music 那种舒展
                     val dtMs = ((nowNanos - shrinkLastNanos) / 1_000_000.0).coerceIn(1.0, 120.0)
-                    val k = 1.0 - kotlin.math.exp(-dtMs / 120.0)
+                    val k = 1.0 - kotlin.math.exp(-dtMs / SHRINK_TAU_MS)
                     shrinkW += (targetW - shrinkW) * k
                     shrinkLeft += (targetLeft - shrinkLeft) * k
                     if (kotlin.math.abs(shrinkW - targetW) < 0.5) {
@@ -624,7 +646,7 @@ class LyricsPainter {
             scanFraction(s, frame, nowNanos)
         )
         rows += rubyRows(
-            g, frame, s, mainFontUsed, romajiFont, textLeft, mainTextRight, romajiRestY,
+            g, frame, s, mainFontUsed, romajiFont, geo, textLeft, mainTextRight, romajiRestY,
             null, 1.0
         )
         if (sideTranslation) {
@@ -783,6 +805,7 @@ class LyricsPainter {
         s: RenderSettings,
         mainFont: Font,
         romajiFont: Font,
+        mainGeo: RowGeo,
         textLeft: Double,
         textRight: Double,
         centerY: Double,
@@ -802,7 +825,9 @@ class LyricsPainter {
             )
         }
 
-        val ranges = cellXRanges(g, frame.mainText, mainFont, frame.cells)
+        // 用**实际排出来的原文**（可能末尾被省略号截断）来算单元位置：
+        // 被截掉的单元在文本里找不到，自然就不会再标罗马音——否则截断的罗马音会画到译文上面。
+        val ranges = cellXRanges(g, mainGeo.text, mainFont, frame.cells)
         val rows = ArrayList<Row>(cells.size)
         for (i in cells.indices) {
             val text = cells[i].text
@@ -819,6 +844,21 @@ class LyricsPainter {
             rows += Row(
                 geo.text, romajiFont, geo.left, geo.baseline, geo.width,
                 alpha, null, 0.0, 0.0, transform, 1.0
+            )
+        }
+        // 原文被省略号截断时，罗马音也跟着截断，并在可见单元的末尾补一个「…」，
+        // 免得右侧看着像还有一截罗马音被硬切
+        if (mainGeo.ellipsized && rows.isNotEmpty()) {
+            val lastEnd = ranges.indices
+                .filter { it < cells.size && cells[it].text.isNotEmpty() }
+                .mapNotNull { ranges.getOrNull(it) }
+                .maxOfOrNull { it.second } ?: 0.0
+            val ell = rowGeo(
+                g, "…", romajiFont, textLeft + lastEnd + 1.0, textRight, TextAlign.LEFT, centerY
+            )
+            rows += Row(
+                ell.text, romajiFont, ell.left, ell.baseline, ell.width,
+                ROMAJI_ROW_ALPHA * opacity, null, 0.0, 0.0, transform, 1.0
             )
         }
         return rows
@@ -1743,6 +1783,9 @@ class LyricsPainter {
         const val PLACEHOLDER_LINE_ALPHA = 0.70 * 0.55
 
     /** 罗马音：介于译文（0.70）与下一句（约 0.43）之间 */
+    /** 背景随歌词收缩的时间常数（指数逼近，约 4τ 到目标）。 */
+    const val SHRINK_TAU_MS = 260.0
+
     const val ROMAJI_LINE_ALPHA = 0.62
 
     /** 罗马音行的整体不透明度（比译文更淡一点，避免抢主行） */

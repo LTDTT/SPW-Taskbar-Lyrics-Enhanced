@@ -300,6 +300,44 @@ class RendererInvariantTest {
     }
 
     @Test
+    fun `romaji is truncated together with the ellipsized lyric`() {
+        // 一行长假名：窗口放不下，原文会被省略号截断
+        val cells = listOf(
+            LyricCell(0, 500, "あいうえお"),
+            LyricCell(500, 1000, "かきくけこ"),
+            LyricCell(1000, 1500, "さしすせそ"),
+            LyricCell(1500, 2000, "たちつてと"),
+            LyricCell(2000, 2500, "なにぬねの"),
+            LyricCell(2500, 3000, "はひふへほ")
+        )
+        val frame = LyricsFrame(
+            mainText = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほ",
+            secondText = "译文在这里",
+            cover = null,
+            cells = cells,
+            positionMs = 0L,
+            lineStartMs = 0L,
+            lineEndMs = 4_000L,
+            romajiText = "aiueokakikukekosashisusesotachitsutetona"
+        )
+        val px = render(settings().copy(romajiMode = RomajiMode.ON), frame, frames = 2)
+
+        fun maxX(fromY: Int, toY: Int): Int {
+            for (x in w - 1 downTo 0) for (y in fromY until toY) if (alpha(px[y * w + x]) > 64) return x
+            return -1
+        }
+        // 罗马音在上半部分，原文在下一点
+        val romajiMax = maxX(0, h / 3)
+        val mainMax = maxX(h / 3, h * 2 / 3)
+        println("[invariant] romajiMax=$romajiMax mainMax=$mainMax")
+        assertTrue(romajiMax >= 0 && mainMax >= 0, "两行都应有内容")
+        assertTrue(
+            romajiMax <= mainMax + 8,
+            "罗马音不应超出被截断的原文（romajiMax=$romajiMax, mainMax=$mainMax）"
+        )
+    }
+
+    @Test
     fun `scan boundary follows the sung width`() {
         // 注意：不能拿「开扫描」和「关扫描」相比——那是整行底色都不一样（0.588 vs 0.882），
         // 差集会覆盖整行。要比的是**两个不同进度**的扫描：差异只出现在两段边界之间。
