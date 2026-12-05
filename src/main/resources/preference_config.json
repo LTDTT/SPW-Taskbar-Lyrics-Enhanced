@@ -358,13 +358,6 @@
           "default_value": "0"
         },
         {
-          "type": "switch",
-          "key": "typography.wrapLongLines",
-          "title": "长句折行",
-          "summary": "一行放不下时折成两行；两排歌词加译文放不下时译文这一行会让位（歌词完整显示），都放不下才用省略号",
-          "default_value": true
-        },
-        {
           "type": "list",
           "key": "typography.romaji",
           "title": "风味日语罗马音",

@@ -506,97 +506,6 @@ class LyricsPainter {
             val mainRestY = if (hasRoom) rowTop else mid
             val rows = ArrayList<Row>(4)
 
-            // ── 长句折行：一行放不下时折成最多两行 ──────────────────────────
-            //
-            // 以前一律省略号截断，后半句永远看不到。折行只在**静止帧**做：
-            // 折行带来的高度变化会破坏滚动动画的几何假设，换句时保持整行切走，
-            // 下一句静止时再折行显示。
-            val parts = if (s.wrapLongLines) {
-                TextWrap.wrap(
-                    frame.mainText,
-                    (textRight - textLeft),
-                    2
-                ) { text -> textWidth(g, mainFont, text).toDouble() }
-            } else {
-                listOf(frame.mainText)
-            }
-            if (parts.size > 1 && transition == null) {
-                // 折行的空间策略（按优先级尝试）：
-                // 1. 两排歌词 + 译文，缩放到 0.85 倍仍放得下 → 三行都显示；
-                // 2. 放不下 → **译文让位**，只显示两排歌词（字号保持 0.85 以上）；
-                // 3. 连两排歌词都放不下 → 不折行，回到单行 + 省略号。
-                // 之前只在「1」成立时折行，普通字号/宽度下几乎永远不会触发。
-                fun measureBlock(k: Double, withSecond: Boolean): Double {
-                    val mf = font(s.fontFamily, mainFont.size * k, s.bold)
-                    g.font = mf
-                    val mH = g.fontMetrics.height.toDouble()
-                    val sH = if (withSecond && secondLine != null) {
-                        g.font = font(s.fontFamily, secondFont.size * k, s.bold)
-                        g.fontMetrics.height.toDouble()
-                    } else {
-                        0.0
-                    }
-                    val gap = 2.0 * layout
-                    return parts.size * mH + (parts.size - 1) * gap +
-                        (if (withSecond && secondLine != null) gap + sH else 0.0)
-                }
-
-                var keepSecond = secondLine != null
-                var k = 1.0
-                var needed = measureBlock(1.0, keepSecond)
-                if (needed > boxH) {
-                    k = (boxH / needed).coerceIn(0.85, 1.0)
-                    needed = measureBlock(k, keepSecond)
-                }
-                if (needed > boxH && keepSecond) {
-                    // 译文让位：歌词本身完整显示，比挤成三行看不清强
-                    keepSecond = false
-                    k = 1.0
-                    needed = measureBlock(1.0, false)
-                    if (needed > boxH) {
-                        k = (boxH / needed).coerceIn(0.85, 1.0)
-                        needed = measureBlock(k, false)
-                    }
-                }
-                if (needed <= boxH) {
-                    val fontUsed = font(s.fontFamily, mainFont.size * k, s.bold)
-                    val secondFontUsed = font(s.fontFamily, secondFont.size * k, s.bold)
-                    val lineGap = 2.0 * layout
-                    g.font = fontUsed
-                    val fm = g.fontMetrics
-                    val top = boxTop + ((boxH - needed) / 2.0).coerceAtLeast(0.0)
-                    var y = top
-                    val overall = scanFraction(s, frame, nowNanos)
-                    var cursor = 0
-                    for (part in parts) {
-                        val at = frame.mainText.indexOf(part, cursor)
-                        val idx = if (at < 0) cursor else at
-                        val centerY = y + fm.height / 2.0
-                        val geo = rowGeo(g, part, fontUsed, textLeft, textRight, s.textAlign, centerY)
-                        val local = overall?.let { fraction ->
-                            val scanned = fraction * frame.mainText.length
-                            ((scanned - idx) / part.length.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-                        }
-                        rows += mainRow(
-                            g, frame, s, layout, fontUsed, geo, LINE_ELEMENT_OPACITY,
-                            null, 1.0, local
-                        )
-                        y += fm.height + lineGap
-                        cursor = idx + part.length
-                    }
-                    if (keepSecond && secondLine != null) {
-                        g.font = secondFontUsed
-                        val sgeo = rowGeo(
-                            g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign,
-                            y + g.fontMetrics.height / 2.0
-                        )
-                        rows += secondRow(
-                            sgeo, secondFontUsed, secondLineAlpha(frame.secondKind), null
-                        )
-                    }
-                    return rows
-                }
-            }
             if (transition == null) {
                 val geo = rowGeo(g, frame.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
                 rows += mainRow(
@@ -834,8 +743,15 @@ class LyricsPainter {
         val unsung =
             (if (scanFraction == null) SECONDARY_TEXT_RATIO else SCAN_UNSUNG_RATIO) * elementOpacity
         val overlay = WORD_SCAN_OVERLAY_ALPHA * (elementOpacity / LINE_ELEMENT_OPACITY)
-        // 文本被省略号截断时，进度失去参照（原版此情形也只剩匀速可走）
-        val fraction = if (geo.ellipsized) proportionalFraction(frame) else scanFraction
+        // 文本被省略号截断时不能用「整行时长摊到可见部分」：那样高亮会远远落后于
+        // 实际唱到的字（只有前 40% 的字可见，却按整行时长扫过去）。
+        // 这里把「已唱字符数」换算成**可见字符**的比例，唱过可见部分后停在行尾。
+        val fraction = if (geo.ellipsized) {
+            val base = scanFraction ?: proportionalFraction(frame)
+            base?.let { ellipsisAdjustedFraction(it, frame.mainText.length, geo.text.length) }
+        } else {
+            scanFraction
+        }
         val sungPx = if (fraction == null) {
             0.0
         } else {
@@ -1039,6 +955,24 @@ class LyricsPainter {
         val duration = cell.endMs - cell.startMs
         if (duration <= 0) return if (positionMs >= cell.startMs) 1.0 else 0.0
         return ((positionMs - cell.startMs).toDouble() / duration).coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * 截断行的扫描比例换算。
+     *
+     * [scanFraction] 是相对**整行原文**的进度（0~1），[fullLen] 是原文长度，
+     * [visibleLen] 是省略号截断后实际显示的长度（含结尾的「…」）。
+     * 返回相对可见文本的比例，超过可见部分就停在 1。
+     */
+    internal fun ellipsisAdjustedFraction(
+        scanFraction: Double,
+        fullLen: Int,
+        visibleLen: Int
+    ): Double {
+        if (fullLen <= 0) return 0.0
+        val visible = visibleLen.coerceAtLeast(1)
+        val sungChars = scanFraction.coerceIn(0.0, 1.0) * fullLen
+        return (sungChars / visible).coerceIn(0.0, 1.0)
     }
 
     /**
