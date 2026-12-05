@@ -1,0 +1,19 @@
+# 统一换行符。
+#
+# 不写这个文件时，同一份源码在不同机器上 checkout 出来的换行符可能不同
+# （git for Windows 默认 core.autocrlf=true → CRLF；从 GitHub 下载的 zip → LF），
+# 而 processResources 是原样拷贝这些文件进 .spmod 的，于是本地和 CI 打出来的包
+# SHA256 永远对不上。固定成 LF 之后两边逐字节一致。
+* text=auto eol=lf
+
+# 这两类必须保持 CRLF：批处理脚本在部分环境下对 LF 不友好
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 二进制：不要让 git 碰
+*.png binary
+*.ico binary
+*.jar binary
+*.spmod binary
+*.zip binary

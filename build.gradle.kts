@@ -1,4 +1,5 @@
 import com.xuncorp.spw.workshop.gradle.PluginPermission
+import org.gradle.api.tasks.bundling.AbstractArchiveTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -48,6 +49,16 @@ tasks.processResources {
         into("META-INF")
         rename { "THIRD-PARTY-NOTICES.txt" }
     }
+}
+
+// ── 可复现打包 ────────────────────────────────────────────────────────
+// 目的：同一个 commit、同一套依赖，本地和 CI 打出来的 .spmod **逐字节相同**。
+// 默认的归档任务会把"文件修改时间"写进 zip 条目，还把文件顺序交给文件系统，
+// 于是本地构建和 CI 构建的 SHA256 永远对不上——用户没法用哈希核对
+// "我在创意工坊下的包"和"GitHub Release 上的包"是不是同一份。
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false   // 条目时间固定，不随构建时刻变
+    isReproducibleFileOrder = true     // 条目顺序固定，不随目录遍历顺序变
 }
 
 dependencies {
