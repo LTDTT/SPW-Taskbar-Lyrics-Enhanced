@@ -1,19 +1,24 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.render
 
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricLine
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.Romaji
 
-/** 某一时刻该显示的内容：主行 + （可能的）第二行。 */
+/** 某一时刻该显示的内容：主行 + （可能的）第二行 + （可能的）罗马音行。 */
 data class LyricSelection(
     /** 主行在时间轴里的下标。 */
     val index: Int,
     val mainText: String,
     val secondText: String?,
-    val secondKind: SecondLineKind
+    val secondKind: SecondLineKind,
+    /** 罗马音（显示在**主行上方**），没有就是 null。 */
+    val romajiText: String? = null,
+    /** 罗马音的字级时间：和原文同一套时间戳，用于逐字扫描。 */
+    val romajiCells: List<LyricCell> = emptyList()
 )
 
 /**
- * 从完整时间轴里挑出「这一刻要显示的一到两行」。
+ * 从完整时间轴里挑出「这一刻要显示的内容」。
  *
  * 单独抽出来是因为这段是**显示错位的常见来源**，必须能被探针直接调用验证：
  * 双语歌词如果在解析阶段没把「原文 + 译文」配成一对，两条记录会有相同的 `startMs`，
@@ -59,11 +64,9 @@ object LyricLineSelector {
      * 第二行按 [SecondLineMode] 取内容，并且要把「类型」一起带回给绘制端——
      * 原版对译文、下一句、占位符用了三档不同的透明度（见 [SecondLineKind]）。
      *
-     * 罗马音（[RomajiMode]）是**兜底位**：本句有译文时译文优先，没有译文且这一行
-     * 适合转写时才显示罗马音。汉字行在 [RomajiMode.AUTO] 下会被跳过，
-     * 因为插件拿不到汉字读音，只能保证假名部分正确。
-     */
-    /**
+     * 罗马音（[RomajiMode]）**不占第二行**：它单独放在主行上方，和原文共用同一套
+     * 字级时间，所以能跟着逐字扫描。汉字读音插件拿不到，[RomajiMode.AUTO] 只转整行假名。
+     *
      * @param trackHasTranslation 整首是否有翻译。生产路径由 `LyricsStore` 在解析时
      *     算好传进来，避免每帧把整首歌词扫一遍；默认值只为探针/单元测试保留。
      */
@@ -86,7 +89,6 @@ object LyricLineSelector {
         }
 
         val translation = line.translation?.takeIf { it.isNotBlank() }
-        val romaji = romajiFor(line.text, romajiMode)
         // 原版只有「整首歌词里有翻译」时才进入翻译模式：
         // `MainWindow.xaml.cs`: translationMode = ShowLyricTranslation && HasTrackTranslation
 
@@ -102,31 +104,17 @@ object LyricLineSelector {
                 // 翻译模式下原版**只取本句翻译，不回落成下一句**
                 // （app.js: visibleSecondary = 翻译模式 ? currentTranslation : next）。
                 // 本句没有翻译时渲染成 `…` 占位，透明度 0.70 × 0.55。
-                when {
-                    translation != null -> {
-                        secondText = translation
-                        secondKind = SecondLineKind.TRANSLATION
-                    }
-                    // 没有翻译但有罗马音：罗马音比省略号有用
-                    romaji != null -> {
-                        secondText = romaji
-                        secondKind = SecondLineKind.ROMAJI
-                    }
-                    else -> {
-                        secondText = ELLIPSIS.takeIf { trackHasTranslation }
-                        secondKind = SecondLineKind.PLACEHOLDER
-                    }
+                secondText = translation ?: ELLIPSIS.takeIf { trackHasTranslation }
+                secondKind = if (translation != null) {
+                    SecondLineKind.TRANSLATION
+                } else {
+                    SecondLineKind.PLACEHOLDER
                 }
             }
 
             SecondLineMode.NEXT -> {
-                if (romaji != null) {
-                    secondText = romaji
-                    secondKind = SecondLineKind.ROMAJI
-                } else {
-                    secondText = nextLineText(lines, index)
-                    secondKind = SecondLineKind.NEXT
-                }
+                secondText = nextLineText(lines, index)
+                secondKind = SecondLineKind.NEXT
             }
 
             SecondLineMode.AUTO -> when {
@@ -134,12 +122,6 @@ object LyricLineSelector {
                 translation != null -> {
                     secondText = translation
                     secondKind = SecondLineKind.TRANSLATION
-                }
-
-                // 没有译文但有罗马音 → 显示罗马音
-                romaji != null -> {
-                    secondText = romaji
-                    secondKind = SecondLineKind.ROMAJI
                 }
 
                 // 整首有翻译但本句没有（LRC 里通常写作 `[mm:ss.xx]//`）→ 原版显示 `…` 占位。
@@ -158,11 +140,14 @@ object LyricLineSelector {
             }
         }
 
+        val romaji = romajiFor(line, romajiMode)
         return LyricSelection(
             index = index,
             mainText = line.text,
             secondText = secondText,
-            secondKind = secondKind
+            secondKind = secondKind,
+            romajiText = romaji?.first,
+            romajiCells = romaji?.second ?: emptyList()
         )
     }
 
@@ -171,12 +156,21 @@ object LyricLineSelector {
      *
      * [RomajiMode.AUTO] 只转**整行假名**（汉字读音拿不到，半转写会输出中英混排）；
      * [RomajiMode.ON] 对混排也转——汉字原样保留，用户自己接受这个折中。
+     *
+     * @return 罗马音整行文本 + 按原字级时间切好的罗马音单元
      */
-    private fun romajiFor(text: String, mode: RomajiMode): String? {
+    private fun romajiFor(line: LyricLine, mode: RomajiMode): Pair<String, List<LyricCell>>? {
         if (mode == RomajiMode.OFF) return null
-        if (!Romaji.hasKana(text)) return null
-        if (mode == RomajiMode.AUTO && !Romaji.isKanaOnly(text)) return null
-        return Romaji.convertCached(text).takeIf { it.isNotBlank() }
+        if (!Romaji.hasKana(line.text)) return null
+        if (mode == RomajiMode.AUTO && !Romaji.isKanaOnly(line.text)) return null
+        val text = Romaji.convertCached(line.text).trim()
+        if (text.isEmpty()) return null
+        // 逐字单元照搬原文时间戳，只把文本换成罗马音——绘制端据此做逐字扫描
+        val cells = line.cells.mapNotNull { cell ->
+            val romaji = Romaji.convertCached(cell.text)
+            if (romaji.isEmpty()) null else cell.copy(text = romaji)
+        }
+        return text to cells
     }
 
     /** 原版 `resolveTranslationDisplay()` 在译文为空时用的占位符。 */

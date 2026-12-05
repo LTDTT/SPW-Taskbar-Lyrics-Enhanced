@@ -46,6 +46,10 @@ data class LyricsFrame(
     val lineStartMs: Long,
     val lineEndMs: Long,
     val secondKind: SecondLineKind = SecondLineKind.NEXT,
+    /** 罗马音（画在主行**上方**）；null = 这一行不显示罗马音。 */
+    val romajiText: String? = null,
+    /** 罗马音的字级时间（与原文同一套时间戳），用于逐字扫描。 */
+    val romajiCells: List<LyricCell> = emptyList(),
     /**
      * 封面所属的**作品身份**（歌曲 key）。
      *
@@ -398,7 +402,7 @@ class LyricsPainter {
             val lightOnDark = luma(fg) > 128
 
             val rows = buildRows(
-                g, h, boxH, frame, s, layout, textLeft, textRight, mainFont, secondFont,
+                g, h, boxTop, boxH, frame, s, layout, textLeft, textRight, mainFont, secondFont,
                 transition, nowNanos
             )
 
@@ -450,6 +454,7 @@ class LyricsPainter {
     private fun buildRows(
         g: Graphics2D,
         h: Int,
+        boxTop: Double,
         boxH: Double,
         frame: LyricsFrame,
         s: RenderSettings,
@@ -493,6 +498,10 @@ class LyricsPainter {
             rows += mainRow(
                 g, frame, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, null, 1.0, scan
             )
+            romajiRow(
+                g, frame, s, layout, h, boxTop, mainFont, textLeft, textRight,
+                mainRestY, null, romajiFraction(s, frame, nowNanos), 1.0
+            )?.let { rows += it }
             if (secondLine != null) {
                 val sgeo =
                     rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
@@ -529,6 +538,10 @@ class LyricsPainter {
                 g, frame, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, dy(dyIn), 1.0,
                 scanFraction(s, frame, nowNanos)
             )
+            romajiRow(
+                g, frame, s, layout, h, boxTop, mainFont, textLeft, textRight,
+                mainRestY, dy(dyIn), romajiFraction(s, frame, nowNanos), 1.0
+            )?.let { rows += it }
             if (secondLine != null) {
                 val sgeo = rowGeo(g, secondLine, secondFont, textLeft, textRight, s.textAlign, rowSecond)
                 rows += secondRow(sgeo, secondFont, secondLineAlpha(frame.secondKind), dy(dyIn))
@@ -572,6 +585,12 @@ class LyricsPainter {
             promotedOpacity / LINE_ELEMENT_OPACITY,
             scanFraction(s, frame, nowNanos)
         )
+        romajiRow(
+            g, frame, s, layout, h, boxTop, mainFont, textLeft, textRight,
+            mainRestY, transform(promotedScale, originX, rowSecond, promotedDy),
+            romajiFraction(s, frame, nowNanos),
+            promotedOpacity / LINE_ELEMENT_OPACITY
+        )?.let { rows += it }
 
         // 3) 新第二行：从视口下方随 track 一起滚入，透明度保持静止值
         if (secondLine != null) {
@@ -708,6 +727,52 @@ class LyricsPainter {
         geo.text, font, geo.left, geo.baseline, geo.width,
         alpha, null, 0.0, 0.0, transform, 1.0
     )
+
+    /**
+     * 罗马音行：画在主行**上方**，字号更小、颜色更淡，但**跟着同一套字级时间扫描**。
+     *
+     * 位置：主行中心上移约一个大字（[romajiRowOffsetEm]），顶到背景上沿就贴住不动；
+     * 任务栏很矮时它会和主行靠得很近——这是空间决定的，用户可以调大整体缩放。
+     */
+    private fun romajiRow(
+        g: Graphics2D,
+        frame: LyricsFrame,
+        s: RenderSettings,
+        layout: Double,
+        h: Int,
+        boxTop: Double,
+        mainFont: Font,
+        textLeft: Double,
+        textRight: Double,
+        mainCenterY: Double,
+        transform: AffineTransform?,
+        scan: Double?,
+        opacity: Double
+    ): Row? {
+        val text = frame.romajiText?.takeIf { it.isNotBlank() } ?: return null
+        val font = font(s.fontFamily, mainFont.size * romajiFontRatio, s.bold)
+        val desired = mainCenterY - mainFont.size * romajiRowOffsetEm
+        // 顶到背景上沿就贴住（再往上会被裁掉）
+        val centerY = maxOf(boxTop + font.size * 0.95, desired)
+        val geo = rowGeo(g, text, font, textLeft, textRight, s.textAlign, centerY)
+        val fraction = if (geo.ellipsized) null else scan
+        val alpha = ROMAJI_ROW_ALPHA * opacity.coerceIn(0.0, 1.0)
+        val unsung = (if (fraction == null) SECONDARY_TEXT_RATIO else SCAN_UNSUNG_RATIO) * alpha
+        val sungPx = if (fraction == null) {
+            0.0
+        } else {
+            (fraction * geo.width).coerceIn(0.0, geo.width.toDouble())
+        }
+        val feather = minOf(
+            WORD_SCAN_FEATHER_EM * font.size * layout,
+            sungPx,
+            (geo.width - sungPx)
+        )
+        return Row(
+            geo.text, font, geo.left, geo.baseline, geo.width,
+            unsung, WORD_SCAN_OVERLAY_ALPHA * alpha, sungPx, feather, transform, 1.0
+        )
+    }
 
     /**
      * 一行的视觉变换。
@@ -1268,12 +1333,34 @@ class LyricsPainter {
      * 取的是**平滑后**的值：字级时间给的是原始比例，90ms 追赶器负责把
      * 宿主每秒一次的位置校正摊开（见 [WordScan] 的说明）。
      */
-    private fun scanFraction(s: RenderSettings, frame: LyricsFrame, nowNanos: Long): Double? {
+    private fun scanFraction(s: RenderSettings, frame: LyricsFrame, nowNanos: Long): Double? =
+        scanFractionFor(
+            s, frame.positionMs, frame.lineStartMs, frame.lineEndMs, frame.mainText, frame.cells,
+            nowNanos, scanSmoother
+        )
+
+    /** 罗马音行的扫描进度：同一套时间，但文本与单元格是罗马音的。 */
+    private fun romajiFraction(s: RenderSettings, frame: LyricsFrame, nowNanos: Long): Double? =
+        scanFractionFor(
+            s, frame.positionMs, frame.lineStartMs, frame.lineEndMs, frame.romajiText ?: "",
+            frame.romajiCells, nowNanos, romajiScanSmoother
+        )
+
+    private fun scanFractionFor(
+        s: RenderSettings,
+        positionMs: Long,
+        lineStartMs: Long,
+        lineEndMs: Long,
+        displayText: String,
+        cells: List<io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell>,
+        nowNanos: Long,
+        smoother: ScanSmoother
+    ): Double? {
         if (!s.wordScanning) {
-            scanSmoother.reset()
+            smoother.reset()
             return null
         }
-        val raw = WordScan.progress(frame, frame.mainText)
+        val raw = WordScan.progress(cells, displayText, positionMs, lineStartMs)
         if (raw == null) {
             // 没有字级数据：退回按行内时间匀速推进。
             //
@@ -1282,12 +1369,15 @@ class LyricsPainter {
             // 比不装插件还像坏了。匀速退路是这边的既有行为，保留。
             //
             // 匀速本身就是连续的，不必再过 90ms 追赶器——那只会白白多出一点滞后。
-            scanSmoother.reset()
-            return proportionalFraction(frame)
+            smoother.reset()
+            val span = lineEndMs - lineStartMs
+            if (span <= 0) return 1.0
+            return ((positionMs - lineStartMs).toDouble() / span).coerceIn(0.0, 1.0)
         }
-        scanSmoother.retarget(raw, nowNanos)
-        return scanSmoother.level(nowNanos)
+        smoother.retarget(raw, nowNanos)
+        return smoother.level(nowNanos)
     }
+
 
     /**
      * 离场行的扫描比例：走的是**未平滑**的原始值。
@@ -1303,6 +1393,15 @@ class LyricsPainter {
     }
 
     /** 没有字级数据时的退路：按行内时间比例匀速推进。 */
+    /** 罗马音行相对主行字号的比例。 */
+    private val romajiFontRatio = 0.62
+
+    /** 罗马音行中心相对主行中心上移多少（以主行字号为单位）。 */
+    private val romajiRowOffsetEm = 1.05
+
+    /** 罗马音的独立平滑器：不能和主行共用，否则两行的追赶会互相拉扯。 */
+    private val romajiScanSmoother = ScanSmoother()
+
     private fun proportionalFraction(frame: LyricsFrame): Double? {
         val span = frame.lineEndMs - frame.lineStartMs
         if (span <= 0) return 1.0
@@ -1553,6 +1652,9 @@ class LyricsPainter {
 
     /** 罗马音：介于译文（0.70）与下一句（约 0.43）之间 */
     const val ROMAJI_LINE_ALPHA = 0.62
+
+    /** 罗马音行的整体不透明度（比译文更淡一点，避免抢主行） */
+    const val ROMAJI_ROW_ALPHA = 0.78
 
         // ── 行切换过渡：全部来自 `Web/Lyrics/app.js` 与 `style.css` ──────────
 

@@ -778,6 +778,8 @@ private class TaskbarPane(
             lineStartMs = line.startMs,
             lineEndMs = line.endMs,
             secondKind = selection.secondKind,
+            romajiText = selection.romajiText,
+            romajiCells = selection.romajiCells,
             coverKey = song.key
         )
         return FrameUpdate(frame, "${song.key}#${selection.index}#${selection.mainText}")

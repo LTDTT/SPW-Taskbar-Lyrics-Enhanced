@@ -199,6 +199,28 @@ class RendererInvariantTest {
     }
 
     @Test
+    fun `romaji row sits above the main line`() {
+        val frame = LyricsFrame("このそらのあお", null, null, emptyList(), 0L, 0L, 4_000L)
+        val withRomaji = frame.copy(romajiText = "konosoranoao")
+
+        val plain = render(settings(), frame)
+        val romaji = render(settings().copy(romajiMode = RomajiMode.AUTO), withRomaji)
+
+        val a = boxOf(plain) ?: error("没有文字像素")
+        val b = boxOf(romaji) ?: error("加了罗马音之后应当有更多像素")
+        println("[invariant] plain.y0=${a.y0} romaji.y0=${b.y0} plain.y1=${a.y1} romaji.y1=${b.y1}")
+        assertTrue(
+            b.y0 < a.y0,
+            "罗马音应画在主行上方（plain.y0=${a.y0}, romaji.y0=${b.y0}）"
+        )
+        // 主行位置不应因为多了一行而移动
+        assertTrue(
+            kotlin.math.abs(b.y1 - a.y1) <= 3,
+            "主行底边不该移动（plain.y1=${a.y1}, romaji.y1=${b.y1}）"
+        )
+    }
+
+    @Test
     fun `scan boundary follows the sung width`() {
         // 注意：不能拿「开扫描」和「关扫描」相比——那是整行底色都不一样（0.588 vs 0.882），
         // 差集会覆盖整行。要比的是**两个不同进度**的扫描：差异只出现在两段边界之间。

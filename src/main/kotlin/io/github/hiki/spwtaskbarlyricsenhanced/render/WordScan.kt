@@ -1,5 +1,7 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.render
 
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell
+
 /**
  * 逐字扫描进度。
  *
@@ -45,13 +47,23 @@ object WordScan {
      *
      * @param displayText 实际显示出来的文本（可能被省略号截断过）
      */
-    fun progress(frame: LyricsFrame, displayText: String): Double? {
-        val cells = frame.cells
+    fun progress(frame: LyricsFrame, displayText: String): Double? =
+        progress(frame.cells, displayText, frame.positionMs, frame.lineStartMs)
+
+    /**
+     * 同上，但直接给 cells 与时间——罗马音行要按自己的文本和单元格算进度。
+     */
+    fun progress(
+        cells: List<LyricCell>,
+        displayText: String,
+        positionMs: Long,
+        lineStartMs: Long
+    ): Double? {
         if (cells.isEmpty()) {
             return null
         }
 
-        val elapsed = frame.positionMs - frame.lineStartMs
+        val elapsed = positionMs - lineStartMs
         val length = displayText.length
         var scanned = 0.0
         var searchIndex = 0
@@ -74,7 +86,7 @@ object WordScan {
             }
 
             hasUsableCell = true
-            val offset = cell.startMs - frame.lineStartMs
+            val offset = cell.startMs - lineStartMs
             val duration = cell.endMs - cell.startMs
             lastUsableEnd = offset + if (duration > 0) duration else 0
 
