@@ -74,8 +74,13 @@ jobs:
             Copy-Item -LiteralPath $perVersion -Destination "release-notes.md"
             Write-Host "正文取自 $perVersion（面向用户的发行说明）"
           } else {
-            .\.github/scripts/changelog-section.ps1 -Version $env:VERSION |
-              Out-File -FilePath "release-notes.md" -Encoding utf8
+            $text = .\.github/scripts/changelog-section.ps1 -Version $env:VERSION
+            # 用 LF 写文件：Out-File 会写成 CRLF，混进 Release 正文里会多出一堆 ^M
+            [IO.File]::WriteAllText(
+              (Join-Path $PWD "release-notes.md"),
+              ($text -join "`n"),
+              (New-Object Text.UTF8Encoding($false))
+            )
             Write-Host "正文取自 CHANGELOG 的 $env:VERSION 段落"
           }
 
@@ -85,7 +90,12 @@ jobs:
           $ErrorActionPreference = "Stop"
           $spmod = Get-ChildItem build/libs/*.spmod | Select-Object -First 1
           $hash = (Get-FileHash -LiteralPath $spmod.FullName -Algorithm SHA256).Hash
-          "`n---`n`nSHA256：``$hash``" | Out-File -FilePath "release-notes.md" -Append -Encoding utf8
+          $sha = "`n---`n`nSHA256：``$hash``" + "`n"
+          [IO.File]::AppendAllText(
+            (Join-Path $PWD "release-notes.md"),
+            $sha,
+            (New-Object Text.UTF8Encoding($false))
+          )
           Write-Host "SHA256 = $hash"
 
       - name: Create GitHub Release
