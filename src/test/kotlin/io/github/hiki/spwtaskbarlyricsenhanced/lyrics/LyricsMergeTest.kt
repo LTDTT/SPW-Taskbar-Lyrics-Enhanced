@@ -74,9 +74,16 @@ class LyricsMergeTest {
     }
 
     @Test
-    fun `line count mismatch is rejected`() {
+    fun `line count mismatch aligns the matching subset`() {
+        // v1.5.2 起：行数不同不再整份放弃，按最近时间戳配；配不上的原文保持单行
         val translation = "[00:01.000]第一\n[00:05.000]第二"
-        assertNull(LyricsMerge.merge(original, translation))
+        val merged = LyricsMerge.merge(original, translation)
+        kotlin.test.assertNotNull(merged)
+        val lines = LrcParser.parse(merged)
+        assertEquals(3, lines.size)
+        assertEquals("第一", lines[0].translation)
+        assertEquals("第二", lines[1].translation)
+        assertNull(lines[2].translation)
     }
 
     @Test

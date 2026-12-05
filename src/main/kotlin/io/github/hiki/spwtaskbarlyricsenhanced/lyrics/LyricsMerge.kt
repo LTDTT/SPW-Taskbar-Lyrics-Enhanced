@@ -41,6 +41,9 @@ internal object LyricsMerge {
     /** 逐行允许的时间偏差。 */
     internal const val TOLERANCE_MS = 500L
 
+    /** 行数不同时，至少要成功配对这么多条才值得合并。 */
+    private const val MIN_ALIGNED = 2
+
     private class Line(val ms: Long, val text: String)
 
     /**
@@ -54,24 +57,65 @@ internal object LyricsMerge {
         if (a.size < MIN_LINES) return null
 
         val b = translationTimeline(translation) ?: return null
-        if (a.size != b.size) return null
 
-        // 只有带时间戳的译文才需要检查偏差；纯文本译文按行号配对
-        val timed = b.first().ms >= 0
-        if (timed) {
-            for (i in a.indices) {
-                if (abs(a[i].ms - b[i].ms) > TOLERANCE_MS) return null
+        // 把译文对齐到原文行上。行数相同按行号；行数不同（译文只覆盖副歌、或把
+        // 一句拆成两行）时按**最近时间戳**配对——常见于网上流传的「只翻副歌」译文。
+        val aligned: Map<Int, String> = when {
+            a.size == b.size -> {
+                val timed = b.first().ms >= 0
+                if (timed) {
+                    for (i in a.indices) {
+                        if (abs(a[i].ms - b[i].ms) > TOLERANCE_MS) return null
+                    }
+                }
+                b.mapIndexed { i, line -> i to line.text }.toMap()
             }
+
+            else -> alignByNearest(a, b) ?: return null
         }
+        if (aligned.size < MIN_ALIGNED) return null
 
         val sb = StringBuilder(original.length + translation.length + 64)
         for (i in a.indices) {
             sb.append('[').append(format(a[i].ms)).append(']').append(a[i].text).append('\n')
+            val translated = aligned[i] ?: continue
             // 译文统一采用原文的时间戳：解析器靠"同时间戳两行"配对，
             // 保留两边的微小差值反而会让它们配不上
-            sb.append('[').append(format(a[i].ms)).append(']').append(b[i].text).append('\n')
+            sb.append('[').append(format(a[i].ms)).append(']').append(translated).append('\n')
         }
         return sb.toString()
+    }
+
+    /**
+     * 行数不同时的模糊对齐：按时间戳把译文行挂到最近的原文行上。
+     *
+     * 约束：
+     * - 只在 [TOLERANCE_MS] 内配对；
+     * - 一行原文最多一条译文，一条译文只用一次；
+     * - 顺序必须单调（译文乱序说明两份文档对不上，直接放弃）；
+     * - 至少配到 [MIN_ALIGNED] 条才有意义，否则返回 null。
+     */
+    private fun alignByNearest(a: List<Line>, b: List<Line>): Map<Int, String>? {
+        if (b.isEmpty() || b.first().ms < 0) return null
+        val out = LinkedHashMap<Int, String>()
+        var cursor = 0
+        for (line in b) {
+            var best = -1
+            var bestDelta = Long.MAX_VALUE
+            for (i in cursor until a.size) {
+                // 原文时间戳已经超过译文容差，后面的只会更远
+                if (a[i].ms - line.ms > TOLERANCE_MS) break
+                val delta = abs(a[i].ms - line.ms)
+                if (delta <= TOLERANCE_MS && delta < bestDelta) {
+                    best = i
+                    bestDelta = delta
+                }
+            }
+            if (best < 0) continue
+            out[best] = line.text
+            cursor = best + 1
+        }
+        return out.takeIf { it.size >= MIN_ALIGNED }
     }
 
     /**
