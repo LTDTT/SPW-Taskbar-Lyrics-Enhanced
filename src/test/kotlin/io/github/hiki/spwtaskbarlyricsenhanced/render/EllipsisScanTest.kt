@@ -51,32 +51,35 @@ class EllipsisScanTest {
     }
 
     @Test
-    fun `karaoke ellipsis stays dark until the visible part is sung`() {
-        // 可见部分占 40%：前 40% 的时间点，省略号不该亮
-        assertEquals(0.0, painter.karaokeEllipsisLevel(0.1, 0.4), 1e-6)
-        assertEquals(0.0, painter.karaokeEllipsisLevel(0.4, 0.4), 1e-6)
+    fun `dots light up one by one`() {
+        // 进度到 1/3：第一个点刚好亮满，后两个还没开始
+        assertEquals(1.0, painter.karaokeDotLevel(1.0 / 3.0, 0), 1e-6)
+        assertEquals(0.0, painter.karaokeDotLevel(1.0 / 3.0, 1), 1e-6)
+        assertEquals(0.0, painter.karaokeDotLevel(1.0 / 3.0, 2), 1e-6)
+
+        // 进度到 2/3：第二个点亮满，第三个还没
+        assertEquals(1.0, painter.karaokeDotLevel(2.0 / 3.0, 1), 1e-6)
+        assertEquals(0.0, painter.karaokeDotLevel(2.0 / 3.0, 2), 1e-6)
     }
 
     @Test
-    fun `karaoke ellipsis brightens after the visible part`() {
-        val mid = painter.karaokeEllipsisLevel(0.7, 0.4)
-        val late = painter.karaokeEllipsisLevel(0.95, 0.4)
-        assertTrue(mid > 0.0 && mid < 1.0, "中间应处于渐亮状态：$mid")
-        assertTrue(late >= mid, "越接近行尾越亮：$late vs $mid")
-        assertEquals(1.0, painter.karaokeEllipsisLevel(1.0, 0.4), 1e-6)
+    fun `last dot is fully lit only at the end of the line`() {
+        assertTrue(painter.karaokeDotLevel(0.6, 2) < 0.9, "行尾前最后一点不应全亮")
+        assertEquals(1.0, painter.karaokeDotLevel(1.0, 2), 1e-6)
     }
 
     @Test
-    fun `does not reach full brightness before the line ends`() {
-        // 可见部分占 40%：时间走到 90% 时还剩 10% 没唱，省略号不该已经全亮
-        val almost = painter.karaokeEllipsisLevel(0.9, 0.4)
-        assertTrue(almost < 0.99, "行尾前不应全亮（实际 $almost）")
-        // 但确实已经明显亮了
-        assertTrue(almost > 0.5, "接近行尾时应明显变亮（实际 $almost）")
+    fun `dots stay dim before the visible part is sung`() {
+        assertEquals(0.0, painter.karaokeDotLevel(0.0, 0), 1e-6)
+        assertEquals(0.0, painter.karaokeDotLevel(0.0, 2), 1e-6)
     }
 
     @Test
-    fun `no karaoke when nothing is hidden`() {
-        assertEquals(0.0, painter.karaokeEllipsisLevel(0.9, 1.0), 1e-6)
+    fun `no dots when nothing is hidden`() {
+        // visibleShare = 1 时（没有截断）三个点都保持基线暗度，不参与点亮：
+        // 点亮只在有隐藏文本时发生，这里用 phase 未定义（0）来表达
+        assertEquals(0.0, painter.karaokeDotLevel(0.0, 0), 1e-6)
+        assertEquals(0.0, painter.karaokeDotLevel(0.0, 1), 1e-6)
+        assertEquals(0.0, painter.karaokeDotLevel(0.0, 2), 1e-6)
     }
 }

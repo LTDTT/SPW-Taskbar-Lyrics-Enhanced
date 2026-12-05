@@ -987,15 +987,29 @@ class LyricsPainter {
     }
 
     /**
-     * 省略号在「可见部分唱完之后」的亮度（0~1，卡拉 OK 式渐亮）。
+     * 省略号第 [dot] 个点（0~2）的亮度（0~1）。
+     *
+     * 卡拉 OK 式**逐点**点亮：可见部分唱完后，点 1→2→3 依次亮起，
+     * 最后一个点在**这句结束时**才完全亮。之前是整个「…」一起变亮，看起来
+     * 没有逐字感。
+     *
+     * @param phase 尾部进度（0 = 可见部分刚唱完，1 = 这句结束）
+     * @param dot 第几个点（0 起）
      */
-    internal fun karaokeEllipsisLevel(timeFraction: Double, visibleShare: Double): Double {
-        val share = visibleShare.coerceIn(0.0, 1.0)
-        if (share >= 1.0) return 0.0
-        // 只在**这句真正结束**时到 100%。早先乘了 1.4，导致还剩约 30% 时间就全亮，
-        // 看起来像"提前亮完"。这里用平方缓入：前半段几乎不动，越接近行尾越快变亮。
-        val phase = ((timeFraction.coerceIn(0.0, 1.0) - share) / (1.0 - share)).coerceIn(0.0, 1.0)
-        return (phase * phase).coerceIn(0.0, 1.0)
+    internal fun karaokeDotLevel(phase: Double, dot: Int): Double {
+        val p = phase.coerceIn(0.0, 1.0)
+        return (p * 3.0 - dot.coerceIn(0, 2)).coerceIn(0.0, 1.0)
+    }
+
+    /** 尾部进度：可见部分唱完记 0，这句结束记 1；整行可见时返回 null。 */
+    private fun ellipsisTailPhase(frame: LyricsFrame, geo: RowGeo): Double? {
+        if (!geo.ellipsized) return null
+        val fullLen = frame.mainText.length.coerceAtLeast(1)
+        val visible = (geo.text.length - 1).coerceAtLeast(1)
+        if (visible >= fullLen) return null
+        val time = proportionalFraction(frame) ?: return null
+        val share = visible.toDouble() / fullLen
+        return ((time - share) / (1.0 - share)).coerceIn(0.0, 1.0)
     }
 
     /**
@@ -1014,25 +1028,21 @@ class LyricsPainter {
     ): List<Row> {
         if (!geo.ellipsized) return emptyList()
         g.font = font
-        val ellipsisW = g.fontMetrics.stringWidth("…").coerceAtLeast(1)
+        val fm = g.fontMetrics
+        // 用「…」的总宽划出三个点各自的中心，再用「.」逐点绘制：
+        // 这样每个点能有独立亮度，而不是整个省略号一起变。
+        val ellipsisW = fm.stringWidth("…").coerceAtLeast(3)
+        val dotW = fm.stringWidth(".").coerceAtLeast(1)
         val left = geo.left + geo.width - ellipsisW
-        val rows = ArrayList<Row>(2)
-        // 基行：常暗（未唱状态），保证省略号始终可见
-        rows += Row(
-            "…", font, left, geo.baseline, ellipsisW,
-            0.42 * opacity, null, 0.0, 0.0, transform, 1.0
-        )
-        val time = proportionalFraction(frame)
-        val fullLen = frame.mainText.length.coerceAtLeast(1)
-        val visible = (geo.text.length - 1).coerceAtLeast(1)
-        if (time != null && visible < fullLen) {
-            val level = karaokeEllipsisLevel(time, visible.toDouble() / fullLen)
-            if (level > 0.02) {
-                rows += Row(
-                    "…", font, left, geo.baseline, ellipsisW,
-                    (0.15 + 0.85 * level) * opacity, null, 0.0, 0.0, transform, 1.0
-                )
-            }
+        val phase = ellipsisTailPhase(frame, geo)
+        val rows = ArrayList<Row>(3)
+        for (dot in 0..2) {
+            val centerX = left + ellipsisW * (2.0 * dot + 1.0) / 6.0
+            val dotLeft = (centerX - dotW / 2.0).toInt()
+            val level = if (phase == null) 0.0 else karaokeDotLevel(phase, dot)
+            // 常暗基线 0.42，随进度点亮到 1.0
+            val alpha = (0.42 + 0.58 * level) * opacity
+            rows += Row(".", font, dotLeft, geo.baseline, dotW, alpha, null, 0.0, 0.0, transform, 1.0)
         }
         return rows
     }
