@@ -382,6 +382,17 @@ class RendererInvariantTest {
     }
 
     @Test
+    fun `wrapped layout drops the translation when space is tight`() {
+        val long = "あ".repeat(200)
+        val frame = LyricsFrame(long, "译文行", null, emptyList(), 0L, 0L, 4_000L)
+        val px = render(settings().copy(wrapLongLines = true), frame, frames = 2)
+        val bands = bandCount(inkRows(px))
+        println("[invariant] tight-wrap bands=$bands")
+        // 两排歌词 + 译文放不下 → 译文让位；折行本身仍生效（两段文字）
+        assertEquals(2, bands, "应折成两排歌词且不画译文（实际 $bands 段）")
+    }
+
+    @Test
     fun `scan boundary follows the sung width`() {
         // 注意：不能拿「开扫描」和「关扫描」相比——那是整行底色都不一样（0.588 vs 0.882），
         // 差集会覆盖整行。要比的是**两个不同进度**的扫描：差异只出现在两段边界之间。

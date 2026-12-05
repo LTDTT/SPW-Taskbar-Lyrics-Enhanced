@@ -81,6 +81,22 @@ object LyricsStore {
      * 每秒回调时再猛跳一下。现在按实测速率外推。
      */
     private val rateEstimator = PlaybackRateEstimator()
+
+    /**
+     * 显示时钟的误差补偿（毫秒）。
+     *
+     * 宿主位置回调是粗粒度的（约 1 秒一次，倍速下更是"跳着走"），而文字高亮是
+     * 逐帧的。如果每次回调都把显示位置**硬按**回宿主给的值，就会看到高亮先被
+     * 拽回去、下一帧再追上来——用户反馈的"偶尔闪现"。
+     *
+     * 这里把"外推值 vs 回调值"的差记成补偿，按 [BIAS_TAU_MS] 指数衰减到 0：
+     * 回调那一刻显示位置保持连续，随后几百毫秒内悄悄对齐真实时间轴。
+     */
+    @Volatile private var displayBiasMs: Double = 0.0
+    @Volatile private var displayBiasAtNanos: Long = 0L
+
+    /** 最近一次返回给渲染线程的位置：播放中不允许倒退（倒退就是"闪现"）。 */
+    @Volatile private var lastShownPositionMs: Long = Long.MIN_VALUE
     @Volatile private var songChangedAtMs: Long = 0L
 
     /**
@@ -524,6 +540,8 @@ object LyricsStore {
             }
         } else {
             rateEstimator.discontinuity()
+            displayBiasMs = 0.0
+            lastShownPositionMs = Long.MIN_VALUE
             // ⚠️ 宿主在**换曲时也会报一次 isPlaying=false**（状态机 Idle 那条路径）。
             // 那不是用户按暂停，但打上「显式暂停」标记会让渲染器**立刻淡出**，
             // 新歌就绪后再淡入——观感正是「点歌后卡一下才出现」。
@@ -567,18 +585,40 @@ object LyricsStore {
         // 同值回调 = 宿主在说「位置没在走」（暂停、切音频设备后的假播放态）。
         // 此时绝不能继续外推：估算位置会在两次回调之间往前飘、又被下一次回调拽回，
         // 表现就是「歌词反复滚到下一句再跳回上一句」。
+        val nowNs = nanoClock()
+        val wasAdvancing = positionAdvancing
+        val prevAt = positionAtNanosValue
+        val predicted = if (wasAdvancing && prevAt != 0L) {
+            positionMsValue +
+                ((nowNs - prevAt) / 1_000_000.0 * rateEstimator.rate).toLong()
+        } else {
+            positionMsValue
+        }
         positionAdvancing = advanced
         if (advanced) {
-            rateEstimator.onAdvance(position, nanoClock())
+            rateEstimator.onAdvance(position, nowNs)
         } else {
             // 同值 = 暂停 / 换音频设备后的假播放：速率样本不可信
             rateEstimator.discontinuity()
+        }
+        if (advanced) {
+            val error = (position - predicted).toDouble()
+            if (kotlin.math.abs(error) <= CLOCK_RESYNC_MS) {
+                // 小偏差：让显示时钟保持连续，偏差随后指数衰减
+                displayBiasMs = -error
+                displayBiasAtNanos = nowNs
+                if (predicted > lastShownPositionMs) lastShownPositionMs = predicted
+            } else {
+                // seek / 换曲 / 时间轴突变：直接对齐
+                displayBiasMs = 0.0
+                lastShownPositionMs = position
+            }
         }
         positionMsValue = position
         // 顺带兜一次内嵌歌词：没拿到就会停在「累加模式」，第二行永远是空的
         retryEmbeddedIfNeeded()
         // 记下这次的系统时刻：SPW 每秒才回调一次，两次之间要靠外推补出平滑进度
-        positionAtNanosValue = nanoClock()
+        positionAtNanosValue = nowNs
     }
 
     /**
@@ -587,6 +627,8 @@ object LyricsStore {
     fun onSeekTo(position: Long) {
         lastPositionMs = -1L
         rateEstimator.discontinuity()
+        displayBiasMs = 0.0
+        lastShownPositionMs = Long.MIN_VALUE
         onPositionUpdated(position)
         // seek 后到下一次「推进」证据之间也允许外推，否则拖动进度条后
         // 歌词会停一秒多才开始动。
@@ -609,18 +651,31 @@ object LyricsStore {
         // · positionAdvancing——宿主连续报同一个位置就是在说「没在走」，再外推
         //   就会在回调间隙往前飘、又被拽回，歌词反复横跳。
         if (!playingEffective || !positionAdvancing) {
+            displayBiasMs = 0.0
+            lastShownPositionMs = base
             return base
         }
         val at = positionAtNanosValue
         if (at == 0L) {
             return base
         }
-        val elapsed = ((nanoClock() - at) / 1_000_000.0).coerceAtMost(MAX_EXTRAPOLATION_MS.toDouble())
-        if (elapsed <= 0.0) {
-            return base
+        val now = nanoClock()
+        val elapsed = (now - at) / 1_000_000.0
+        // 回调刚到达（elapsed == 0）时也要把补偿算进去，否则那一帧会先跳回宿主值
+        val capped = elapsed.coerceIn(0.0, MAX_EXTRAPOLATION_MS.toDouble())
+        var bias = 0.0
+        if (displayBiasMs != 0.0) {
+            val since = (now - displayBiasAtNanos) / 1_000_000.0
+            bias = displayBiasMs * kotlin.math.exp(-since / BIAS_TAU_MS)
         }
         // 倍速播放时要按实测速率外推，否则两次宿主回调之间会持续落后
-        return base + (elapsed * rateEstimator.rate).toLong()
+        var value = base + (capped * rateEstimator.rate).toLong() + bias.toLong()
+        // 播放中不允许倒退：倒退在高亮上就是"闪回去"
+        if (lastShownPositionMs != Long.MIN_VALUE && value < lastShownPositionMs) {
+            value = lastShownPositionMs
+        }
+        lastShownPositionMs = value
+        return value
     }
 
     fun clear() {
@@ -630,6 +685,8 @@ object LyricsStore {
             lyricsOriginValue = LyricsOrigin.NONE
             accumulated.clear()
             rateEstimator.reset()
+            displayBiasMs = 0.0
+            lastShownPositionMs = Long.MIN_VALUE
             linesValue = emptyList()
             hasTranslationValue = false
             playingValue = false
@@ -913,5 +970,11 @@ object LyricsStore {
 
     /** 位置外推上限：超过这个时长就认为回调已经停了，不再往前推。 */
     private const val MAX_EXTRAPOLATION_MS = 2000L
+
+    /** 回调误差超过这个量（毫秒）就不做平滑，直接对齐（seek / 换曲 / 变速）。 */
+    private const val CLOCK_RESYNC_MS = 250.0
+
+    /** 显示时钟误差补偿的衰减时间常数。 */
+    private const val BIAS_TAU_MS = 260.0
     private val HEX = "0123456789abcdef".toCharArray()
 }

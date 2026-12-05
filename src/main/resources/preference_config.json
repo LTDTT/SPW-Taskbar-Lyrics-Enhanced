@@ -361,7 +361,7 @@
           "type": "switch",
           "key": "typography.wrapLongLines",
           "title": "长句折行",
-          "summary": "一行放不下时折成两行；空间不够把译文挤到看不清时会放弃折行、保持单行，译文不变小",
+          "summary": "一行放不下时折成两行；两排歌词加译文放不下时译文这一行会让位（歌词完整显示），都放不下才用省略号",
           "default_value": true
         },
         {
@@ -668,11 +668,11 @@
           "type": "list",
           "key": "viz.style",
           "title": "频谱样式",
-          "summary": "圆角柱（默认）/ 药丸 / 圆点 / 上下分离双柱",
+          "summary": "经典柱状（窄柱+渐变+峰值帽）/ 胶囊（加宽+高光）/ 圆点（点阵）/ 波形（折线+淡填充）",
           "default_value": "bars",
           "entries": [
-            "圆角柱",
-            "药丸",
+            "经典柱状",
+            "胶囊",
             "圆点",
             "波形"
           ],
@@ -687,7 +687,7 @@
           "type": "seekbar",
           "key": "viz.barWidthPercent",
           "title": "柱宽（%）",
-          "summary": "相对默认柱宽；太宽会盖住相邻柱，样式选圆点时是圆点直径",
+          "summary": "只对「经典柱状 / 圆点」生效：柱子或圆点的粗细/直径。胶囊固定加宽、波形按折线不参与",
           "default_value": 100,
           "min": 60,
           "max": 200
@@ -696,7 +696,7 @@
           "type": "edittext",
           "key": "viz.barWidthPercent",
           "title": "柱宽（%，手动输入数值）",
-          "summary": "相对默认柱宽；太宽会盖住相邻柱",
+          "summary": "只对「经典柱状 / 圆点」生效：柱子或圆点的粗细/直径。胶囊固定加宽、波形按折线不参与",
           "default_value": "100"
         },
         {
@@ -789,7 +789,7 @@
           "type": "switch",
           "key": "viz.peakCaps",
           "title": "峰值帽",
-          "summary": "柱顶细亮片：即时跟峰、按重力慢慢回落",
+          "summary": "柱顶细亮片：即时跟峰、按重力慢慢回落。只对「经典柱状」生效（胶囊/圆点/波形不画）",
           "default_value": true
         }
       ]

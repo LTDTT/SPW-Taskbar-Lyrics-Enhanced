@@ -173,7 +173,8 @@ object VizBars {
             val topY = cy - barH / 2.0
             when (s.vizStyle) {
                 VizStyle.WAVE -> {
-                    // 波形：把各柱电平连成折线，下方铺一层很淡的填充
+                    // 波形：用「中点二次贝塞尔」把电平连成平滑曲线，下方铺淡填充。
+                    // 比折线更像示波器，也不会在 4 根柱子时显得锯齿。
                     val pts = ArrayList<java.awt.geom.Point2D.Double>(n)
                     for (i in 0 until n) {
                         val lv = levels[i].coerceIn(0f, 1f)
@@ -182,23 +183,39 @@ object VizBars {
                         pts.add(java.awt.geom.Point2D.Double(px, py))
                     }
                     if (pts.size >= 2) {
-                        val fill = java.awt.geom.GeneralPath()
-                        fill.moveTo(pts[0].x, cy + maxH / 2.0)
-                        for (pt in pts) fill.lineTo(pt.x, pt.y)
+                        val curve = java.awt.geom.Path2D.Double()
+                        curve.moveTo(pts[0].x, pts[0].y)
+                        for (i in 1 until pts.size) {
+                            val prev = pts[i - 1]
+                            val cur = pts[i]
+                            val mx = (prev.x + cur.x) / 2.0
+                            val my = (prev.y + cur.y) / 2.0
+                            curve.quadTo(prev.x, prev.y, mx, my)
+                        }
+                        curve.lineTo(pts.last().x, pts.last().y)
+
+                        val fill = java.awt.geom.Path2D.Double(curve)
                         fill.lineTo(pts.last().x, cy + maxH / 2.0)
+                        fill.lineTo(pts[0].x, cy + maxH / 2.0)
                         fill.closePath()
-                        g.color = Color(c.red, c.green, c.blue, 38)
+                        g.color = Color(c.red, c.green, c.blue, 46)
                         g.fill(fill)
-                        val line = java.awt.geom.GeneralPath()
-                        line.moveTo(pts[0].x, pts[0].y)
-                        for (i in 1 until pts.size) line.lineTo(pts[i].x, pts[i].y)
+
                         g.color = c
                         g.stroke = java.awt.BasicStroke(
-                            (2.0 * sc).toFloat(),
+                            (2.2 * sc).toFloat(),
                             java.awt.BasicStroke.CAP_ROUND,
                             java.awt.BasicStroke.JOIN_ROUND
                         )
-                        g.draw(line)
+                        g.draw(curve)
+                        // 顶部再叠一条更亮的细线，像示波器的余晖
+                        g.color = Color(255, 255, 255, 60)
+                        g.stroke = java.awt.BasicStroke(
+                            (0.9 * sc).toFloat(),
+                            java.awt.BasicStroke.CAP_ROUND,
+                            java.awt.BasicStroke.JOIN_ROUND
+                        )
+                        g.draw(curve)
                         g.stroke = java.awt.BasicStroke()
                     }
                 }
@@ -254,7 +271,7 @@ object VizBars {
                             arrayOf(brighter(c, 0.28f), c)
                         )
                     }
-                    val radius = bw / 2.0
+                    val radius = if (pill) bw / 2.0 else bw * 0.22
                     g.fill(RoundRectangle2D.Double(pillX, topY, bw, barH, radius, radius))
                     g.paint = null
                     if (pill && barH > 4.0) {

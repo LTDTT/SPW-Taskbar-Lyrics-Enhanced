@@ -521,15 +521,16 @@ class LyricsPainter {
                 listOf(frame.mainText)
             }
             if (parts.size > 1 && transition == null) {
-                // 折行只在「最低 0.85 倍字号也放得下」时启用。
-                // 以前一路缩到 0.7，主行两排 + 译文三行挤在一起，译文小到看不清——
-                // 用户反馈的正是这个。放不下就干脆不折行：保持单行 + 省略号，
-                // 译文尺寸不变。
-                fun measureBlock(k: Double): Double {
+                // 折行的空间策略（按优先级尝试）：
+                // 1. 两排歌词 + 译文，缩放到 0.85 倍仍放得下 → 三行都显示；
+                // 2. 放不下 → **译文让位**，只显示两排歌词（字号保持 0.85 以上）；
+                // 3. 连两排歌词都放不下 → 不折行，回到单行 + 省略号。
+                // 之前只在「1」成立时折行，普通字号/宽度下几乎永远不会触发。
+                fun measureBlock(k: Double, withSecond: Boolean): Double {
                     val mf = font(s.fontFamily, mainFont.size * k, s.bold)
                     g.font = mf
                     val mH = g.fontMetrics.height.toDouble()
-                    val sH = if (secondLine != null) {
+                    val sH = if (withSecond && secondLine != null) {
                         g.font = font(s.fontFamily, secondFont.size * k, s.bold)
                         g.fontMetrics.height.toDouble()
                     } else {
@@ -537,14 +538,25 @@ class LyricsPainter {
                     }
                     val gap = 2.0 * layout
                     return parts.size * mH + (parts.size - 1) * gap +
-                        (if (secondLine != null) gap + sH else 0.0)
+                        (if (withSecond && secondLine != null) gap + sH else 0.0)
                 }
 
+                var keepSecond = secondLine != null
                 var k = 1.0
-                var needed = measureBlock(1.0)
+                var needed = measureBlock(1.0, keepSecond)
                 if (needed > boxH) {
                     k = (boxH / needed).coerceIn(0.85, 1.0)
-                    needed = measureBlock(k)
+                    needed = measureBlock(k, keepSecond)
+                }
+                if (needed > boxH && keepSecond) {
+                    // 译文让位：歌词本身完整显示，比挤成三行看不清强
+                    keepSecond = false
+                    k = 1.0
+                    needed = measureBlock(1.0, false)
+                    if (needed > boxH) {
+                        k = (boxH / needed).coerceIn(0.85, 1.0)
+                        needed = measureBlock(k, false)
+                    }
                 }
                 if (needed <= boxH) {
                     val fontUsed = font(s.fontFamily, mainFont.size * k, s.bold)
@@ -572,7 +584,7 @@ class LyricsPainter {
                         y += fm.height + lineGap
                         cursor = idx + part.length
                     }
-                    if (secondLine != null) {
+                    if (keepSecond && secondLine != null) {
                         g.font = secondFontUsed
                         val sgeo = rowGeo(
                             g, secondLine, secondFontUsed, textLeft, textRight, s.textAlign,
