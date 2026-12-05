@@ -20,7 +20,7 @@ import java.io.RandomAccessFile
  */
 internal object ApeTags {
 
-    private const val MAX_TAG_BYTES = 16 * 1024 * 1024
+    private const val MAX_TAG_BYTES = 8 * 1024 * 1024
 
     private val LYRIC_KEYS = listOf("LYRICS", "UNSYNCEDLYRICS", "LYRIC", "UNSYNCED LYRICS")
 

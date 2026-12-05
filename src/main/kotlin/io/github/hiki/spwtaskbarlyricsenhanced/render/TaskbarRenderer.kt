@@ -316,6 +316,33 @@ private class TaskbarPane(
                 val dpiScale = taskbar.dpi / 96.0
                 lastDpiScale = dpiScale
 
+                // 任务栏在屏幕左侧或右侧（纵向）时，整条布局模型不适用：
+                // 宽度沿 x、槽位按图标横排、缩放按高度算——纵向时"高度"是整屏高度，
+                // 以前会建出一个和屏幕一样高、字号放大二十倍的窗口。
+                // 这里直接拦掉并给出明确状态，比画出一屏乱码好。
+                if (!TaskbarGeometry.isSupported(taskbar.width(), taskbar.height())) {
+                    val sideways =
+                        TaskbarGeometry.orientation(taskbar.width(), taskbar.height()) ==
+                            TaskbarOrientation.VERTICAL
+                    statusText = if (sideways) {
+                        I18n.t(Str.STATUS_SIDEWAYS_TASKBAR)
+                    } else {
+                        I18n.t(Str.STATUS_NO_SLOT, MIN_SLOT_WIDTH)
+                    }
+                    // 用户可能刚把任务栏从底部拖到侧边：把已经建好的窗口收掉。
+                    val stale = window
+                    if (stale != null) {
+                        dismissWindow(
+                            stale, image, painter, dpiScale, settings, refreshHz,
+                            animate = false
+                        )
+                        window = null
+                        image = null
+                    }
+                    sleep(2000, gen)
+                    continue
+                }
+
                 // 回到外层说明刚换过任务栏（Explorer 重启之类），
                 // 上一轮占住的那块空闲区未必还在，重新评估一次。
                 slotChooser.reset()
@@ -406,6 +433,14 @@ private class TaskbarPane(
                     if (key != geometryKey || due) {
                         lastScanAt = nowMs
                         geometryKey = key
+                        // 任务栏被拖到屏幕侧边时，手里这份 Taskbar 的矩形已经过时，
+                        // 再算下去会得到畸形窗口。回外层重新挑任务栏并给出状态。
+                        val fresh = Win32.rectOf(taskbar.hwnd)
+                        if (fresh != null &&
+                            !TaskbarGeometry.isSupported(fresh.width(), fresh.height())
+                        ) {
+                            break
+                        }
                         val g = Geometry.of(taskbar, current, slotChooser)
                         if (g == null) {
                             // 暂时没有空闲区：画面保持原样，等下次重扫就好，

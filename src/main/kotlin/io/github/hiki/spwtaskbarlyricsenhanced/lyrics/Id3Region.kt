@@ -14,7 +14,7 @@ import java.io.RandomAccessFile
  */
 internal object Id3Region {
 
-    private const val MAX_TAG = 16 * 1024 * 1024
+    private const val MAX_TAG = 8 * 1024 * 1024
 
     /** DSF：返回尾部 ID3v2 标签字节。 */
     fun inDsf(file: File): ByteArray? {

@@ -431,9 +431,15 @@ public final class Win32 {
             return right - left;
         }
 
-        /** 以 48 逻辑像素为基准的缩放比（Win11 任务栏的标准高度）。 */
+        /**
+         * 以 48 逻辑像素为基准的缩放比。
+         *
+         * 用**短边**（厚度）算，而不是高度：任务栏被拖到屏幕左侧/右侧时，
+         * 高度是整块屏幕的高度（比如 1080），按它算会得到 22.5 倍。
+         * 水平任务栏上短边就是高度，结果与原来一致。
+         */
         public double scale() {
-            return Math.max(0.5, height() / 48.0);
+            return Math.max(0.5, Math.min(width(), height()) / 48.0);
         }
 
         @Override

@@ -69,6 +69,11 @@ enum class Str(val zhCN: String, val zhTW: String, val en: String) {
     STATUS_NO_TASKBAR("找不到任务栏", "找不到工作列", "Taskbar not found"),
     STATUS_DISABLED("已在设置中关闭", "已在設定中關閉", "Disabled in settings"),
     STATUS_NO_SLOT("任务栏上没有足够宽的空闲区（需要 {0}px）", "工作列上沒有足夠寬的可用區（需要 {0}px）", "Not enough free taskbar space (need {0}px)"),
+    STATUS_SIDEWAYS_TASKBAR(
+        "任务栏在屏幕侧边，当前版本只支持水平任务栏",
+        "工作列在螢幕側邊，目前版本只支援水平工作列",
+        "Taskbar is on a screen edge; only a horizontal taskbar is supported"
+    ),
     STATUS_CREATE_FAILED("创建窗口失败：", "建立視窗失敗：", "Failed to create window: "),
     STATUS_THREAD_ERROR("渲染线程异常：", "繪圖執行緒異常：", "Render thread error: "),
     STATUS_JOIN("；", "；", "; "),
