@@ -1,5 +1,22 @@
 # 更新记录
 
+## 工程化：发版自动化与仓库协作（2026-12-06）
+
+没有二进制改动，版本号仍是 1.3.2。
+
+- **推 tag 即发版**（`.github/workflows/release.yml`）：跑测试 → 打包 →
+  校验 manifest → 生成 Release 正文 → 上传 `.spmod` 与 SHA256。
+  正文优先取 `docs/release/<版本>.md`，没有就从 `CHANGELOG.md` 截取对应段落
+- **产物断言**（`build.yml` 与 release 共用 `.github/scripts/verify-spmod.ps1`）：
+  包内版本必须等于 `build.gradle.kts`，权限必须仍然是 `library-read`——
+  这是 README 里对用户的承诺，新增权限却没同步文档时 CI 直接失败
+- 发版前还会断言 tag 与 `build.gradle.kts` 的版本号一致，避免"忘了改版本就打 tag"
+- 新增 issue 表单（`.github/ISSUE_TEMPLATE`）：「诊断信息」为必填栏，
+  直接指向设置里的「复制诊断信息」
+- 新增 dependabot（gradle + github-actions，月更）与 [CONTRIBUTING.md](../CONTRIBUTING.md)
+- 两个 PowerShell 脚本带 UTF-8 BOM：Windows PowerShell 5.1 按 ANSI 读取无 BOM 的
+  中文脚本会报语法错，本地手动跑同样不会出错
+
 ## v1.3.2（2026-12-06）
 
 **兼容性：任务栏在屏幕侧边时不再画歪**

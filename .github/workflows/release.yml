@@ -1,0 +1,100 @@
+# 推 tag 触发发版：跑测试 → 打包 → 校验 manifest → 生成 Release 正文 → 上传产物。
+#
+# 前置：仓库 Settings → Actions → Workflow permissions 需要允许
+# 「Read and write permissions」，否则创建 Release 会被拒。
+name: Release
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK (build; bytecode target 25)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '26'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve version from tag
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "tag 必须形如 vX.Y.Z，实际是：$tag" }
+          "VERSION=$($Matches[1])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "版本：$($Matches[1])"
+
+      - name: Assert build.gradle.kts version matches tag
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $declared = [regex]::Match(
+            (Get-Content build.gradle.kts -Raw -Encoding UTF8),
+            'version\s*=\s*"([^"]+)"'
+          ).Groups[1].Value
+          if ($declared -ne $env:VERSION) {
+            throw "build.gradle.kts 里是 $declared，tag 是 $env:VERSION —— 打包前忘了改版本号？"
+          }
+          Write-Host "版本一致：$declared"
+
+      - name: Tests
+        run: .\gradlew.bat test --no-daemon
+
+      - name: Package .spmod
+        run: .\gradlew.bat plugin --no-daemon
+
+      - name: Verify .spmod manifest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          $spmod = Get-ChildItem build/libs/*.spmod | Select-Object -First 1
+          if (-not $spmod) { throw "没有生成 .spmod" }
+          .\.github/scripts/verify-spmod.ps1 -SpmodPath $spmod.FullName -ExpectedVersion $env:VERSION
+
+      - name: Build release notes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          $perVersion = "docs/release/$env:VERSION.md"
+          if (Test-Path -LiteralPath $perVersion) {
+            Copy-Item -LiteralPath $perVersion -Destination "release-notes.md"
+            Write-Host "正文取自 $perVersion（面向用户的发行说明）"
+          } else {
+            .\.github/scripts/changelog-section.ps1 -Version $env:VERSION |
+              Out-File -FilePath "release-notes.md" -Encoding utf8
+            Write-Host "正文取自 CHANGELOG 的 $env:VERSION 段落"
+          }
+
+      - name: Append SHA256
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $spmod = Get-ChildItem build/libs/*.spmod | Select-Object -First 1
+          $hash = (Get-FileHash -LiteralPath $spmod.FullName -Algorithm SHA256).Hash
+          "`n---`n`nSHA256：``$hash``" | Out-File -FilePath "release-notes.md" -Append -Encoding utf8
+          Write-Host "SHA256 = $hash"
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $spmod = (Get-ChildItem build/libs/*.spmod | Select-Object -First 1).FullName
+          gh release create "${{ github.ref_name }}" $spmod `
+            --title "${{ github.ref_name }}" `
+            --notes-file release-notes.md

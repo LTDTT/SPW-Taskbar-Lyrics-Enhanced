@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # Kotlin / JNA 等构建依赖。这个项目依赖很少，月更足够。
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps"
+    labels: [ "dependencies" ]
+
+  # actions/checkout、setup-java 这类，大版本升级会有破坏性变更，值得跟。
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci"
+    labels: [ "dependencies" ]

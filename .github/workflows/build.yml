@@ -45,6 +45,21 @@ jobs:
       - name: Package .spmod
         run: .\gradlew.bat plugin --no-daemon
 
+      # 产物断言：包内版本必须等于 build.gradle.kts，权限必须仍然只有 library-read。
+      # 权限是 README 里对用户的承诺，新增权限却没同步文档时这一步会失败。
+      - name: Verify .spmod manifest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          $declared = [regex]::Match(
+            (Get-Content build.gradle.kts -Raw -Encoding UTF8),
+            'version\s*=\s*"([^"]+)"'
+          ).Groups[1].Value
+          $spmod = Get-ChildItem build/libs/*.spmod | Select-Object -First 1
+          if (-not $spmod) { throw "没有生成 .spmod" }
+          .\.github/scripts/verify-spmod.ps1 -SpmodPath $spmod.FullName -ExpectedVersion $declared
+
       - name: Report skipped pixel goldens
         shell: pwsh
         run: |
