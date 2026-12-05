@@ -67,6 +67,15 @@ class EllipsisScanTest {
     }
 
     @Test
+    fun `does not reach full brightness before the line ends`() {
+        // 可见部分占 40%：时间走到 90% 时还剩 10% 没唱，省略号不该已经全亮
+        val almost = painter.karaokeEllipsisLevel(0.9, 0.4)
+        assertTrue(almost < 0.99, "行尾前不应全亮（实际 $almost）")
+        // 但确实已经明显亮了
+        assertTrue(almost > 0.5, "接近行尾时应明显变亮（实际 $almost）")
+    }
+
+    @Test
     fun `no karaoke when nothing is hidden`() {
         assertEquals(0.0, painter.karaokeEllipsisLevel(0.9, 1.0), 1e-6)
     }

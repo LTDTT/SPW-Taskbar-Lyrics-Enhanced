@@ -984,8 +984,10 @@ class LyricsPainter {
     internal fun karaokeEllipsisLevel(timeFraction: Double, visibleShare: Double): Double {
         val share = visibleShare.coerceIn(0.0, 1.0)
         if (share >= 1.0) return 0.0
+        // 只在**这句真正结束**时到 100%。早先乘了 1.4，导致还剩约 30% 时间就全亮，
+        // 看起来像"提前亮完"。这里用平方缓入：前半段几乎不动，越接近行尾越快变亮。
         val phase = ((timeFraction.coerceIn(0.0, 1.0) - share) / (1.0 - share)).coerceIn(0.0, 1.0)
-        return (phase * 1.4).coerceIn(0.0, 1.0)
+        return (phase * phase).coerceIn(0.0, 1.0)
     }
 
     /**
