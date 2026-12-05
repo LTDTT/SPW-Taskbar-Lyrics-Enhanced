@@ -17,9 +17,18 @@ Salt Player's lyrics, right on the taskbar. No window switching — just glance 
 [*] Embedded lyrics from mp3 / flac / m4a / ogg / opus / ape / wv / aiff / dsf / wav, plus a sidecar .lrc
 [/list]
 
+[b]🗣️ Japanese romaji[/b]
+[list]
+[*] Per-character ruby above the lyric, no more copy-pasting romaji
+[*] Uses the TTML ruby embedded in the lyric when present — far more accurate
+[*] Three-row layout: romaji above, lyric in the middle, translation beside it, gap adjustable
+[*] Truncated lines get a karaoke-style ellipsis that lights up dot by dot
+[/list]
+
 [b]📊 Live audio spectrum[/b]
 [list]
 [*] Analyzes what is actually playing (WASAPI loopback + 2048-point FFT)
+[*] Four styles: bars / pills / dots / wave (smooth curve), bar width adjustable
 [*] 1–9 bars, with peak caps, glow and gradient toggles
 [*] Only reacts to the player — notification sounds and web videos won't shake the bars
 [*] Falls back to a simulated rhythm when capture is unavailable, never a blank row
@@ -39,7 +48,9 @@ Salt Player's lyrics, right on the taskbar. No window switching — just glance 
 
 [b]🧩 Tune everything[/b]
 [list]
-[*] Seven groups, 50 settings, each documented, search finds any of them
+[*] Twelve groups, 51 settings (90 controls) — startup / lyrics source / window / animation / font / subtitles / background / color / cover / visualizer / second display / tools
+[*] Settings search: results are editable right in the window
+[*] Export / import a settings backup — restore on another machine in one click
 [*] Font, colors, position and size adjustable on screen, exact values typable next to every slider
 [*] Changes apply immediately, no restart
 [/list]
@@ -83,14 +94,16 @@ No. There are no network requests at all; lyrics, covers and spectrum are proces
 
 [hr][/hr]
 
-[b]━━━ 🆕 Recent changes (1.3.1) ━━━[/b]
+[b]━━━ 🆕 Recent changes (1.8.1) ━━━[/b]
 
 [list]
-[*] Added TTML and YRC word-by-word lyrics
-[*] Embedded lyrics and covers now cover ogg / opus / ape / wv / aiff
-[*] Fixed "lyrics lag about a second when picking a song from the library" and "cover shows only its centre"
-[*] Added frame-rate tiers and a low-performance mode; no repaint while hidden
-[*] Dragging cover size, corner radius and width no longer stutters
+[*] New Japanese romaji: per-character ruby above the lyric, TTML ruby used when present
+[*] New per-song lyric file: highest priority, rescues songs with wrong embedded lyrics
+[*] Fuzzy bilingual alignment: translations that only cover the chorus now show up
+[*] Four visualizer styles (bars / pills / dots / wave) with adjustable bar width
+[*] Settings export & import; settings regrouped into 12 sections, search results are editable
+[*] Fixed word-sync lag/flicker at speeds above 1x, drift on truncated lines, premature ellipsis glow
+[*] Static-frame skipping: no redundant repaint while paused; frame timing shown in diagnostics
 [/list]
 
 [hr][/hr]
