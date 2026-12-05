@@ -155,6 +155,13 @@ object CoverArt {
     /** 读文件 + 解码 + 居中裁成正方形，只做一次，结果进 [sources]。 */
     private fun decodeSource(file: File): BufferedImage? {
         if (!file.isFile) return null
+
+        // 磁盘缓存命中：跳过标签解析与整图解压（冷启动第一首主要就是这个开销）
+        CoverCache.read(file, MAX_SOURCE_SIDE)?.let { cached ->
+            synchronized(lock) { squareCache[file.path] = cached }
+            return cached
+        }
+
         val bytes = readEmbeddedPicture(file) ?: return null
         val raw = ImageIO.read(ByteArrayInputStream(bytes)) ?: return null
 
@@ -173,6 +180,8 @@ object CoverArt {
         }
         // 顺手填进正方形缓存：这首歌唱起来时第一次取图就不用再裁一次
         synchronized(lock) { squareCache[file.path] = square }
+        // 再落一份到磁盘：下次启动直接读，不用重新解析标签
+        CoverCache.write(file, MAX_SOURCE_SIDE, square)
         return square
     }
 

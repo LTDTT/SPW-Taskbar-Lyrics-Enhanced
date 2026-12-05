@@ -4,7 +4,9 @@ package io.github.hiki.spwtaskbarlyricsenhanced
 
 import io.github.hiki.spwtaskbarlyricsenhanced.config.PluginSettings
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.CoverArt
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.CoverCache
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.SongOffsets
 import io.github.hiki.spwtaskbarlyricsenhanced.render.RenderSettings
 import io.github.hiki.spwtaskbarlyricsenhanced.render.TaskbarRenderer
 import com.xuncorp.spw.workshop.api.UnstableSpwWorkshopApi
@@ -285,7 +287,16 @@ object PluginRuntime {
         cachedSettings = source.snapshot()
         I18n.language = cachedSettings.language
         cacheStamp = System.currentTimeMillis()
+        // 数据目录跟着配置目录走：每首歌的偏移记录与封面磁盘缓存都放在这里
+        runCatching {
+            val dir = source.dataDir
+            SongOffsets.attach(dir)
+            CoverCache.attach(dir)
+        }
     }
+
+    /** 当前生效的设置快照（动作按钮与诊断信息用）。 */
+    fun effectiveSettings(): RenderSettings = cachedSettings
 
     private const val CACHE_TTL_MS = 250L
 

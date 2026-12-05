@@ -109,6 +109,13 @@
                                             },
                                             {
                                                 "type":  "button",
+                                                "title":  "复制当前歌词",
+                                                "summary":  "按 LRC 格式复制到剪贴板（带时间戳；双语会写成同时间戳的两行），方便分享或存成 .lrc",
+                                                "arrow_type":  "none",
+                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.copyLyrics"
+                                            },
+                                            {
+                                                "type":  "button",
                                                 "title":  "搜索设置",
                                                 "summary":  "按关键词查找设置项在哪一组（弹出搜索窗）",
                                                 "arrow_type":  "none",
@@ -318,6 +325,20 @@
                                                 "title":  "歌词偏移（毫秒）：手动输入数值",
                                                 "summary":  "整体提前或延后，负数提前",
                                                 "default_value":  "0"
+                                            },
+                                            {
+                                                "type":  "button",
+                                                "title":  "把当前偏移记到这首歌",
+                                                "summary":  "以后再由这首歌切回来会自动套用这个偏移；本曲有记录时以记录为准，不再叠加全局偏移",
+                                                "arrow_type":  "none",
+                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.rememberSongOffset"
+                                            },
+                                            {
+                                                "type":  "button",
+                                                "title":  "清除这首歌的专属偏移",
+                                                "summary":  "删掉当前这首歌记住的偏移，回到跟随全局设置",
+                                                "arrow_type":  "none",
+                                                "on_click":  "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearSongOffset"
                                             }
                                         ]
                     },

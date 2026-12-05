@@ -94,6 +94,24 @@ enum class Str(val zhCN: String, val zhTW: String, val en: String) {
 
     ON("开", "開", "on"),
     OFF("关", "關", "off"),
+    LYRICS_COPIED(
+        "已复制当前歌词（LRC 格式，含时间戳）",
+        "已複製目前歌詞（LRC 格式，含時間戳）",
+        "Lyrics copied (LRC with timestamps)"
+    ),
+    LYRICS_EMPTY("当前没有可复制的歌词", "目前沒有可複製的歌詞", "No lyrics to copy"),
+    CLIPBOARD_FAILED("无法访问剪贴板", "無法存取剪貼簿", "Clipboard unavailable"),
+    OFFSET_REMEMBERED(
+        "已为这首歌记住偏移 {0}ms",
+        "已為這首歌記住偏移 {0}ms",
+        "Saved an offset of {0} ms for this song"
+    ),
+    OFFSET_CLEARED(
+        "已清除这首歌的专属偏移，改为跟随全局设置",
+        "已清除這首歌的專屬偏移，改為跟隨全域設定",
+        "Cleared this song's offset; it follows the global setting again"
+    ),
+    OFFSET_NO_SONG("还没开始播放，无法记录偏移", "還沒開始播放，無法記錄偏移", "Nothing is playing yet"),
     DIAG_COPIED(
         "诊断信息已复制到剪贴板（只读内存，不落盘、不上传）",
         "診斷資訊已複製到剪貼簿（唯讀記憶體，不落盤、不上傳）",

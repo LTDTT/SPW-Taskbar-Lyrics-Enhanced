@@ -4,6 +4,9 @@ import io.github.hiki.spwtaskbarlyricsenhanced.Diag
 import io.github.hiki.spwtaskbarlyricsenhanced.I18n
 import io.github.hiki.spwtaskbarlyricsenhanced.PluginRuntime
 import io.github.hiki.spwtaskbarlyricsenhanced.Str
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LrcExport
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.SongOffsets
 import com.xuncorp.spw.workshop.api.WorkshopApi
 
 /**
@@ -44,13 +47,7 @@ class PluginActions {
         @JvmStatic
         fun copyDiagnostics() {
             val text = PluginRuntime.describe() + "\n" + Diag.dump()
-            val ok = try {
-                val clipboard = java.awt.Toolkit.getDefaultToolkit().systemClipboard
-                clipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
-                true
-            } catch (_: Throwable) {
-                false
-            }
+            val ok = setClipboard(text)
             WorkshopApi.ui.toast(
                 I18n.t(if (ok) Str.DIAG_COPIED else Str.DIAG_COPY_FAILED),
                 if (ok) WorkshopApi.Ui.ToastType.Success else WorkshopApi.Ui.ToastType.Error
@@ -59,6 +56,66 @@ class PluginActions {
             if (!ok) {
                 println(text)
             }
+        }
+
+        /** 把当前歌词按 LRC 导出到剪贴板：带时间戳，双语会写成同时间戳的两行。 */
+        @JvmStatic
+        fun copyLyrics() {
+            val (song, lines, _) = LyricsStore.contentSnapshot()
+            if (song == null || lines.isEmpty()) {
+                WorkshopApi.ui.toast(I18n.t(Str.LYRICS_EMPTY), WorkshopApi.Ui.ToastType.Error)
+                return
+            }
+            val text = LrcExport.format(lines, song.title, song.artist)
+            val ok = setClipboard(text)
+            WorkshopApi.ui.toast(
+                I18n.t(if (ok) Str.LYRICS_COPIED else Str.CLIPBOARD_FAILED),
+                if (ok) WorkshopApi.Ui.ToastType.Success else WorkshopApi.Ui.ToastType.Error
+            )
+            if (!ok) {
+                println(text)
+            }
+        }
+
+        /**
+         * 把当前设置的「歌词偏移」记成这首歌的专属偏移。
+         *
+         * 记录之后换曲会自动套用，不再需要每次手动拖滑块；
+         * 与全局偏移的关系见 [SongOffsets] 的说明（本曲记录优先，不叠加）。
+         */
+        @JvmStatic
+        fun rememberSongOffset() {
+            val song = LyricsStore.song
+            if (song == null) {
+                WorkshopApi.ui.toast(I18n.t(Str.OFFSET_NO_SONG), WorkshopApi.Ui.ToastType.Error)
+                return
+            }
+            val offset = PluginRuntime.effectiveSettings().lyricOffsetMs
+            SongOffsets.put(song.key, offset)
+            WorkshopApi.ui.toast(
+                I18n.t(Str.OFFSET_REMEMBERED, offset),
+                WorkshopApi.Ui.ToastType.Success
+            )
+        }
+
+        /** 清掉这首歌的专属偏移，回到全局设置。 */
+        @JvmStatic
+        fun clearSongOffset() {
+            val song = LyricsStore.song
+            if (song == null) {
+                WorkshopApi.ui.toast(I18n.t(Str.OFFSET_NO_SONG), WorkshopApi.Ui.ToastType.Error)
+                return
+            }
+            SongOffsets.remove(song.key)
+            WorkshopApi.ui.toast(I18n.t(Str.OFFSET_CLEARED), WorkshopApi.Ui.ToastType.Success)
+        }
+
+        private fun setClipboard(text: String): Boolean = try {
+            val clipboard = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+            clipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
+            true
+        } catch (_: Throwable) {
+            false
         }
 
         /**

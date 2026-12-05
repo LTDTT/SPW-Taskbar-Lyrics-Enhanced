@@ -7,6 +7,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.CoverArt
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricSong
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsState
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
+import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.SongOffsets
 import com.sun.jna.Pointer
 import java.awt.AlphaComposite
 import java.awt.Color
@@ -756,8 +757,11 @@ private class TaskbarPane(
         // 歌词就绪就可以滚入，不再等封面（见上面的说明）。
         switchHold.reset()
 
-        // 生效偏移：逐字节奏自适应开启时「歌词偏移」被禁用（归零），两者不叠加
-        val position = LyricsStore.estimatedPositionMs() + effectiveLyricOffsetMs(s)
+        // 生效偏移：本曲专属偏移优先；没有记录时退回全局偏移
+        //（全局偏移仍受「逐字节奏自适应」门控，见 effectiveLyricOffsetMs）。
+        // 两者不叠加：叠起来用户算不清自己看到的是哪几个数之和。
+        val position = LyricsStore.estimatedPositionMs() +
+            (SongOffsets.get(song.key) ?: effectiveLyricOffsetMs(s))
         // 选行逻辑抽在 LyricLineSelector 里，这样探针能把「解析 → 选行 → 绘制」
         // 这条真实链路整条跑通来验证，而不是只看解析结果。
         val selection = LyricLineSelector.pick(
