@@ -345,6 +345,22 @@
                                                                  ]
                                             },
                                             {
+                                                "type":  "seekbar",
+                                                "key":  "typography.translationGap",
+                                                "title":  "译文间距（% 字号）",
+                                                "summary":  "开启罗马音后，右侧译文与左侧歌词之间的距离；0 = 贴着",
+                                                "default_value":  40,
+                                                "min":  0,
+                                                "max":  300
+                                            },
+                                            {
+                                                "type":  "edittext",
+                                                "key":  "typography.translationGap",
+                                                "title":  "译文间距（% 字号，手动输入数值）",
+                                                "summary":  "开启罗马音后，右侧译文与左侧歌词之间的距离；0 = 贴着",
+                                                "default_value":  "40"
+                                            },
+                                            {
                                                 "type":  "switch",
                                                 "key":  "typography.adaptiveWordTiming",
                                                 "title":  "逐字节奏自适应",

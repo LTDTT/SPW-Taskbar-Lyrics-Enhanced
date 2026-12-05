@@ -182,6 +182,10 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             .also { if (LyricsStore.adaptiveWordTiming != it) LyricsStore.adaptiveWordTiming = it },
         lyricOffsetMs = int(typography, KEY_LYRIC_OFFSET, 0, MIN_LYRIC_OFFSET..MAX_LYRIC_OFFSET),
         romajiMode = enumOf(typography.get(KEY_ROMAJI, "off"), RomajiMode.OFF),
+        translationGapPercent = int(
+            typography, KEY_TRANSLATION_GAP, 40,
+            MIN_TRANSLATION_GAP..MAX_TRANSLATION_GAP
+        ),
 
         foregroundMode = enumOf(appearance.get(KEY_FG_MODE, "system").replace('-', '_'), ForegroundMode.SYSTEM),
         foregroundColor = appearance.get(KEY_FG_COLOR, "#FFFFFF"),
@@ -437,6 +441,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_WORD_SCAN to d.wordScanning,
                 KEY_LYRIC_OFFSET to d.lyricOffsetMs,
                 KEY_ROMAJI to "off",
+                KEY_TRANSLATION_GAP to 40,
                 // 键是 typography.adaptiveWordTiming，以前被放进了 general 组，
                 // 于是重置写进了错的文件、typography.json 里那一项根本没被重置
                 KEY_ADAPTIVE_WORD_TIMING to d.adaptiveWordTiming
@@ -653,6 +658,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             KEY_FONT_SIZE to (MIN_FONT_SIZE..MAX_FONT_SIZE),
             KEY_TEXT_GAMMA to (MIN_TEXT_GAMMA..MAX_TEXT_GAMMA),
             KEY_LYRIC_OFFSET to (MIN_LYRIC_OFFSET..MAX_LYRIC_OFFSET),
+            KEY_TRANSLATION_GAP to (MIN_TRANSLATION_GAP..MAX_TRANSLATION_GAP),
             KEY_BG_OPACITY to (0..100),
             KEY_CORNER to (0..MAX_CORNER),
             KEY_BG_WIDTH to (MIN_BG_WIDTH..100),
@@ -697,6 +703,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_WORD_SCAN = "typography.wordScanning"
         private const val KEY_LYRIC_OFFSET = "typography.lyricOffsetMs"
         private const val KEY_ROMAJI = "typography.romaji"
+        private const val KEY_TRANSLATION_GAP = "typography.translationGap"
         private const val KEY_ADAPTIVE_WORD_TIMING = "typography.adaptiveWordTiming"
 
         private const val KEY_FG_MODE = "appearance.foregroundMode"
@@ -757,6 +764,8 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val MAX_TEXT_GAMMA = 260
         private const val MIN_LYRIC_OFFSET = -5000
         private const val MAX_LYRIC_OFFSET = 5000
+        private const val MIN_TRANSLATION_GAP = 0
+        private const val MAX_TRANSLATION_GAP = 300
         private const val MAX_CORNER = 60
         private const val MIN_BG_WIDTH = 40
         private const val MIN_BG_HEIGHT = 40

@@ -120,6 +120,13 @@ data class RenderSettings(
     val lowPerformance: Boolean = false,
 
     /**
+     * 开启罗马音时，右侧译文与左侧「罗马音+原文」之间的横向间距。
+     *
+     * 单位是主行字号的百分比：0 = 贴着，100 = 一个字宽。默认 40。
+     */
+    val translationGapPercent: Int = 40,
+
+    /**
      * 日语罗马音：以**注音**形式画在原文对应字的上方。
      *
      * - [RomajiMode.OFF]：不显示（默认）

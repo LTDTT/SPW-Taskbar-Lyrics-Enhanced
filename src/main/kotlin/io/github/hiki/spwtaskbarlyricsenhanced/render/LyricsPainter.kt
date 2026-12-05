@@ -599,10 +599,20 @@ class LyricsPainter {
             }
             if (secondLine != null) {
                 val avail = textRight - textLeft
-                val gap = maxOf(12.0, mainFontUsed.size * 0.8)
-                val sideW = (avail * 0.34).coerceAtMost(avail - gap - 60.0).coerceAtLeast(48.0)
-                mainTextRight = textRight - sideW - gap
-                sideTranslationLeft = textRight - sideW
+                // 间距按主行字号百分比给（设置项）。译文紧跟在原文块右侧，
+                // 中间只隔这个间距——不再是「固定 34% 栏宽 + 居中」，
+                // 那样短译文会被推到很右边，看起来间距特别大。
+                val gap = (mainFontUsed.size * (s.translationGapPercent / 100.0))
+                    .coerceIn(0.0, avail * 0.3)
+                g.font = secondFontUsed
+                val tw = g.fontMetrics.stringWidth(secondLine).toDouble()
+                val sideW = (tw + 2.0).coerceAtMost(avail * 0.5).coerceAtLeast(24.0)
+                g.font = mainFontUsed
+                val mainW = g.fontMetrics.stringWidth(frame.mainText).toDouble()
+                val maxBlock = (avail - sideW - gap).coerceAtLeast(24.0)
+                val blockW = mainW.coerceAtMost(maxBlock).coerceAtLeast(24.0)
+                mainTextRight = textLeft + blockW
+                sideTranslationLeft = mainTextRight + gap
                 sideTranslation = true
             }
         }

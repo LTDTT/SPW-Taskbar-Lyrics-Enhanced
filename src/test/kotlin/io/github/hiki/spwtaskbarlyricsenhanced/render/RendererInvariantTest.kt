@@ -259,6 +259,47 @@ class RendererInvariantTest {
     }
 
     @Test
+    fun `translation gap setting moves the translation`() {
+        val frame = LyricsFrame(
+            mainText = "あい",
+            secondText = "翻译文字",
+            cover = null,
+            cells = emptyList(),
+            positionMs = 0L,
+            lineStartMs = 0L,
+            lineEndMs = 4_000L,
+            romajiText = "ai"
+        )
+        val tight = render(settings().copy(romajiMode = RomajiMode.ON, translationGapPercent = 0), frame)
+        val wide = render(settings().copy(romajiMode = RomajiMode.ON, translationGapPercent = 300), frame)
+
+        // 按列统计墨迹，找出「有字」的列区间；间距足够大时原文块与译文块之间会出现空列
+        fun columnRuns(px: IntArray): List<IntRange> {
+            val cols = BooleanArray(w)
+            for (x in 0 until w) {
+                for (y in 0 until h) if (alpha(px[y * w + x]) > 64) { cols[x] = true; break }
+            }
+            val runs = ArrayList<IntRange>()
+            var start = -1
+            for (x in 0 until w) {
+                if (cols[x] && start < 0) start = x
+                if (!cols[x] && start >= 0) { runs += start until x; start = -1 }
+            }
+            if (start >= 0) runs += start until w
+            return runs
+        }
+
+        val a = columnRuns(tight)
+        val b = columnRuns(wide)
+        println("[invariant] runs tight=$a wide=$b")
+        assertTrue(b.size >= 2, "间距拉大后原文与译文之间应出现空列（runs=$b）")
+        assertTrue(
+            b.last().first > a.last().first,
+            "调大间距后译文应右移（tight=${a.last().first}, wide=${b.last().first}）"
+        )
+    }
+
+    @Test
     fun `scan boundary follows the sung width`() {
         // 注意：不能拿「开扫描」和「关扫描」相比——那是整行底色都不一样（0.588 vs 0.882），
         // 差集会覆盖整行。要比的是**两个不同进度**的扫描：差异只出现在两段边界之间。
