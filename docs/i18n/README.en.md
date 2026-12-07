@@ -40,15 +40,15 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 
 ---
 
-## 🆕 What's new in v1.3.0
+## 🆕 What's new in v1.14.1
 
 | Area | Change |
 |---|---|
-| Formats | Embedded lyrics & cover for **mp3 / flac / m4a / ogg / opus / ape / wv / aiff / dsf / wav**, plus a sidecar `.lrc` |
-| Word timing | **TTML** plus **YRC / QQ** word tuples; bilingual merge for multi-value tags and multiple `USLT` frames |
-| Performance | **Low-performance mode** and **frame-rate tiers** (auto / 30 / 60 / 120); no repaint while fully hidden |
-| Accessibility | Follows the Windows "show animations" setting: instant switches when it is off |
-| Fixes | Track-switch stutter, cover cropped to its centre, pause/play flicker, BOM and `hh:mm:ss` lyrics |
+| Font | Built-in **MiSans VF** (variable font) is the default; layout tuned for it, custom system fonts still supported |
+| Input | Click the cover / lyrics / visualizer to control playback; **swipe left/right to change track** (right = previous, left = next) with a push animation |
+| Config | Config files carry a version number; keys of removed features are cleaned up on upgrade; settings apply instantly |
+| Fixes | "Settings changed but nothing happens", fractional cover radius, gestures firing anywhere on screen, push animation overlapping the normal song switch |
+| Motion | Smoother push and ellipsis animations; static-frame skipping plus frame-time diagnostics |
 | Quality | Renderer structural invariants, config contract and docs-consistency tests, all in CI |
 
 > Full history: [CHANGELOG.md](../CHANGELOG.md).
@@ -150,7 +150,7 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 | `cover.size` | Cover size (percent of box height) | 80 |
 | `viz.bars` | Spectrum bar count (1–9) | 4 |
 
-> **50 settings** in total (75 controls) live in the Settings UI; the built-in **settings search** finds any of them by keyword.
+> **59 settings** across 13 groups (98 controls) live in the Settings UI; the built-in **settings search** finds any of them by keyword.
 
 ---
 
@@ -161,7 +161,7 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 | Package | Responsibility |
 |---|---|
 | `PluginRuntime` | Lifecycle, per-display render thread, progress/word/motion/spectrum state machines, IPC dispatch |
-| `config` | Read, validate and persist 50 settings |
+| `config` | Read, validate and persist 59 settings; config versioning and stale-key cleanup |
 | `cover` | Image loading, thumbnails, cover cache (tri-state invalidation) |
 | `lyrics` | Playback state machine, line/word parsing, three-level lyric sources, lyric store |
 | `render` | Layout / measuring / painting / frame push, motion engine, spectrum, Monet colors, Win32 bindings |
