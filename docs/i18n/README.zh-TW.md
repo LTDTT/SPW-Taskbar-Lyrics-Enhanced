@@ -230,7 +230,7 @@ VizBars（漸層柱身 + 峰值帽 + 可選輝光）
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **349 項測試**：歌詞解析（LRC / YRC / 雙語配對 / BOM 與容錯編碼）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、版面與度量、快取三態、
+- **355 項測試**：歌詞解析（LRC / YRC / 雙語配對 / BOM 與容錯編碼）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、版面與度量、快取三態、
   色調映射、頻譜聚合、設定往返與**契約測試**、副螢幕持久化、**渲染結構不變量**等
 - GitHub Actions 每次 push / PR 自動構建打包
 

@@ -1210,28 +1210,31 @@ class LyricsPainter {
      * 同时保持单调（行内不后退），看起来是连续滑过去的。
      */
     private fun easedScanFraction(key: Long, raw: Double, nowNanos: Long): Double {
-        val target = raw.coerceIn(0.0, 1.0)
-        // 行尾直接收满：避免指数追赶永远差一点，看起来"没唱完"
-        if (target >= 0.999) {
-            scanEaseState[key] = 1.0
-            return 1.0
-        }
-        val previous = scanEaseState[key]
-        if (previous == null) {
-            scanEaseState[key] = target
-            return target
-        }
         val dtMs = if (scanEaseNanos == 0L) {
             16.0
         } else {
             ((nowNanos - scanEaseNanos) / 1_000_000.0).coerceIn(0.0, 100.0)
         }
         scanEaseNanos = nowNanos
-        val k = 1.0 - kotlin.math.exp(-dtMs / SCAN_EASE_TAU_MS)
-        val next = previous + (maxOf(previous, target) - previous) * k
+        val next = easeScanStep(scanEaseState[key], raw, dtMs)
         if (scanEaseState.size > 8) scanEaseState.clear()
         scanEaseState[key] = next
         return next
+    }
+
+    /**
+     * 高亮平滑的单步推进（纯函数，便于测试）。
+     *
+     * 关键：**目标值到 1 时也不许瞬移**。截断行的高亮在"可见文字唱完"时就会到 1
+     * （大约是整行时长的 40%），以前这里直接 `return 1.0`，高亮从落后的位置一下
+     * 跳到行尾——这就是"跳/闪现"的真正来源。现在一律按时间常数追过去。
+     */
+    internal fun easeScanStep(previous: Double?, target: Double, dtMs: Double): Double {
+        val t = target.coerceIn(0.0, 1.0)
+        val prev = previous ?: return t
+        val dt = dtMs.coerceIn(0.0, 100.0)
+        val k = 1.0 - kotlin.math.exp(-dt / SCAN_EASE_TAU_MS)
+        return prev + (maxOf(prev, t) - prev) * k
     }
 
     internal fun clampEllipsisVisibleFraction(previous: Double?, raw: Double): Double {
