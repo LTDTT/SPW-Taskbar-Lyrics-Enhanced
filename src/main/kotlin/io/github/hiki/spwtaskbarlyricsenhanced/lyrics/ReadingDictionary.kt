@@ -184,25 +184,6 @@ object ReadingDictionary {
         return out
     }
 
-    /**
-     * 一行汉字里能被词典读出来的比例（0~1）。
-     *
-     * 用途：区分中文行。日文句子（哪怕全汉字）基本都能查到读音；中文句子
-     * 用了大量中文专用词，覆盖率会很低。
-     */
-    fun kanjiCoverage(text: String): Double {
-        val annotations = perCharAnnotations(text) ?: return 0.0
-        var total = 0
-        var covered = 0
-        for (i in text.indices) {
-            if (JapaneseScript.isHan(text[i])) {
-                total++
-                if (annotations.getOrNull(i) != null) covered++
-            }
-        }
-        return if (total == 0) 0.0 else covered.toDouble() / total
-    }
-
     private fun maxKeyChars(): Int = testMap?.keys?.maxOfOrNull { it.length } ?: (table?.maxKeyChars ?: 1)
 
     private fun ensureLoaded(): Table? {

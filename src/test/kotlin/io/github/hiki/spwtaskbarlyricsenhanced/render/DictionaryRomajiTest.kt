@@ -92,17 +92,15 @@ class DictionaryRomajiTest {
     @Test
     fun `unknown kanji cell stays empty`() {
         val cells = listOf(
-            LyricCell(0, 400, "空"),
-            LyricCell(400, 700, "と"),
-            LyricCell(700, 1000, "鸛")
+            LyricCell(0, 500, "空"),
+            LyricCell(500, 1000, "鸛")
         )
-        val lines = listOf(line(0, "空と鸛", cells = cells), line(4_000, "つぎ"))
+        val lines = listOf(line(0, "空鸛", cells = cells), line(4_000, "つぎ"))
         val pick = LyricLineSelector.pick(
             lines, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.ON
         )!!
         assertEquals("sora", pick.romajiCells[0].text)
-        assertEquals("to", pick.romajiCells[1].text)
-        assertEquals("", pick.romajiCells[2].text, "查不到的字不能硬凑")
+        assertEquals("", pick.romajiCells[1].text, "查不到的字不能硬凑")
     }
 
     @Test

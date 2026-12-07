@@ -2,7 +2,6 @@ package io.github.hiki.spwtaskbarlyricsenhanced.render
 
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricLine
-import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.JapaneseScript
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.ReadingDictionary
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.Romaji
 
@@ -142,9 +141,7 @@ object LyricLineSelector {
             }
         }
 
-        val romaji = romajiFor(
-            line, romajiMode, resolveDictionaryAllowed(lines).getOrElse(index) { false }
-        )
+        val romaji = romajiFor(line, romajiMode, trackIsJapanese(lines))
         return LyricSelection(
             index = index,
             mainText = line.text,
@@ -163,84 +160,21 @@ object LyricLineSelector {
      *
      * @return 罗马音整行文本 + 按原字级时间切好的罗马音单元
      */
-    // ── 逐行语言判定 ───────────────────────────────────────────────
+    // ── 整曲语言判定 ───────────────────────────────────────────────
     //
-    // 内置读音表是日语的，而中日共用大量汉字（我、心、天…）。同一首歌还可能
-    // 中日歌词混排，所以按**行**判断：
-    //
-    // - 含假名 → 日语行（一定注音）；
-    // - 含中文专用汉字（简化字「们/这/说」、繁体专用「們/這/說」）→ 中文行（不注音）；
-    // - 全是中日共用汉字 → 无法逐行判断，看整曲：有日语行才注音
-    //   （这样「東京」这种纯汉字日文行不会漏，纯中文歌也不误标）。
-    private enum class LineLang { JAPANESE, CHINESE, AMBIGUOUS }
+    // 内置读音表是日语的：中文歌词（没有假名）里「我、心、天」这类同形汉字
+    // 会被读成日语音，必须按整首歌区分。规则：全曲**任何一行含假名**才认为
+    // 是日语歌；纯中文歌整首不启用读音表（恢复旧行为）。
+    private var cachedLinesRef: List<LyricLine>? = null
+    private var cachedTrackJapanese = false
 
-    private var langLinesRef: List<LyricLine>? = null
-    private var langResolved: BooleanArray? = null
-
-    /**
-     * 逐行判定「这一行能不能用日文读音表」，并缓存到整首时间轴上。
-     *
-     * 判定依据（按可靠性排序）：
-     * 1. 有假名 → 日语；
-     * 2. 有中文专用汉字（「们/爱/谁」等不在日文汉字集里的字）→ 中文；
-     * 3. 全是中日共用汉字时看**词典覆盖率**：日文句子基本都能读出，
-     *    中文句子覆盖率明显偏低（比如「我們的心」）→ 中文；
-     * 4. 仍然无法判断的行（「東京」「天空」这种短句）→ 找左右最近的已判定行，
-     *    距离相同优先看前一行；整首都判不出来就用多数票。
-     */
-    private fun resolveDictionaryAllowed(lines: List<LyricLine>): BooleanArray {
-        val cached = langResolved
-        if (langLinesRef === lines && cached != null) return cached
-        val langs = lines.map { classifyLine(it.text) }
-        var jaCount = 0
-        var zhCount = 0
-        for (lang in langs) {
-            when (lang) {
-                LineLang.JAPANESE -> jaCount++
-                LineLang.CHINESE -> zhCount++
-                else -> Unit
-            }
-        }
-        val majority = jaCount > zhCount
-        val resolved = BooleanArray(lines.size) { i ->
-            when (langs[i]) {
-                LineLang.JAPANESE -> true
-                LineLang.CHINESE -> false
-                LineLang.AMBIGUOUS -> {
-                    // 向前找最近已判定行
-                    var decided: Boolean? = null
-                    for (d in 1..AMBIGUOUS_LOOKAHEAD) {
-                        val prev = langs.getOrNull(i - d)
-                        if (prev == LineLang.JAPANESE) { decided = true; break }
-                        if (prev == LineLang.CHINESE) { decided = false; break }
-                    }
-                    if (decided == null) {
-                        for (d in 1..AMBIGUOUS_LOOKAHEAD) {
-                            val next = langs.getOrNull(i + d)
-                            if (next == LineLang.JAPANESE) { decided = true; break }
-                            if (next == LineLang.CHINESE) { decided = false; break }
-                        }
-                    }
-                    decided ?: majority
-                }
-            }
-        }
-        langLinesRef = lines
-        langResolved = resolved
-        return resolved
+    private fun trackIsJapanese(lines: List<LyricLine>): Boolean {
+        if (cachedLinesRef === lines) return cachedTrackJapanese
+        val japanese = lines.any { Romaji.hasKana(it.text) }
+        cachedLinesRef = lines
+        cachedTrackJapanese = japanese
+        return japanese
     }
-
-    private fun classifyLine(text: String): LineLang = when {
-        Romaji.hasKana(text) -> LineLang.JAPANESE
-        JapaneseScript.hasNonJapaneseHan(text) -> LineLang.CHINESE
-        // 中文句子里的词大量查不到读音 → 覆盖率低；日文句子（甚至全汉字）基本都能查到
-        ReadingDictionary.isAvailable() && hasHan(text) &&
-            ReadingDictionary.kanjiCoverage(text) < AMBIGUOUS_COVERAGE_MIN ->
-            LineLang.CHINESE
-        else -> LineLang.AMBIGUOUS
-    }
-
-    private fun hasHan(text: String): Boolean = text.any { JapaneseScript.isHan(it) }
 
     // ── 行级注音缓存 ────────────────────────────────────────────────
     //
@@ -330,10 +264,4 @@ object LyricLineSelector {
 
     /** 原版 `resolveTranslationDisplay()` 在译文为空时用的占位符。 */
     private const val ELLIPSIS = "…"
-
-    /** 无法逐行判断语言时，找左右最近已判定行的距离上限。 */
-    private const val AMBIGUOUS_LOOKAHEAD = 3
-
-    /** 汉字覆盖率低于这个值就认为是中文行（日文句子基本都能查到读音）。 */
-    private const val AMBIGUOUS_COVERAGE_MIN = 0.8
 }
