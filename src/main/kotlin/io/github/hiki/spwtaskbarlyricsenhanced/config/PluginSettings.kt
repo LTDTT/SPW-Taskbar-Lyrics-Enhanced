@@ -69,6 +69,11 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         if (!ConfigMigration.shouldMigrate(stored, currentVersion)) {
             return
         }
+        // 降级保护：装回旧版本时配置里可能有新版本的键，不能当未知键删掉
+        if (!ConfigMigration.shouldPrune(stored, currentVersion)) {
+            Diag.mark("config.downgrade", stored + " > " + currentVersion)
+            return
+        }
         // v1.13.0 曾误删封面迁移标记：先把被顶到上限的封面值复位，
         // 再走正常清理（否则用户怎么改圆角都看不出变化）
         runCatching {
@@ -104,7 +109,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                     path, pruned, StandardCharsets.UTF_8,
                     StandardOpenOption.TRUNCATE_EXISTING
                 )
-                helper.reload()
+                if (!helper.reload()) {
+                    Diag.mark("config.reload.fail", path.fileName.toString())
+                }
                 prunedFiles++
                 Diag.mark("config.prune", path.fileName.toString())
             }.onFailure {
@@ -130,9 +137,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
     /** 当前版本认识的所有键：schema 里的全部设置 + 插件内部键。 */
     fun knownConfigKeys(): Set<String> {
         val keys = HashSet<String>()
-        for ((_, entries) in defaultValueGroups()) {
-            for ((key, _) in entries) keys.add(key)
-        }
+        for ((key, _) in defaultSettingValues()) keys.add(key)
         keys.addAll(INTERNAL_CONFIG_KEYS)
         return keys
     }
@@ -586,90 +591,13 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
      * 也告诉导入端该把这个键写成布尔/数字/字符串。
      */
     internal fun defaultValueGroups(): List<Pair<ConfigHelper, List<Pair<String, Any>>>> {
-        val d = RenderSettings()
-        return listOf(
-            general to listOf(
-                KEY_ANCHOR to d.anchor.name.lowercase(),
-                KEY_AUTO_HIDE to d.autoHideWhenNoPlayback,
-                KEY_NO_LYRICS_HINT to d.showNoLyricsHint,
-                KEY_CLICK_ENABLED to true,
-                KEY_GESTURE_ENABLED to false,
-                KEY_GESTURE_THRESHOLD to 60,
-                KEY_SWIPE_RIGHT to "next",
-                KEY_SWIPE_LEFT to "previous",
-                KEY_CLICK_COVER to "none",
-                KEY_CLICK_TEXT to "none",
-                KEY_CLICK_VIZ to "none",
-                KEY_LYRIC_SOURCE to "auto",
-                // 语言以前漏了：点「还原默认设置」之后语言保持不变，提示却说全重置了
-                KEY_LANGUAGE to d.language.value,
-                KEY_X_OFFSET to d.xOffset,
-                KEY_Y_OFFSET to d.yOffset
-            ),
-            display to listOf(
-                KEY_WIDTH_PERCENT to d.widthPercent,
-                KEY_FIXED_WIDTH to d.fixedWidthDp,
-                KEY_LAYOUT_SCALE to d.layoutScalePercent,
-                KEY_SECOND_LINE to d.secondLine.name.lowercase(),
-                KEY_FRAME_RATE to AnimationFrameRate.configValue(d.animationFrameRate),
-                KEY_LOW_PERF to d.lowPerformance
-            ),
-            typography to listOf(
-                KEY_FONT_FAMILY to d.fontFamily,
-                KEY_FONT_SIZE to d.fontSize,
-                KEY_BOLD to d.bold,
-                KEY_TEXT_GAMMA to d.textGammaPercent,
-                KEY_ALIGN to d.textAlign.name.lowercase(),
-                KEY_WORD_SCAN to d.wordScanning,
-                KEY_LYRIC_OFFSET to d.lyricOffsetMs,
-                KEY_ROMAJI to "off",
-                KEY_TRANSLATION_GAP to 40,
-                // 键是 typography.adaptiveWordTiming，以前被放进了 general 组，
-                // 于是重置写进了错的文件、typography.json 里那一项根本没被重置
-                KEY_ADAPTIVE_WORD_TIMING to d.adaptiveWordTiming
-            ),
-            appearance to listOf(
-                KEY_BG_SHRINK to d.bgShrink,
-                KEY_FG_MODE to d.foregroundMode.name.lowercase().replace('_', '-'),
-                KEY_FG_COLOR to d.foregroundColor,
-                KEY_SHOW_BG to d.showBackground,
-                KEY_BG_OPACITY to d.backgroundOpacity,
-                KEY_BG_COLOR to d.backgroundColor,
-                KEY_SHOW_BORDER to d.showBorder,
-                KEY_SHADOW to d.showTextShadow,
-                KEY_CORNER to d.cornerRadius,
-                KEY_BG_WIDTH to d.bgWidthPercent,
-                KEY_BG_HEIGHT to d.bgHeightPercent
-            ),
-            cover to listOf(
-                KEY_SHOW_COVER to d.showCover,
-                KEY_COVER_SIZE to d.coverSizePercent,
-                KEY_COVER_GAP to d.coverGap,
-                KEY_COVER_CORNER to d.coverRadiusPercent,
-                KEY_COVER_SIDE to d.coverSide.name.lowercase()
-            ),
-            secondary to listOf(
-                KEY_SECONDARY_ENABLED to d.secondaryEnabled,
-                KEY_SECONDARY_ANCHOR to d.secondaryAnchor.name.lowercase(),
-                KEY_SECONDARY_X to d.secondaryXOffset,
-                KEY_SECONDARY_Y to d.secondaryYOffset
-            ),
-            viz to listOf(
-                KEY_VIZ_ENABLED to d.vizEnabled,
-                KEY_VIZ_LIVE to d.vizLive,
-                KEY_VIZ_BARS to d.vizBars,
-                KEY_VIZ_STYLE to "bars",
-                KEY_VIZ_BAR_WIDTH to 100,
-                KEY_VIZ_PEAK to d.vizPeakCaps,
-                KEY_VIZ_GLOW to d.vizGlow,
-                KEY_VIZ_POSITION to d.vizSlot.name.lowercase().replace('_', '-'),
-                KEY_VIZ_SENSITIVITY to d.vizSensitivity,
-                KEY_VIZ_SIZE to d.vizSizePercent,
-                KEY_VIZ_COLOR_MODE to d.vizColorMode.name.lowercase().replace('_', '-'),
-                KEY_VIZ_COLOR to d.vizColor
-            )
-        )
+        val grouped = LinkedHashMap<ConfigHelper, MutableList<Pair<String, Any>>>()
+        for (entry in defaultSettingValues()) {
+            grouped.getOrPut(helperOf(entry.first)) { mutableListOf() }.add(entry)
+        }
+        return grouped.map { it.key to it.value }
     }
+
 
     fun resetToDefaults(): Boolean {
         val d = RenderSettings()
@@ -808,6 +736,85 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         enumValues<T>().firstOrNull { it.name.equals(value, ignoreCase = true) } ?: fallback
 
     companion object {
+        /**
+         * 所有设置键的默认值（纯数据，不依赖 ConfigHelper）。
+         *
+         * 单独放在 companion 里是为了能写契约测试：`preference_config.json`
+         * 声明的键必须与这张表完全一致——少一个键，升级清理时就会被当成
+         * 「未知键」删掉（v1.13.0 的封面迁移标记事故就是同类问题）。
+         */
+        internal fun defaultSettingValues(): List<Pair<String, Any>> {
+            val d = RenderSettings()
+            return listOf(
+            KEY_ANCHOR to d.anchor.name.lowercase(),
+            KEY_AUTO_HIDE to d.autoHideWhenNoPlayback,
+            KEY_NO_LYRICS_HINT to d.showNoLyricsHint,
+            KEY_CLICK_ENABLED to true,
+            KEY_GESTURE_ENABLED to false,
+            KEY_GESTURE_THRESHOLD to 60,
+            KEY_SWIPE_RIGHT to "next",
+            KEY_SWIPE_LEFT to "previous",
+            KEY_CLICK_COVER to "none",
+            KEY_CLICK_TEXT to "none",
+            KEY_CLICK_VIZ to "none",
+            KEY_LYRIC_SOURCE to "auto",
+            // 语言以前漏了：点「还原默认设置」之后语言保持不变，提示却说全重置了
+            KEY_LANGUAGE to d.language.value,
+            KEY_X_OFFSET to d.xOffset,
+            KEY_Y_OFFSET to d.yOffset,
+            KEY_WIDTH_PERCENT to d.widthPercent,
+            KEY_FIXED_WIDTH to d.fixedWidthDp,
+            KEY_LAYOUT_SCALE to d.layoutScalePercent,
+            KEY_SECOND_LINE to d.secondLine.name.lowercase(),
+            KEY_FRAME_RATE to AnimationFrameRate.configValue(d.animationFrameRate),
+            KEY_LOW_PERF to d.lowPerformance,
+            KEY_FONT_FAMILY to d.fontFamily,
+            KEY_FONT_SIZE to d.fontSize,
+            KEY_BOLD to d.bold,
+            KEY_TEXT_GAMMA to d.textGammaPercent,
+            KEY_ALIGN to d.textAlign.name.lowercase(),
+            KEY_WORD_SCAN to d.wordScanning,
+            KEY_LYRIC_OFFSET to d.lyricOffsetMs,
+            KEY_ROMAJI to "off",
+            KEY_TRANSLATION_GAP to 40,
+            // 键是 typography.adaptiveWordTiming，以前被放进了 general 组，
+            // 于是重置写进了错的文件、typography.json 里那一项根本没被重置
+            KEY_ADAPTIVE_WORD_TIMING to d.adaptiveWordTiming,
+            KEY_BG_SHRINK to d.bgShrink,
+            KEY_FG_MODE to d.foregroundMode.name.lowercase().replace('_', '-'),
+            KEY_FG_COLOR to d.foregroundColor,
+            KEY_SHOW_BG to d.showBackground,
+            KEY_BG_OPACITY to d.backgroundOpacity,
+            KEY_BG_COLOR to d.backgroundColor,
+            KEY_SHOW_BORDER to d.showBorder,
+            KEY_SHADOW to d.showTextShadow,
+            KEY_CORNER to d.cornerRadius,
+            KEY_BG_WIDTH to d.bgWidthPercent,
+            KEY_BG_HEIGHT to d.bgHeightPercent,
+            KEY_SHOW_COVER to d.showCover,
+            KEY_COVER_SIZE to d.coverSizePercent,
+            KEY_COVER_GAP to d.coverGap,
+            KEY_COVER_CORNER to d.coverRadiusPercent,
+            KEY_COVER_SIDE to d.coverSide.name.lowercase(),
+            KEY_SECONDARY_ENABLED to d.secondaryEnabled,
+            KEY_SECONDARY_ANCHOR to d.secondaryAnchor.name.lowercase(),
+            KEY_SECONDARY_X to d.secondaryXOffset,
+            KEY_SECONDARY_Y to d.secondaryYOffset,
+            KEY_VIZ_ENABLED to d.vizEnabled,
+            KEY_VIZ_LIVE to d.vizLive,
+            KEY_VIZ_BARS to d.vizBars,
+            KEY_VIZ_STYLE to "bars",
+            KEY_VIZ_BAR_WIDTH to 100,
+            KEY_VIZ_PEAK to d.vizPeakCaps,
+            KEY_VIZ_GLOW to d.vizGlow,
+            KEY_VIZ_POSITION to d.vizSlot.name.lowercase().replace('_', '-'),
+            KEY_VIZ_SENSITIVITY to d.vizSensitivity,
+            KEY_VIZ_SIZE to d.vizSizePercent,
+            KEY_VIZ_COLOR_MODE to d.vizColorMode.name.lowercase().replace('_', '-'),
+            KEY_VIZ_COLOR to d.vizColor
+            )
+        }
+
 
         /**
          * 收成整数并夹进范围（例如把 13.025173 收成 13）。

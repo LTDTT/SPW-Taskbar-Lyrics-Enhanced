@@ -42,6 +42,34 @@ internal object ConfigMigration {
      */
     fun configManagedByVersion(storedVersion: String): Boolean = storedVersion.isNotBlank()
 
+    /**
+     * 比较两个版本号（按 `.` 分段、逐段数字比较；非数字段按字符串比）。
+     *
+     * 用途：**降级保护**——用户装回旧版本时，配置里可能有新版本才有的键，
+     * 旧版的清理逻辑不该把它们删掉（删了就真丢了）。
+     */
+    fun compareVersions(a: String, b: String): Int {
+        val pa = a.split('.', '-', '_')
+        val pb = b.split('.', '-', '_')
+        val n = maxOf(pa.size, pb.size)
+        for (i in 0 until n) {
+            val sa = pa.getOrNull(i) ?: "0"
+            val sb = pb.getOrNull(i) ?: "0"
+            val na = sa.toLongOrNull()
+            val nb = sb.toLongOrNull()
+            val cmp = if (na != null && nb != null) na.compareTo(nb) else sa.compareTo(sb)
+            if (cmp != 0) return cmp
+        }
+        return 0
+    }
+
+    /** 是否应该清理：只有「没有版本记录」或「比当前旧」才清理；降级时不动配置。 */
+    fun shouldPrune(stored: String, current: String): Boolean {
+        if (current.isBlank() || current == "unknown") return false
+        if (stored.isBlank()) return true
+        return compareVersions(stored, current) < 0
+    }
+
     /** 需要迁移：没记录过版本，或版本与当前不同。`unknown` 是拿不到版本号时的占位。 */
     fun shouldMigrate(stored: String?, current: String): Boolean {
         if (current.isBlank() || current == "unknown") return false
@@ -60,10 +88,13 @@ internal object ConfigMigration {
         val root = MiniJson.parse(json) as? Map<*, *> ?: return null
         var changed = false
         val out = LinkedHashMap<String, Any?>()
+        // 只裁剪「已知配置分组」（general/display/...）；其他顶层分组原样保留，
+        // 避免误删宿主或未来版本放在同一个文件里的额外数据。
+        val knownGroups = knownKeys.mapTo(HashSet()) { it.substringBefore('.') }
         for ((rawGroup, rawValue) in root) {
             val group = rawGroup?.toString() ?: continue
             val inner = rawValue as? Map<*, *>
-            if (inner == null) {
+            if (inner == null || group !in knownGroups) {
                 out[group] = rawValue
                 continue
             }
