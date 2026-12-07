@@ -2,9 +2,6 @@ package io.github.hiki.spwtaskbarlyricsenhanced.render
 
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricLine
-import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.ReadingDictionary
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -16,17 +13,6 @@ import kotlin.test.assertNull
  * 这里钉三件事：自动模式跳过汉字行、开启模式保留汉字、第二行（译文/下一句）不受影响。
  */
 class LyricLineSelectorRomajiTest {
-
-    // 这类用例验证的是「没有读音表时的纯假名逻辑」：显式禁用内置读音表
-    @BeforeTest
-    fun setUp() {
-        ReadingDictionary.attachForTest(emptyMap())
-    }
-
-    @AfterTest
-    fun tearDown() {
-        ReadingDictionary.resetForTest()
-    }
 
     private fun line(
         start: Long,

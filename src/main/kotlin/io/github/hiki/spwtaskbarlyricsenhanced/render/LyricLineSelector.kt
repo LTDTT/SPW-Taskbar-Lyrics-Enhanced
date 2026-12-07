@@ -2,7 +2,6 @@ package io.github.hiki.spwtaskbarlyricsenhanced.render
 
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricCell
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricLine
-import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.ReadingDictionary
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.Romaji
 
 /** 某一时刻该显示的内容：主行 + （可能的）第二行 + （可能的）罗马音行。 */
@@ -180,53 +179,27 @@ object LyricLineSelector {
 
     private fun computeRomaji(line: LyricLine, mode: RomajiMode): Pair<String, List<LyricCell>>? {
         // 有用户词典时，汉字也能注音：先用词典把查得到的词换成读音，再转罗马音
-        // 注音来源优先级：歌词自带 ruby（TTML，最准）> 内置读音表（汉字词查假名）> 假名直转。
-        // 内置读音表由 JMdict 生成，查不到的生僻字留空，不会硬凑。
+        // 注音来源：歌词自带的 ruby（TTML）> 假名直转。
+        // 汉字读音拿不到，也没有词典可查——汉字单元留空，宁可不标。
         val hasRuby = line.cells.any { !it.ruby.isNullOrBlank() }
-        val dictionaryReady = ReadingDictionary.isAvailable()
-        if (!Romaji.hasKana(line.text) && !hasRuby && !dictionaryReady) return null
-        val annotations = if (dictionaryReady) ReadingDictionary.perCharAnnotations(line.text) else null
-        val annotated = when {
-            hasRuby -> line.cells.joinToString("") { cell ->
+        if (!Romaji.hasKana(line.text) && !hasRuby) return null
+        val annotated = if (hasRuby) {
+            line.cells.joinToString("") { cell ->
                 cell.ruby?.takeIf { it.isNotBlank() } ?: cell.text
             }
-            annotations != null -> buildString(line.text.length * 2) {
-                for (i in line.text.indices) {
-                    append(annotations.getOrNull(i) ?: line.text[i].toString())
-                }
-            }
-            else -> line.text
+        } else {
+            line.text
         }
         val text = Romaji.convertCached(annotated).trim()
         if (text.isEmpty()) return null
         // 注音是**按字对齐**的：保留与原文 cells 一一对应的关系（长度相同）。
-        // 字级单元可能把一个汉字词拆开（如 所 為），这里按整行逐字注音表摊到单元上。
-        val cells = ArrayList<LyricCell>(line.cells.size)
-        var cursor = 0
-        for (cell in line.cells) {
-            val found = line.text.indexOf(cell.text, cursor)
-            val index = if (found < 0) cursor else found
+        val cells = line.cells.map { cell ->
             val romaji = when {
                 !cell.ruby.isNullOrBlank() -> Romaji.convertCached(cell.ruby)
                 Romaji.isKanaOnly(cell.text) -> Romaji.convertCached(cell.text)
-                annotations != null && cell.text.isNotEmpty() -> {
-                    val end = (index + cell.text.length).coerceAtMost(annotations.size)
-                    var covered = index < end
-                    val sb = StringBuilder()
-                    for (j in index until end) {
-                        val a = annotations.getOrNull(j)
-                        if (a == null) {
-                            covered = false
-                            break
-                        }
-                        sb.append(a)
-                    }
-                    if (covered && sb.isNotEmpty()) Romaji.convertCached(sb.toString()) else ""
-                }
                 else -> ""
             }
-            cells.add(cell.copy(text = romaji))
-            if (found >= 0) cursor = index + cell.text.length
+            cell.copy(text = romaji)
         }
         return text to cells
     }

@@ -20,7 +20,6 @@ Salt Player's lyrics, right on the taskbar. No window switching — just glance 
 [b]🗣️ Japanese romaji[/b]
 [list]
 [*] Per-character ruby above the lyric, no more copy-pasting romaji
-[*] Built-in 230k-word reading table: kanji get ruby too, not just kana
 [*] Uses the TTML ruby embedded in the lyric when present — far more accurate
 [*] Three-row layout: romaji above, lyric in the middle, translation beside it, gap adjustable
 [*] Truncated lines get a karaoke-style ellipsis that lights up dot by dot

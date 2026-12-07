@@ -69,17 +69,6 @@ SOFTWARE.
 - 许可证：Apache License 2.0 或 LGPL 2.1+（双许可）。
 - 发行包内的 `lib/jna-5.15.0-win.jar` 保留了 `META-INF/LICENSE`；完整许可文本见该文件或上述项目主页。
 
-## JMdict（内置日语读音表）
-
-- 项目：https://www.edrdg.org/jmdict/j_jmdict.html
-- 用途：`src/main/resources/romaji/readings.tsv.gz` 由 `tools/build_readings.py`
-  从 JMdict 生成，仅保留「含汉字的词条 → 假名读音」，用于歌词的罗马音注音。
-- 许可证：**CC BY-SA 4.0**（https://creativecommons.org/licenses/by-sa/4.0/）
-- 署名：JMdict 由 Electronic Dictionary Research and Development Group（EDRDG）维护，
-  数据来自 JMdict 项目及其贡献者。
-- 说明：该读音表是 JMdict 的衍生数据，按 CC BY-SA 4.0 单独分发；
-  本项目其余代码仍为 MIT。修改或再分发该数据文件时请保留本声明与同协议。
-
 ## Salt Player for Windows Workshop API
 
 - 项目：https://github.com/Moriafly/spw-workshop-api

@@ -286,11 +286,6 @@ object PluginRuntime {
 
     private fun refreshSettings(source: PluginSettings) {
         cachedSettings = source.snapshot()
-        // 罗马音开启时后台预读内置读音表（7MB 解压 + 22 万条索引），
-        // 否则第一次切到日文歌时渲染线程会卡几百毫秒。
-        if (cachedSettings.romajiMode != io.github.hiki.spwtaskbarlyricsenhanced.render.RomajiMode.OFF) {
-            io.github.hiki.spwtaskbarlyricsenhanced.lyrics.ReadingDictionary.preloadAsync()
-        }
         I18n.language = cachedSettings.language
         cacheStamp = System.currentTimeMillis()
         // 数据目录跟着配置目录走：每首歌的偏移记录与封面磁盘缓存都放在这里
@@ -318,7 +313,6 @@ object PluginRuntime {
         refreshSettings(source)
         wake()
         return true
-
     }
 
     private const val CACHE_TTL_MS = 250L
