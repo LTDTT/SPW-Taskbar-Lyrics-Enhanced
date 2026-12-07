@@ -1340,14 +1340,28 @@ private class TaskbarPane(
                     threshold = s.gestureThresholdPx
                     gesture = PointerGesture(swipeThresholdPx = threshold)
                 }
+                // 点击/手势只在「歌词窗口真的显示在屏幕上、且光标就在窗口内」时处理：
+                // · 任务栏自动缩回 / 被全屏窗口盖住时，窗口坐标是旧的或根本不可点；
+                // · 以前只比对旧的 screenX/screenY，全屏时点屏幕边缘会误触发。
                 val cursor = Win32.cursorPos()
-                val localX = cursor?.x?.minus(win.screenX())
-                val localY = cursor?.y?.minus(win.screenY())
-                val regionNow = if (localX != null && localY != null) {
-                    painter.lastHitRegions()?.regionAt(localX, localY)
-                } else {
-                    null
+                val live = runCatching { Win32.rectOf(win.handle()) }.getOrNull()
+                val overWindow = cursor != null && live != null && Win32.pointIn(live, cursor.x, cursor.y)
+                val blockedByFullscreen = cursor != null &&
+                    Win32.coveredByFullscreenForeground(cursor.x, cursor.y)
+                if (pointerBlocked(win.isShown(), overWindow, blockedByFullscreen)) {
+                    when {
+                        blockedByFullscreen -> Diag.count("pointer.blocked.fullscreen")
+                        !win.isShown() -> Diag.count("pointer.blocked.hidden")
+                        else -> Diag.count("pointer.blocked.outside")
+                    }
+                    gesture.reset()
+                    Thread.sleep(100L)
+                    continue
                 }
+                // 用**实时**窗口矩形换算局部坐标：任务栏移动/缩放后旧坐标会偏
+                val localX = cursor!!.x - live!!.left
+                val localY = cursor.y - live.top
+                val regionNow = painter.lastHitRegions()?.regionAt(localX, localY)
                 val event = if (localX != null && localY != null) {
                     gesture.onPoll(
                         System.currentTimeMillis(), Win32.leftButtonDown(),

@@ -304,6 +304,11 @@ public final class TaskbarLayerWindow {
         return width;
     }
 
+    /** 当前是否真的显示在屏幕上（父窗口隐藏/任务栏自动缩回时返回 false）。 */
+    public boolean isShown() {
+        return hwnd != null && Win32.U.IsWindowVisible(hwnd);
+    }
+
     /** 窗口是否作为任务栏的子窗口存在（换它需要重建，移动不需要）。 */
     public boolean embed() {
         return embed;

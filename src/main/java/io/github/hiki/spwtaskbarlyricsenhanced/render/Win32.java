@@ -55,6 +55,12 @@ public final class Win32 {
 
         boolean IsWindowVisible(Pointer hwnd);
 
+        Pointer GetForegroundWindow();
+
+        Pointer MonitorFromWindow(Pointer hwnd, int flags);
+
+        boolean GetMonitorInfoW(Pointer monitor, MONITORINFO info);
+
         int GetDpiForWindow(Pointer hwnd);
 
         short RegisterClassExW(WNDCLASSEXW wc);
@@ -159,6 +165,20 @@ public final class Win32 {
     }
 
     // ───────────────────────────────────────────────────────────── 结构体
+
+    @Structure.FieldOrder({"cbSize", "rcMonitor", "rcWork", "dwFlags"})
+    public static class MONITORINFO extends Structure {
+        public int cbSize;
+        public RECT rcMonitor = new RECT();
+        public RECT rcWork = new RECT();
+        public int dwFlags;
+
+        public MONITORINFO() {
+            cbSize = size();
+        }
+    }
+
+    public static final int MONITOR_DEFAULTTONEAREST = 2;
 
     @Structure.FieldOrder({"left", "top", "right", "bottom"})
     public static class RECT extends Structure {
@@ -508,6 +528,50 @@ public final class Win32 {
     private static String className(Pointer hwnd, char[] buf) {
         int n = U.GetClassNameW(hwnd, buf, buf.length);
         return n <= 0 ? "" : new String(buf, 0, n);
+    }
+
+    /** 点是否落在矩形内（含边界）。 */
+    public static boolean pointIn(RECT r, int x, int y) {
+        return r != null && x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+    }
+
+    /** 取窗口所在显示器的整屏矩形；失败返回 null。 */
+    public static RECT monitorRectOf(Pointer hwnd) {
+        Pointer mon = U.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (mon == null) {
+            return null;
+        }
+        MONITORINFO info = new MONITORINFO();
+        return U.GetMonitorInfoW(mon, info) ? info.rcMonitor : null;
+    }
+
+    /**
+     * 光标所在位置是否被「全屏的前台窗口」盖住。
+     *
+     * 全屏游戏 / 全屏视频会把任务栏盖住（或让任务栏自动隐藏）。这时我们仍然在
+     * 全局轮询鼠标，如果不判断遮挡，就会出现"全屏窗口里点屏幕底部也会触发切歌/暂停"。
+     * 只认真正铺满所在显示器的前台窗口，普通最大化的窗口不会误伤（任务栏仍在上面）。
+     */
+    public static boolean coveredByFullscreenForeground(int x, int y) {
+        Pointer fg = U.GetForegroundWindow();
+        if (fg == null) {
+            return false;
+        }
+        RECT fgRect = rectOf(fg);
+        RECT mon = monitorRectOf(fg);
+        if (fgRect == null || mon == null || !pointIn(fgRect, x, y)) {
+            return false;
+        }
+        int monW = mon.width();
+        int monH = mon.height();
+        if (monW <= 0 || monH <= 0) {
+            return false;
+        }
+        // 允许 2px 误差：部分全屏窗口会刻意比屏幕大/小 1~2 像素
+        boolean coversWidth = fgRect.width() >= monW - 2;
+        boolean coversHeight = fgRect.height() >= monH - 2;
+        boolean aligned = Math.abs(fgRect.left - mon.left) <= 2 && Math.abs(fgRect.top - mon.top) <= 2;
+        return coversWidth && coversHeight && aligned;
     }
 
     public static RECT rectOf(Pointer hwnd) {
