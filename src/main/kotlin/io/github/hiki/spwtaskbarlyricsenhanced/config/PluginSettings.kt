@@ -69,6 +69,28 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         if (!ConfigMigration.shouldMigrate(stored, currentVersion)) {
             return
         }
+        // v1.13.0 曾误删封面迁移标记：先把被顶到上限的封面值复位，
+        // 再走正常清理（否则用户怎么改圆角都看不出变化）
+        runCatching {
+            val fixed = ConfigMigration.repairCoverAfterBrokenPrune(
+                previousVersion = stored,
+                size = int(cover, KEY_COVER_SIZE, 80, MIN_COVER_SIZE..MAX_COVER_SIZE),
+                corner = int(cover, KEY_COVER_CORNER, 18, 0..MAX_COVER_CORNER),
+                defaultSize = 80,
+                defaultCorner = 18,
+                maxSize = MAX_COVER_SIZE,
+                maxCorner = MAX_COVER_CORNER
+            )
+            if (fixed != null) {
+                cover.set(KEY_COVER_SIZE, fixed.first)
+                cover.set(KEY_COVER_CORNER, fixed.second)
+                cover.save()
+                Diag.mark("config.repair.cover", "size=${fixed.first} corner=${fixed.second}")
+            }
+        }.onFailure {
+            Diag.mark("config.repair.cover.fail", it.toString())
+        }
+
         val known = knownConfigKeys()
         val helpers = listOf(general, display, typography, appearance, cover, secondary, viz)
         var prunedFiles = 0
@@ -428,6 +450,11 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         if (cover.get(KEY_COVER_SIZE_MODE, "") == "percent") {
             return false
         }
+        // 已经有 configVersion = 配置由 1.13+ 管理：值本来就是百分比，
+        // 标记丢了也不能再按像素换算（v1.13.0 误删标记就是在这里翻车的）
+        if (ConfigMigration.configManagedByVersion(storedConfigVersion())) {
+            return write(cover, KEY_COVER_SIZE_MODE, "percent")
+        }
         val raw = cover.get(KEY_COVER_SIZE, Float.NaN)
         val percent = if (raw.isNaN()) {
             // ⚠️ 键**根本不存在** = 全新安装（用户从没动过这一项）。
@@ -504,6 +531,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
     fun migrateLegacyCoverCorner(): Boolean {
         if (cover.get(KEY_COVER_CORNER_MODE, "") == "percent") {
             return false
+        }
+        if (ConfigMigration.configManagedByVersion(storedConfigVersion())) {
+            return write(cover, KEY_COVER_CORNER_MODE, "percent")
         }
         val radiusRaw = cover.get(KEY_COVER_CORNER, Float.NaN)
         val percent = if (radiusRaw.isNaN()) {
@@ -799,7 +829,12 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         const val KEY_CONFIG_VERSION = "general.configVersion"
 
         /** 不属于设置界面、但必须保留的内部键。 */
-        internal val INTERNAL_CONFIG_KEYS = setOf(KEY_CONFIG_VERSION)
+        internal val INTERNAL_CONFIG_KEYS = setOf(
+            KEY_CONFIG_VERSION,
+            // 封面旧值迁移标记：删掉它们，迁移会把百分比当像素再换算一次
+            KEY_COVER_SIZE_MODE,
+            KEY_COVER_CORNER_MODE,
+        )
 
         const val FILE_GENERAL = "general.json"
         const val FILE_DISPLAY = "display.json"

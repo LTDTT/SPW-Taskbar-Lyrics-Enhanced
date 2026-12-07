@@ -5,6 +5,43 @@ package io.github.hiki.spwtaskbarlyricsenhanced.config
  */
 internal object ConfigMigration {
 
+    /**
+     * 修复 v1.13.0 的迁移事故：那一版在清理未知键时把封面迁移标记
+     * `cover.sizeMode` / `cover.cornerRadiusMode` 一起删了，导致旧迁移逻辑把
+     * 已经存成百分比的值又当像素换算——尺寸被顶到 100、圆角被顶到 50（正圆），
+     * 且看起来"改了也没用"。
+     *
+     * 只对「从 1.13.0 升级上来」且值已被顶到上限的情况做一次复位，避免误伤
+     * 真正想要 100 / 50 的用户配置。
+     *
+     * @return 修复后的 (size, corner)；无需修复返回 null
+     */
+    fun repairCoverAfterBrokenPrune(
+        previousVersion: String,
+        size: Int,
+        corner: Int,
+        defaultSize: Int,
+        defaultCorner: Int,
+        maxSize: Int,
+        maxCorner: Int
+    ): Pair<Int, Int>? {
+        if (previousVersion != BROKEN_VERSION) return null
+        val fixedSize = if (size >= maxSize) defaultSize else size
+        val fixedCorner = if (corner >= maxCorner) defaultCorner else corner
+        return if (fixedSize != size || fixedCorner != corner) fixedSize to fixedCorner else null
+    }
+
+    /** 出过事故的版本号（清理未知键误删迁移标记）。 */
+    const val BROKEN_VERSION = "1.13.0"
+
+    /**
+     * 配置是否已由 1.13+ 管理（有版本号记录）。
+     *
+     * 这些配置里的封面尺寸/圆角**已经是百分比**，不管迁移标记在不在都不能再换算。
+     * 旧版（没有版本号）才需要按像素→百分比迁移。
+     */
+    fun configManagedByVersion(storedVersion: String): Boolean = storedVersion.isNotBlank()
+
     /** 需要迁移：没记录过版本，或版本与当前不同。`unknown` 是拿不到版本号时的占位。 */
     fun shouldMigrate(stored: String?, current: String): Boolean {
         if (current.isBlank() || current == "unknown") return false

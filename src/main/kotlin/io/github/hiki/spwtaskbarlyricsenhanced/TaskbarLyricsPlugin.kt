@@ -25,6 +25,13 @@ class TaskbarLyricsPlugin(
     override fun start() {
         try {
             val settings = PluginSettings.load()
+            // 顺序很重要：旧值迁移要读「上一次记录的版本号」判断要不要换算，
+            // 所以必须先于「写入新版本号」执行。
+            runCatching {
+                settings.migrateLegacyAnchor()
+                settings.migrateLegacyCoverSize()
+                settings.migrateLegacyCoverCorner()
+            }
             // 更新后校验配置版本：清掉已移除功能的旧键，并写入当前版本
             runCatching { settings.migrateConfigsIfNeeded(pluginContext.pluginVersion) }
                 .onFailure {
