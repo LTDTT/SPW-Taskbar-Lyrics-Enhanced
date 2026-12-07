@@ -1054,8 +1054,9 @@ private class TaskbarPane(
      * 点击监听线程。
      *
      * 分层窗口的鼠标命中测试在不同 Windows 版本/合成器上表现不一致（实测收不到
-     * WM_LBUTTONUP），所以不依赖窗口消息：独立线程以 8ms 间隔轮询左键状态与光标位置，
-     * 按下与松开都落在同一命中区域才算一次点击。窗口保持点击穿透，不挡任务栏。
+     * WM_LBUTTONUP），所以不依赖窗口消息：独立线程以 10ms 间隔轮询左键状态与光标位置，
+     * 按下与松开都落在同一命中区域、且按住不超过 1.2 秒才算一次点击。
+     * 窗口保持点击穿透，不挡任务栏。
      */
     private fun startClickWatcher(
         win: TaskbarLayerWindow,
@@ -1063,44 +1064,44 @@ private class TaskbarPane(
         gen: Int
     ) {
         val thread = Thread {
-            var wasDown = false
-            var region: HitRegion? = null
+            val gesture = ClickGesture()
+            // 线程启动时按键若已经按下，这次不算（按下可能发生在窗口之前）
+            gesture.prime(Win32.leftButtonDown())
+            var s = effective(settingsProvider())
+            var tick = 0
             while (active(gen) && win.isAlive()) {
-                val s = effective(settingsProvider())
+                // 设置快照每 ~80ms 刷一次就够；副屏窗格的 effective() 会拷贝对象，
+                // 125Hz 地拷没必要。
+                if (tick % 8 == 0) {
+                    s = effective(settingsProvider())
+                }
+                tick++
                 val on = (s.clickCover != ClickAction.NONE ||
                     s.clickText != ClickAction.NONE ||
                     s.clickViz != ClickAction.NONE) && win.lastWindowAlpha() > 8
                 if (!on) {
-                    wasDown = false
-                    region = null
+                    gesture.reset()
                     Thread.sleep(120L)
                     continue
                 }
-                val down = Win32.leftButtonDown()
-                if (down && !wasDown) {
-                    wasDown = true
-                    val cursor = Win32.cursorPos()
-                    region = cursor?.let {
-                        painter.lastHitRegions()?.regionAt(
-                            it.x - win.screenX(), it.y - win.screenY()
-                        )
-                    }
-                } else if (!down && wasDown) {
-                    wasDown = false
-                    val hit = region
-                    region = null
-                    if (hit != null) {
-                        Diag.mark("click", hit.name)
-                        ClickActions.dispatch(
-                            when (hit) {
-                                HitRegion.COVER -> s.clickCover
-                                HitRegion.VIZ -> s.clickViz
-                                HitRegion.TEXT -> s.clickText
-                            }
-                        )
-                    }
+                val cursor = Win32.cursorPos()
+                val regionNow = cursor?.let {
+                    painter.lastHitRegions()?.regionAt(
+                        it.x - win.screenX(), it.y - win.screenY()
+                    )
                 }
-                Thread.sleep(8L)
+                val hit = gesture.onPoll(System.currentTimeMillis(), Win32.leftButtonDown(), regionNow)
+                if (hit != null) {
+                    Diag.mark("click", hit.name)
+                    ClickActions.dispatch(
+                        when (hit) {
+                            HitRegion.COVER -> s.clickCover
+                            HitRegion.VIZ -> s.clickViz
+                            HitRegion.TEXT -> s.clickText
+                        }
+                    )
+                }
+                Thread.sleep(10L)
             }
         }
         thread.isDaemon = true

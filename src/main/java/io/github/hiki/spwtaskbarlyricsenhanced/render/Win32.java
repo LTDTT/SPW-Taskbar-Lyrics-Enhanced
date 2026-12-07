@@ -363,14 +363,16 @@ public final class Win32 {
      * 动画的帧预算按它来定：DWM 按 vsync 合成，画得比刷新率更快没有意义，
      * 画得比它慢才会掉帧。原版是 Chromium 的合成器，天然就是跟着刷新率走的。
      */
+    private static final ThreadLocal<POINT> CURSOR_POINT = ThreadLocal.withInitial(POINT::new);
+
     /** 鼠标左键当前是否按下（轮询；不依赖窗口是否收到鼠标消息）。 */
     public static boolean leftButtonDown() {
         return (U.GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
     }
 
-    /** 光标屏幕坐标；失败返回 null。 */
+    /** 光标屏幕坐标；失败返回 null。复用线程内的 POINT，轮询不产生垃圾。 */
     public static POINT cursorPos() {
-        POINT p = new POINT();
+        POINT p = CURSOR_POINT.get();
         return U.GetCursorPos(p) ? p : null;
     }
 
