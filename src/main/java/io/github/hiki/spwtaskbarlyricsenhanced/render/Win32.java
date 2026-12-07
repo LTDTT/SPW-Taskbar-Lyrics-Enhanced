@@ -69,6 +69,10 @@ public final class Win32 {
 
         boolean SetWindowPos(Pointer hwnd, Pointer insertAfter, int x, int y, int cx, int cy, int flags);
 
+        long GetWindowLongPtrW(Pointer hwnd, int index);
+
+        long SetWindowLongPtrW(Pointer hwnd, int index, long value);
+
         boolean ShowWindow(Pointer hwnd, int cmd);
 
         boolean PrintWindow(Pointer hwnd, Pointer hdcBlt, int flags);
@@ -260,6 +264,9 @@ public final class Win32 {
     public static final int SWP_NOZORDER = 0x0004;
     public static final int SWP_NOACTIVATE = 0x0010;
     public static final int SWP_SHOWWINDOW = 0x0040;
+    public static final int SWP_FRAMECHANGED = 0x0020;
+
+    public static final int WM_LBUTTONUP = 0x0202;
 
     public static final int ULW_ALPHA = 0x00000002;
     public static final byte AC_SRC_OVER = 0x00;

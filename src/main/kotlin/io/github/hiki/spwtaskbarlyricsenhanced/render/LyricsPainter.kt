@@ -211,6 +211,12 @@ class LyricsPainter {
 
     fun hasPendingAnimation(): Boolean = pendingAnimation
 
+    /** 上一帧各区域的位置（窗口点击命中用）；没画过则为 null。 */
+    @Volatile
+    private var hitRegions: HitRegions? = null
+
+    internal fun lastHitRegions(): HitRegions? = hitRegions
+
     private var accentFrom: Color? = null
     private var accentTweenTarget: Color? = null
     private var accentStartNanos = 0L
@@ -432,6 +438,7 @@ class LyricsPainter {
                 vizX = textRight + vizGap
             }
 
+            var coverRect: HitRect? = null
             val cover = if (s.showCover) frame.cover else null
             val fade = coverCrossfade.layers(cover, nowNanos, frame.coverKey)
             if (fade.current != null || fade.previous != null) {
@@ -452,6 +459,7 @@ class LyricsPainter {
                 // 拖动「封面大小 / 圆角」时每次重烘焙都会起一次淡化，所以特别明显。
                 // 旧图全不透明时总不透明度恒为 1；只有「封面消失」（current == null）
                 // 才需要让旧图按 1-mix 淡出。
+                coverRect = HitRect(cx, cy, cx + size.toInt(), cy + size.toInt())
                 if (fade.mix < 1f && fade.previous != null) pendingAnimation = true
                 if (s.lowPerformance) {
                     // 低性能模式：直接画新图，不做 250ms 的交叠淡化
@@ -473,8 +481,27 @@ class LyricsPainter {
                 }
             }
             if (textRight - textLeft < 16) {
+                hitRegions = HitRegions(null, null, null)
                 return
             }
+            // 命中区域按「画出来的内容」记录：封面/频谱没画就没有对应区域，
+            // 空白区域不会响应点击（保持任务栏可点）。
+            val vizRect = if (vizOn && vizW > 0.0 && vizX > 0.0) {
+                HitRect(
+                    vizX.toInt(), boxTop.toInt(),
+                    (vizX + vizW).toInt(), (boxTop + boxH).toInt()
+                )
+            } else {
+                null
+            }
+            hitRegions = HitRegions(
+                cover = coverRect,
+                viz = vizRect,
+                text = HitRect(
+                    textLeft.toInt(), boxTop.toInt(),
+                    textRight.toInt(), (boxTop + boxH).toInt()
+                )
+            )
 
             val fg = resolveForeground(s)
             val mainFont = font(s.fontFamily, s.fontSize * layout, s.bold)

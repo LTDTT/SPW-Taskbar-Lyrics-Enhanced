@@ -12,6 +12,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.render.AnimationFrameRate
 import io.github.hiki.spwtaskbarlyricsenhanced.render.CoverSide
 import io.github.hiki.spwtaskbarlyricsenhanced.render.ForegroundMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.RenderSettings
+import io.github.hiki.spwtaskbarlyricsenhanced.render.ClickAction
 import io.github.hiki.spwtaskbarlyricsenhanced.render.RomajiMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondaryAnchorMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondLineMode
@@ -144,6 +145,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         anchor = enumOf(general.get(KEY_ANCHOR, DEFAULT_ANCHOR), TaskbarAnchor.CENTER),
         autoHideWhenNoPlayback = general.get(KEY_AUTO_HIDE, true),
         showNoLyricsHint = general.get(KEY_NO_LYRICS_HINT, true),
+        clickCover = enumOf(general.get(KEY_CLICK_COVER, "none").replace('-', '_'), ClickAction.NONE),
+        clickText = enumOf(general.get(KEY_CLICK_TEXT, "none").replace('-', '_'), ClickAction.NONE),
+        clickViz = enumOf(general.get(KEY_CLICK_VIZ, "none").replace('-', '_'), ClickAction.NONE),
         // 歌词来源优先级：同步给 LyricsStore，解析时按它决定先读内嵌还是先读 .lrc
         lyricSourcePreference = enumOf(
             general.get(KEY_LYRIC_SOURCE, "auto").replace("-", "_"),
@@ -480,6 +484,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_ANCHOR to d.anchor.name.lowercase(),
                 KEY_AUTO_HIDE to d.autoHideWhenNoPlayback,
                 KEY_NO_LYRICS_HINT to d.showNoLyricsHint,
+                KEY_CLICK_COVER to "none",
+                KEY_CLICK_TEXT to "none",
+                KEY_CLICK_VIZ to "none",
                 KEY_LYRIC_SOURCE to "auto",
                 // 语言以前漏了：点「还原默认设置」之后语言保持不变，提示却说全重置了
                 KEY_LANGUAGE to d.language.value,
@@ -754,6 +761,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val LEGACY_ANCHOR_WIDEST = "widest"
         private const val KEY_AUTO_HIDE = "general.autoHideWhenNoPlayback"
         private const val KEY_NO_LYRICS_HINT = "general.showNoLyricsHint"
+        private const val KEY_CLICK_COVER = "general.clickCover"
+        private const val KEY_CLICK_TEXT = "general.clickText"
+        private const val KEY_CLICK_VIZ = "general.clickViz"
         private const val KEY_LYRIC_SOURCE = "general.lyricSource"
         private const val KEY_X_OFFSET = "general.xOffset"
         private const val KEY_Y_OFFSET = "general.yOffset"

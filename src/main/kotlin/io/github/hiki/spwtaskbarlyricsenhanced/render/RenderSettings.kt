@@ -294,6 +294,15 @@ data class RenderSettings(
     /** 频谱条数量（1..9，CAVA 式可变柱数）。 */
     val vizBars: Int = 4,
 
+    /** 点击封面时执行的动作（none = 不响应，窗口保持点击穿透）。 */
+    val clickCover: ClickAction = ClickAction.NONE,
+
+    /** 点击歌词文字区域时执行的动作。 */
+    val clickText: ClickAction = ClickAction.NONE,
+
+    /** 点击频谱区域时执行的动作。 */
+    val clickViz: ClickAction = ClickAction.NONE,
+
     /** 频谱样式：圆角柱 / 药丸 / 圆点 / 上下分离双柱。 */
     val vizStyle: VizStyle = VizStyle.BARS,
 
@@ -509,6 +518,21 @@ enum class SecondaryAnchorMode {
 }
 
 enum class VizSlot { COVER_TEXT, LEFT_EDGE, RIGHT_EDGE }
+
+/** 点击任务栏歌词区域可以触发的播放动作。 */
+enum class ClickAction {
+    /** 不响应（窗口保持点击穿透） */
+    NONE,
+
+    /** 暂停 / 继续播放 */
+    PLAY_PAUSE,
+
+    /** 上一首 */
+    PREVIOUS,
+
+    /** 下一首 */
+    NEXT
+}
 
 /** 频谱条的形态。 */
 enum class VizStyle {

@@ -89,6 +89,69 @@
       ]
     },
     {
+      "title": "点击操作",
+      "config": "general.json",
+      "preferences": [
+        {
+          "type": "list",
+          "key": "general.clickCover",
+          "title": "点击封面",
+          "summary": "点一下专辑封面执行什么操作；不响应时窗口保持点击穿透",
+          "default_value": "none",
+          "entries": [
+            "不响应",
+            "暂停 / 继续",
+            "上一首",
+            "下一首"
+          ],
+          "entry_values": [
+            "none",
+            "play-pause",
+            "previous",
+            "next"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.clickText",
+          "title": "点击歌词区域",
+          "summary": "点一下歌词文字执行什么操作",
+          "default_value": "none",
+          "entries": [
+            "不响应",
+            "暂停 / 继续",
+            "上一首",
+            "下一首"
+          ],
+          "entry_values": [
+            "none",
+            "play-pause",
+            "previous",
+            "next"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.clickViz",
+          "title": "点击音频区域",
+          "summary": "点一下频谱条执行什么操作（频谱未显示时这段区域按歌词处理）",
+          "default_value": "none",
+          "entries": [
+            "不响应",
+            "暂停 / 继续",
+            "上一首",
+            "下一首"
+          ],
+          "entry_values": [
+            "none",
+            "play-pause",
+            "previous",
+            "next"
+          ]
+        }
+      ]
+    },
+    {
       "title": "歌词来源（内嵌 / lrc / 手动文件）",
       "config": "general.json",
       "preferences": [
