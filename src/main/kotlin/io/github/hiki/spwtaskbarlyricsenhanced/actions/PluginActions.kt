@@ -51,7 +51,10 @@ class PluginActions {
          */
         @JvmStatic
         fun copyDiagnostics() {
-            val text = PluginRuntime.describe() + "\n" + Diag.dump()
+            val configs = runCatching {
+                PluginRuntime.settingsObject()?.configFileDiagnostics()
+            }.getOrNull()
+            val text = PluginRuntime.describe() + "\n" + (configs ?: "") + "\n" + Diag.dump()
             val ok = setClipboard(text)
             WorkshopApi.ui.toast(
                 I18n.t(if (ok) Str.DIAG_COPIED else Str.DIAG_COPY_FAILED),

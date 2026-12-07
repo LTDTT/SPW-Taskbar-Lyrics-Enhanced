@@ -130,6 +130,40 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         }
     }
 
+    /**
+     * 诊断用：每个配置文件的时间戳 + 插件侧读到的关键值。
+     *
+     * 用来区分「宿主没写盘」和「插件没重载/没读到」——两类问题在界面上都表现为
+     * "设置改了没反应"，但修法完全不同。
+     */
+    fun configFileDiagnostics(): String = buildString {
+        val pairs = listOf(
+            "general" to general, "display" to display, "typography" to typography,
+            "appearance" to appearance, "cover" to cover, "secondary" to secondary,
+            "viz" to viz
+        )
+        for ((name, helper) in pairs) {
+            val path = runCatching { helper.getConfigPath() }.getOrNull()
+            val mtime = path?.let {
+                runCatching { java.nio.file.Files.getLastModifiedTime(it).toMillis() }
+                    .getOrNull()
+            }
+            appendLine("file $name mtime=$mtime")
+        }
+        appendLine(
+            "read cover.size=" + runCatching { cover.get("cover.size", -1) }.getOrDefault(-1) +
+                " cover.cornerRadius=" +
+                runCatching { cover.get("cover.cornerRadius", -1) }.getOrDefault(-1) +
+                " cover.show=" + runCatching { cover.get("cover.show", true) }.getOrDefault(true)
+        )
+        appendLine(
+            "read appearance.cornerRadius=" +
+                runCatching { appearance.get("appearance.cornerRadius", -1) }.getOrDefault(-1) +
+                " typography.fontSize=" +
+                runCatching { typography.get("typography.fontSize", -1) }.getOrDefault(-1)
+        )
+    }
+
     /** 已记录的配置版本；空串表示还没有记录过。 */
     fun storedConfigVersion(): String =
         runCatching { general.get(KEY_CONFIG_VERSION, "") }.getOrDefault("")
@@ -629,7 +663,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
     private val lastStamps = java.util.IdentityHashMap<ConfigHelper, Long>()
 
     /** 刚写过的文件先等一会儿再读，避免读到写了一半的 JSON。 */
-    private val freshWriteGuardMs = 60L
+    private val freshWriteGuardMs = 20L
 
     /**
      * 文件时间戳变了就 `reload()`，**不依赖宿主的变更通知**。
@@ -646,6 +680,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         var reloaded = false
         for (helper in listOf(general, display, typography, appearance, cover, secondary, viz)) {
             val path = helper.getConfigPath()
+            val tag = runCatching { path.fileName.toString() }.getOrDefault("?")
             val mtime = try {
                 java.nio.file.Files.getLastModifiedTime(path).toMillis()
             } catch (t: Throwable) {
@@ -666,10 +701,13 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             if (System.currentTimeMillis() - mtime < freshWriteGuardMs) {
                 // 可能正在写。把旧时间戳放回去，下一轮再判断
                 lastStamps[helper] = last
+                Diag.count("cfg.fresh.skip")
                 continue
             }
             if (helper.reload()) {
                 reloaded = true
+                // 诊断：哪个文件真的被重载了（设置不生效时用来分清是谁的问题）
+                Diag.count("cfg.reload.$tag")
             }
         }
         return reloaded

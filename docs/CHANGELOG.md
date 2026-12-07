@@ -1,5 +1,12 @@
 # 更新记录
 
+## v1.13.4（2026-12-07）
+
+**优化（设置生效诊断）**
+- 写保护窗口 60ms → 20ms：拖动滑块时每一步都在写盘，60ms 会把连续拖动整段挡掉
+- 「复制诊断信息」新增配置文件区块：7 个配置文件的修改时间 + 插件侧读到的
+  `cover.size / cover.cornerRadius / cover.show / appearance.cornerRadius / typography.fontSize`
+- 诊断计数新增 `cfg.reload.<文件名>`（哪个文件真的被重载）与 `cfg.fresh.skip`（被写保护挡掉）
 ## v1.13.3（2026-12-07）
 
 **修复（用户反馈：封面圆角改不动，其他设置生效也变慢）**
