@@ -199,6 +199,16 @@ class LyricsPainter {
     private var ellipsisDotW = 0
     private var haloFontSrc: Font? = null
     private var haloFontCached: Font? = null
+    // 墨迹中心相对「字形原点」的偏移：按 advance 宽度居中会让光晕偏右上（"." 的
+    // 墨迹不在 advance 正中，放大 1.8 倍后偏差被放大），所以按视觉包围盒对齐。
+    private var dotInkCenterX = 0.0
+    private var dotInkCenterY = 0.0
+    private var haloInkCenterX = 0.0
+    private var haloInkCenterY = 0.0
+    // 尾部进度按行做小幅回退抑制：位置时钟每 250ms 重同步一次，会让进度
+    // 往回跳一小段，看起来就是省略号的点忽明忽暗（抽搐）。明显回退（拖动进度条）
+    // 仍然接受新值。
+    private val ellipsisPhaseState = HashMap<String, Double>()
 
     /**
      * 是否有尚未收敛的内在动画（背景收缩平滑、取色过渡、封面交叉淡化）。
@@ -1089,6 +1099,23 @@ class LyricsPainter {
         return (p * 3.0 - dot.coerceIn(0, 2)).coerceIn(0.0, 1.0)
     }
 
+    /**
+     * 尾部进度的抖动抑制。
+     *
+     * 时钟重同步会让相位往回跳几十毫秒；小幅回退沿用旧值，明显回退（用户拖动
+     * 进度或换句）立即接受，避免把「拖回去」也吃掉。
+     */
+    internal fun smoothEllipsisPhase(previous: Double?, phase: Double): Double {
+        val p = phase.coerceIn(0.0, 1.0)
+        if (previous == null) return p
+        val prev = previous.coerceIn(0.0, 1.0)
+        return when {
+            p >= prev -> p
+            prev - p <= PHASE_JITTER_TOLERANCE -> prev
+            else -> p
+        }
+    }
+
     /** 尾部进度：可见部分唱完记 0，这句结束记 1；整行可见时返回 null。 */
     private fun ellipsisTailPhase(frame: LyricsFrame, geo: RowGeo): Double? {
         if (!geo.ellipsized) return null
@@ -1122,33 +1149,51 @@ class LyricsPainter {
             ellipsisFontSrc = font
             ellipsisFullW = fm.stringWidth("…").coerceAtLeast(3)
             ellipsisDotW = fm.stringWidth(".").coerceAtLeast(1)
+            // "." 的视觉包围盒（相对字形原点 / 基线），用于把光晕与点对齐
+            val frc = g.fontRenderContext
+            val baseInk = font.createGlyphVector(frc, ".").visualBounds
+            dotInkCenterX = baseInk.x + baseInk.width / 2.0
+            dotInkCenterY = baseInk.y + baseInk.height / 2.0
+            haloFontSrc = font
+            val halo = font.deriveFont(font.size * 1.8f)
+            haloFontCached = halo
+            val haloInk = halo.createGlyphVector(frc, ".").visualBounds
+            haloInkCenterX = haloInk.x + haloInk.width / 2.0
+            haloInkCenterY = haloInk.y + haloInk.height / 2.0
         }
         val ellipsisW = ellipsisFullW
         val dotW = ellipsisDotW
         val left = geo.left + geo.width - ellipsisW
-        val phase = ellipsisTailPhase(frame, geo)
+        val rawPhase = ellipsisTailPhase(frame, geo)
+        val phase = rawPhase?.let { raw ->
+            val key = frame.lineStartMs.toString() + "|" + frame.mainText
+            val smoothed = smoothEllipsisPhase(ellipsisPhaseState[key], raw)
+            if (ellipsisPhaseState.size > 8) ellipsisPhaseState.clear()
+            ellipsisPhaseState[key] = smoothed
+            smoothed
+        }
         val rows = ArrayList<Row>(3)
         for (dot in 0..2) {
             val centerX = left + ellipsisW * (2.0 * dot + 1.0) / 6.0
-            val dotLeft = (centerX - dotW / 2.0).toInt()
+            // 按墨迹中心定位：直线左右各让半个墨迹宽度，不依赖 advance 宽度
+            val dotLeft = (centerX - dotInkCenterX).toInt()
             val level = if (phase == null) 0.0 else karaokeDotLevel(phase, dot)
             // 常暗基线 0.42，随进度点亮到 1.0
             val alpha = (0.42 + 0.58 * level) * opacity
             rows += Row(".", font, dotLeft, geo.baseline, dotW, alpha, null, 0.0, 0.0, transform, 1.0)
-            // 刚点亮的一瞬间给一点微光 + 上浮回落的弹跳（低性能模式直接跳过）
+            // 刚点亮的一瞬间给一点微光（低性能模式跳过）。
+            // 只做亮度渐变、不做位移：整数像素的上浮回落看起来就是抖动。
             if (phase != null && !s.lowPerformance) {
                 val since = phase - (dot + 1) / 3.0
                 if (since in 0.0..haloWindow) {
                     val k = (since / haloWindow).coerceIn(0.0, 1.0)
-                    if (haloFontSrc !== font) {
-                        haloFontSrc = font
-                        haloFontCached = font.deriveFont(font.size * 1.8f)
-                    }
-                    val haloFont = haloFontCached!!
-                    val haloX = (centerX - dotW / 2.0).toInt()
-                    val bounce = (3.0 * (1.0 - k)).toInt()
+                    val haloFont = haloFontCached ?: font.deriveFont(font.size * 1.8f)
+                    val haloX = (centerX - haloInkCenterX).toInt()
+                    // 竖直方向对齐墨迹中心（放大字号后基线相同会整体偏上）
+                    val haloBaseline =
+                        (geo.baseline + (dotInkCenterY - haloInkCenterY)).toInt()
                     rows += Row(
-                        ".", haloFont, haloX, geo.baseline - bounce, dotW,
+                        ".", haloFont, haloX, haloBaseline, dotW,
                         0.32 * (1.0 - k) * opacity, null, 0.0, 0.0, transform, 1.0
                     )
                 }
@@ -1797,6 +1842,9 @@ class LyricsPainter {
     /** 罗马音行相对主行字号的比例。 */
     /** 卡拉 OK 点「刚点亮」的微光窗口（占尾部进度的比例）。 */
     private val haloWindow = 0.10
+
+    /** 相位小幅回退的容忍值（≈ 一行尾部进度的 8%）。 */
+    private val PHASE_JITTER_TOLERANCE = 0.08
 
     /** 封面取色过渡时长（毫秒）。 */
     private val accentTweenMs = 420.0
