@@ -423,14 +423,19 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         // 已经是整数的数字值不动：写回会再触发监听，形成死循环。
         val raw = key.helper.get(key.key, Float.NaN)
         if (!raw.isNaN()) {
-            val snapped = snapValue(raw, key.range) ?: return false
+            val normalized = normalizeSliderValue(raw, key.range)
+            if (normalized != raw) {
+                Diag.mark("cfg.fraction", key.key + "=" + raw + " -> " + normalized)
+            }
+            val snapped = snapValue(normalized, key.range) ?: return false
             writeNumber(key.helper, key.key, snapped)
             return true
         }
         // 字符串形态：1.5.18 控件时期存过的旧值，转回数字（滑块只认数字）
         val text = key.helper.get(key.key, "")
         val parsed = text?.toFloatOrNull() ?: return false
-        val snapped = snapValue(parsed, key.range) ?: kotlin.math.round(parsed).toInt()
+        val normalized = normalizeSliderValue(parsed, key.range)
+        val snapped = snapValue(normalized, key.range) ?: kotlin.math.round(normalized).toInt()
         writeNumber(key.helper, key.key, snapped)
         return true
     }
@@ -444,12 +449,14 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
      */
     /** 数值读取容错：字符串与数字两种存法都认（读取必须带类型默认值）。 */
     private fun readNum(helper: ConfigHelper, key: String, default: Float): Float {
+        val range = NUMERIC_KEYS.firstOrNull { it.first == key }?.second
         val text = helper.get(key, "")
         val parsed = text?.toFloatOrNull()
         if (parsed != null) {
-            return parsed
+            return range?.let { normalizeSliderValue(parsed, it) } ?: parsed
         }
-        return helper.get(key, default)
+        val value = helper.get(key, default)
+        return range?.let { normalizeSliderValue(value, it) } ?: value
     }
 
     private fun writeNumber(helper: ConfigHelper, key: String, value: Int) {
@@ -764,10 +771,12 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         val text = helper.get(key, "")
         val parsed = text?.toFloatOrNull()
         if (parsed != null) {
-            return kotlin.math.round(parsed).toInt().coerceIn(range)
+            val normalized = normalizeSliderValue(parsed, range)
+            return kotlin.math.round(normalized).toInt().coerceIn(range)
         }
         val value = helper.get(key, default.toFloat())
-        return kotlin.math.round(value).toInt().coerceIn(range)
+        val normalized = normalizeSliderValue(value, range)
+        return kotlin.math.round(normalized).toInt().coerceIn(range)
     }
 
     private inline fun <reified T : Enum<T>> enumOf(value: String, fallback: T): T =
@@ -861,6 +870,22 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
          * 宿主的 seekbar 是连续浮点，拖一下就留下一串没意义的小数。
          * 直接原样落盘，设置页就会显示 13.025173 这样的浮点垃圾。
          */
+        /**
+         * 规整滑块值。
+         *
+         * 宿主某些情况下会把滑块写成 **0..1 的归一化分数**（实测封面圆角被写成
+         * `0.85999817`，对应的应该是 43%）。这里把 `(0, 1)` 之间、且范围上限 >= 10
+         * 的值按比例换算回真实刻度，其余原样返回（只夹范围）。
+         */
+        internal fun normalizeSliderValue(raw: Float, range: IntRange): Float {
+            val value = if (raw > 0f && raw < 1f && range.last >= 10) {
+                raw * range.last
+            } else {
+                raw
+            }
+            return value.coerceIn(range.first.toFloat(), range.last.toFloat())
+        }
+
         internal fun snapValue(raw: Float, range: IntRange): Int? {
             val snapped = kotlin.math.round(raw).toInt()
                 .coerceIn(range)
