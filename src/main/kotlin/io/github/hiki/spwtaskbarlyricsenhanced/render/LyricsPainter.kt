@@ -216,6 +216,8 @@ class LyricsPainter {
 
     // 截断行扫描比例的单调化状态（按行起始时间 key），以及用于识别「拖回进度」的位置
     private val scanClampState = HashMap<Long, Double>()
+    private val scanEaseState = HashMap<Long, Double>()
+    private var scanEaseNanos = 0L
     private var lastScanPositionMs = Long.MIN_VALUE
 
     /**
@@ -868,12 +870,15 @@ class LyricsPainter {
                 val raw = ellipsisAdjustedFraction(it, frame.mainText.length, geo.text.length)
                 // 数据源切换可能让值往回跳：按行单调化，只前进不后退
                 val key = frame.lineStartMs
-                if (frame.positionMs < lastScanPositionMs - 80L) scanClampState.clear()
+                if (frame.positionMs < lastScanPositionMs - 80L) {
+                    scanClampState.clear()
+                    scanEaseState.clear()
+                }
                 lastScanPositionMs = frame.positionMs
                 val clamped = clampEllipsisVisibleFraction(scanClampState[key], raw)
                 if (scanClampState.size > 8) scanClampState.clear()
                 scanClampState[key] = clamped
-                clamped
+                easedScanFraction(key, clamped, System.nanoTime())
             }
         } else {
             scanFraction
@@ -1197,6 +1202,38 @@ class LyricsPainter {
      * 一小段再重新前进——视觉上就是高亮边缘抽搐。这里按行缓存已到过的最大值：
      * 数据源切换只允许前进，不允许回退。
      */
+    /**
+     * 截断行的实际绘制比例做**时间平滑**。
+     *
+     * 字级进度与行内时间两种来源切换、以及字级单元本身的量子化，都会让原始比例
+     * 出现台阶；直接画出来就是高亮"闪现"。这里用 ~70ms 时间常数做指数追赶，
+     * 同时保持单调（行内不后退），看起来是连续滑过去的。
+     */
+    private fun easedScanFraction(key: Long, raw: Double, nowNanos: Long): Double {
+        val target = raw.coerceIn(0.0, 1.0)
+        // 行尾直接收满：避免指数追赶永远差一点，看起来"没唱完"
+        if (target >= 0.999) {
+            scanEaseState[key] = 1.0
+            return 1.0
+        }
+        val previous = scanEaseState[key]
+        if (previous == null) {
+            scanEaseState[key] = target
+            return target
+        }
+        val dtMs = if (scanEaseNanos == 0L) {
+            16.0
+        } else {
+            ((nowNanos - scanEaseNanos) / 1_000_000.0).coerceIn(0.0, 100.0)
+        }
+        scanEaseNanos = nowNanos
+        val k = 1.0 - kotlin.math.exp(-dtMs / SCAN_EASE_TAU_MS)
+        val next = previous + (maxOf(previous, target) - previous) * k
+        if (scanEaseState.size > 8) scanEaseState.clear()
+        scanEaseState[key] = next
+        return next
+    }
+
     internal fun clampEllipsisVisibleFraction(previous: Double?, raw: Double): Double {
         val r = raw.coerceIn(0.0, 1.0)
         val p = previous ?: return r
@@ -1248,9 +1285,12 @@ class LyricsPainter {
                     // 竖直方向对齐墨迹中心（放大字号后基线相同会整体偏上）
                     val haloBaseline =
                         (geo.baseline + (dotInkCenterY - haloInkCenterY)).toInt()
+                    // 三角包络：先淡入再淡出。原来从 0.32 直接开始衰减，点亮瞬间
+                    // 会"啪"地闪一下，这正是看起来不够顺滑的来源。
+                    val envelope = kotlin.math.sin(Math.PI * k)
                     rows += Row(
                         ".", haloFont, haloX, haloBaseline, dotW,
-                        0.32 * (1.0 - k) * opacity, null, 0.0, 0.0, transform, 1.0
+                        0.26 * envelope * opacity, null, 0.0, 0.0, transform, 1.0
                     )
                 }
             }
@@ -1898,6 +1938,9 @@ class LyricsPainter {
     /** 罗马音行相对主行字号的比例。 */
     /** 卡拉 OK 点「刚点亮」的微光窗口（占尾部进度的比例）。 */
     private val haloWindow = 0.10
+
+    /** 截断行高亮的时间平滑常数（毫秒）。 */
+    private val SCAN_EASE_TAU_MS = 70.0
 
 
     /** 封面取色过渡时长（毫秒）。 */
