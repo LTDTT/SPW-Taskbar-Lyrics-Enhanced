@@ -303,11 +303,11 @@ data class RenderSettings(
     /** 水平拖动多少像素才算手势。 */
     val gestureThresholdPx: Int = 60,
 
-    /** 向右滑执行的动作。 */
-    val swipeRight: ClickAction = ClickAction.NEXT,
+    /** 向右滑执行的动作（默认上一首：内容跟着手指往右滑出）。 */
+    val swipeRight: ClickAction = ClickAction.PREVIOUS,
 
-    /** 向左滑执行的动作。 */
-    val swipeLeft: ClickAction = ClickAction.PREVIOUS,
+    /** 向左滑执行的动作（默认下一首：内容跟着手指往左滑出）。 */
+    val swipeLeft: ClickAction = ClickAction.NEXT,
 
     /** 点击封面时执行的动作（none = 不响应，窗口保持点击穿透）。 */
     val clickCover: ClickAction = ClickAction.NONE,

@@ -279,10 +279,10 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             general, KEY_GESTURE_THRESHOLD, 60, MIN_GESTURE_THRESHOLD..MAX_GESTURE_THRESHOLD
         ),
         swipeRight = enumOf(
-            general.get(KEY_SWIPE_RIGHT, "next").replace('-', '_'), ClickAction.NEXT
+            general.get(KEY_SWIPE_RIGHT, "previous").replace('-', '_'), ClickAction.PREVIOUS
         ),
         swipeLeft = enumOf(
-            general.get(KEY_SWIPE_LEFT, "previous").replace('-', '_'), ClickAction.PREVIOUS
+            general.get(KEY_SWIPE_LEFT, "next").replace('-', '_'), ClickAction.NEXT
         ),
         clickCover = enumOf(general.get(KEY_CLICK_COVER, "none").replace('-', '_'), ClickAction.NONE),
         clickText = enumOf(general.get(KEY_CLICK_TEXT, "none").replace('-', '_'), ClickAction.NONE),
@@ -799,8 +799,8 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             KEY_CLICK_ENABLED to true,
             KEY_GESTURE_ENABLED to false,
             KEY_GESTURE_THRESHOLD to 60,
-            KEY_SWIPE_RIGHT to "next",
-            KEY_SWIPE_LEFT to "previous",
+            KEY_SWIPE_RIGHT to "previous",
+            KEY_SWIPE_LEFT to "next",
             KEY_CLICK_COVER to "none",
             KEY_CLICK_TEXT to "none",
             KEY_CLICK_VIZ to "none",

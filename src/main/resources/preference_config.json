@@ -103,7 +103,7 @@
           "type": "switch",
           "key": "general.gestureEnabled",
           "title": "启用手势切换",
-          "summary": "在歌词区域按住左键左右拖动：向右滑下一首、向左滑上一首（方向可改），带推屏动画；开启后短按歌词默认为暂停 / 继续（不受点击开关影响）",
+          "summary": "在歌词区域按住左键左右拖动：向右滑上一首、向左滑下一首（方向可改），带推屏动画；开启后短按歌词默认为暂停 / 继续（不受点击开关影响）",
           "default_value": false
         },
         {
@@ -119,8 +119,8 @@
           "type": "list",
           "key": "general.swipeRight",
           "title": "向右滑",
-          "summary": "向右拖动执行什么操作",
-          "default_value": "next",
+          "summary": "向右拖动执行什么操作（默认上一首）",
+          "default_value": "previous",
           "entries": [
             "不响应",
             "下一首",
@@ -138,8 +138,8 @@
           "type": "list",
           "key": "general.swipeLeft",
           "title": "向左滑",
-          "summary": "向左拖动执行什么操作",
-          "default_value": "previous",
+          "summary": "向左拖动执行什么操作（默认下一首）",
+          "default_value": "next",
           "entries": [
             "不响应",
             "下一首",

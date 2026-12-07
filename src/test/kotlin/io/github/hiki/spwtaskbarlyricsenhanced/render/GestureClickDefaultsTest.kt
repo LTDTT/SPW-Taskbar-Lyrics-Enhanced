@@ -63,6 +63,13 @@ class GestureClickDefaultsTest {
     }
 
     @Test
+    fun `default swipe directions follow the finger`() {
+        val s = RenderSettings()
+        assertEquals(ClickAction.PREVIOUS, s.swipeRight, "向右滑默认上一首")
+        assertEquals(ClickAction.NEXT, s.swipeLeft, "向左滑默认下一首")
+    }
+
+    @Test
     fun `cover and viz clicks follow the click switch`() {
         val on = RenderSettings(
             clickEnabled = true,
