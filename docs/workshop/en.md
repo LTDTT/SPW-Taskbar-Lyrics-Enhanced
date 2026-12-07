@@ -76,13 +76,11 @@ No. There are no network requests; lyrics, covers and spectrum are processed loc
 
 [hr][/hr]
 
-[b]Recent changes (1.14.1)[/b]
+[b]Recent changes (1.14.2)[/b]
 [list]
-[*] Fixed the gesture push animation overlapping the normal song-switch animation (uncoordinated cover / lyrics)
-[*] Built-in MiSans VF default font; clicks and swipes control playback
-[*] Config files carry a version number and clean up stale keys after upgrades
-[*] Fixed "settings changed but nothing happens", cover radius issues and accidental gestures
-[*] Smoother push and ellipsis animations
+[*] Fixed taps on the taskbar area pausing or skipping tracks while a fullscreen game or video is open
+[*] Idle click polling reduced to 20 ms and fullscreen detection cached for 250 ms, lowering background cost
+[*] Since 1.14.1: fixed gesture push overlapping the normal song-switch animation; built-in MiSans VF default font
 [/list]
 
 [hr][/hr]

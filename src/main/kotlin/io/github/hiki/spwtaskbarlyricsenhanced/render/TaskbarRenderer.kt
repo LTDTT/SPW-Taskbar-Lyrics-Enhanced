@@ -1313,6 +1313,11 @@ private class TaskbarPane(
             gesture.prime(Win32.leftButtonDown())
             var s = effective(settingsProvider())
             var tick = 0
+            // 全屏遮挡检测缓存（光标不动时复用，见循环内说明）
+            var fullscreenCovers = false
+            var fullscreenX = Int.MIN_VALUE
+            var fullscreenY = Int.MIN_VALUE
+            var fullscreenCheckedAt = 0L
             while (active(gen) && win.isAlive()) {
                 // 设置快照每 ~80ms 刷一次就够；副屏窗格的 effective() 会拷贝对象，
                 // 125Hz 地拷没必要。
@@ -1343,11 +1348,24 @@ private class TaskbarPane(
                 // 点击/手势只在「歌词窗口真的显示在屏幕上、且光标就在窗口内」时处理：
                 // · 任务栏自动缩回 / 被全屏窗口盖住时，窗口坐标是旧的或根本不可点；
                 // · 以前只比对旧的 screenX/screenY，全屏时点屏幕边缘会误触发。
+                val down = Win32.leftButtonDown()
                 val cursor = Win32.cursorPos()
                 val live = runCatching { Win32.rectOf(win.handle()) }.getOrNull()
                 val overWindow = cursor != null && live != null && Win32.pointIn(live, cursor.x, cursor.y)
-                val blockedByFullscreen = cursor != null &&
-                    Win32.coveredByFullscreenForeground(cursor.x, cursor.y)
+                // 全屏检测要枚举前台窗口 + 显示器信息（4 个系统调用）：光标不动时
+                // 250ms 内直接复用结果，别在空闲时白跑。
+                val nowMs = System.currentTimeMillis()
+                if (cursor != null &&
+                    (nowMs - fullscreenCheckedAt >= 250L ||
+                        kotlin.math.abs(cursor.x - fullscreenX) > 16 ||
+                        kotlin.math.abs(cursor.y - fullscreenY) > 16)
+                ) {
+                    fullscreenCovers = Win32.coveredByFullscreenForeground(cursor.x, cursor.y)
+                    fullscreenX = cursor.x
+                    fullscreenY = cursor.y
+                    fullscreenCheckedAt = nowMs
+                }
+                val blockedByFullscreen = cursor != null && fullscreenCovers
                 if (pointerBlocked(win.isShown(), overWindow, blockedByFullscreen)) {
                     when {
                         blockedByFullscreen -> Diag.count("pointer.blocked.fullscreen")
@@ -1364,7 +1382,7 @@ private class TaskbarPane(
                 val regionNow = painter.lastHitRegions()?.regionAt(localX, localY)
                 val event = if (localX != null && localY != null) {
                     gesture.onPoll(
-                        System.currentTimeMillis(), Win32.leftButtonDown(),
+                        nowMs, down,
                         localX, localY, regionNow, clickActive, gestureActive
                     )
                 } else {
@@ -1395,7 +1413,9 @@ private class TaskbarPane(
                     }
                     null -> Unit
                 }
-                Thread.sleep(10L)
+                // 按键没按下时降一半轮询频率：点击仍然够灵敏（一次点击通常 80ms+），
+                // 但空闲时少一半系统调用；按下期间保持 10ms 以保证手势跟手。
+                Thread.sleep(if (down) 10L else 20L)
             }
         }
         thread.isDaemon = true
