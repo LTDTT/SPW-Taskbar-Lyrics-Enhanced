@@ -362,8 +362,8 @@
           "type": "edittext",
           "key": "typography.fontFamily",
           "title": "字体",
-          "summary": "留空使用默认回退链（思源黑体 → 微软雅黑）",
-          "default_value": "Source Han Sans SC"
+          "summary": "默认使用插件内置的 MiSans VF（插件针对该字体调校，未做任何修改）；也可输入系统字体名替换，但自定义字体不保证观感与默认字体一致",
+          "default_value": "MiSans VF"
         },
         {
           "type": "seekbar",

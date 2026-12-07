@@ -1,0 +1,86 @@
+package io.github.hiki.spwtaskbarlyricsenhanced.render
+
+import java.awt.Font
+
+/**
+ * 插件内置的 MiSans VF（可变字体）。
+ *
+ * ## 为什么内置
+ *
+ * 插件的排版参数（字号档位、行高、字重、描边补偿、逐字扫描的墨迹宽度）都是按
+ * MiSans VF 调校的；用系统里随意一种字体，观感会和设计不一致。内置后默认就是
+ * 设计时的字体，换机器、没装字体也不会变。
+ *
+ * ## 许可
+ *
+ * MiSans 采用小米的《MiSans 字体知识产权许可协议》：允许**嵌入式使用**
+ * （官方 FAQ：「是否可以用作嵌入式字体？可以。但您应在软件中特别注明使用了
+ * MiSans 字体。」），禁止单独再分发字体文件。本插件把字体文件打在插件包内
+ * 作为嵌入式资源，并在 `THIRD-PARTY-NOTICES.md`、README 与设置说明中注明
+ * 使用了 MiSans；字体文件未做任何修改。
+ *
+ * 可变字体在 Java2D 里按默认实例（Regular）使用；`deriveFont(Font.BOLD)`
+ * 会得到加粗实例。
+ */
+object EmbeddedFont {
+
+    private const val RESOURCE = "/fonts/MiSansVF.ttf"
+
+    /** 设置里代表「内置 MiSans VF」的名字。 */
+    const val FAMILY = "MiSans VF"
+
+    @Volatile
+    private var base: Font? = null
+
+    @Volatile
+    private var loadFailed = false
+
+    /** 是不是内置字体请求（空字符串、内置名、大小写/空格变体都算）。 */
+    fun isEmbedded(family: String): Boolean {
+        val first = family.split(',').firstOrNull()?.trim()?.trim('"', '\'') ?: ""
+        return first.isEmpty() ||
+            first.equals(FAMILY, ignoreCase = true) ||
+            first.equals("MiSans", ignoreCase = true) ||
+            first.equals("MiSansVF", ignoreCase = true) ||
+            first.equals("MiSans VF", ignoreCase = true)
+    }
+
+    /** 供测试/诊断：字体是否成功加载。 */
+    val loaded: Boolean
+        get() = load() != null
+
+    /** 实际家族名（加载失败时为回退名）。 */
+    val familyName: String
+        get() = load()?.family ?: Font.SANS_SERIF
+
+    fun derive(sizePx: Float, bold: Boolean): Font {
+        val b = load()
+        if (b == null) {
+            return Font(Font.SANS_SERIF, if (bold) Font.BOLD else Font.PLAIN, sizePx.toInt())
+        }
+        return b.deriveFont(if (bold) Font.BOLD else Font.PLAIN, sizePx)
+    }
+
+    /** 提前加载（20MB 字体解析一次要一点时间，别卡在第一帧中间）。 */
+    fun preload() {
+        load()
+    }
+
+    private fun load(): Font? {
+        base?.let { return it }
+        if (loadFailed) return null
+        synchronized(this) {
+            base?.let { return it }
+            if (loadFailed) return null
+            base = runCatching {
+                EmbeddedFont::class.java.getResourceAsStream(RESOURCE)?.use { stream ->
+                    Font.createFont(Font.TRUETYPE_FONT, stream)
+                }
+            }.getOrNull()
+            if (base == null) {
+                loadFailed = true
+            }
+            return base
+        }
+    }
+}

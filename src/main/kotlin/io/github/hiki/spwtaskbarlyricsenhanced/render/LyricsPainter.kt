@@ -1967,6 +1967,10 @@ class LyricsPainter {
 
     private fun font(family: String, size: Double, bold: Boolean): Font {
         val px = size.coerceIn(6.0, 200.0).toFloat()
+        // 内置 MiSans VF：不走系统字体查找（用户没装也能用，且和调校时完全一致）
+        if (EmbeddedFont.isEmbedded(family)) {
+            return EmbeddedFont.derive(px, bold)
+        }
         val base = baseFont(family, bold)
         val key = FontKey(base.fontName, px, bold)
         return fontCache.getOrPut(key) { base.deriveFont(px) }
@@ -2289,6 +2293,9 @@ class LyricsPainter {
                 return
             }
             preloaded = true
+            if (EmbeddedFont.isEmbedded(s.fontFamily)) {
+                EmbeddedFont.preload()
+            }
             val frame = LyricsFrame(
                 mainText = PRELOAD_TEXT,
                 secondText = null,

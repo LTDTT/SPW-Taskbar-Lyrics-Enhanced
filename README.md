@@ -81,6 +81,14 @@
 - 外接显示器的任务栏同样显示歌词；开关、位置、微调独立设置并持久化
 - 热插拔自动识别，跟随播放器所在屏
 
+### 🔤 内置 MiSans VF
+
+- **默认字体就是 MiSans VF**：字体文件内置于插件（嵌入式使用，未修改），
+  换机器、没装字体也保持一致；排版参数（字重、行高、描边、逐字墨迹）都按它调校
+- **仍可自定义字体**：设置里输入任意系统字体名即可替换，但**自定义字体不保证观感与默认一致**
+- 字体由小米提供，本软件使用了 MiSans 字体（[hyperos.mi.com/font](https://hyperos.mi.com/font)）；
+  许可说明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+
 ### 🧩 配置体系
 - **十三组 59 项设置（98 个控件）**，按「启动 / 点击与手势 / 来源 / 窗口 / 动画 / 字体 / 字幕 / 背景 / 颜色 / 封面 / 频谱 / 副屏 / 工具」细分；滑块旁可直接输入精确数值
 - **设置搜索窗**：关键词即时过滤，直达目标项
@@ -251,7 +259,7 @@ VizBars（渐变柱身 + 峰值帽 + 可选辉光）
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **363 项测试**：歌词解析（LRC / YRC / 双语配对 / BOM 与容错编码）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、布局与度量、缓存三态、
+- **368 项测试**：歌词解析（LRC / YRC / 双语配对 / BOM 与容错编码）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、布局与度量、缓存三态、
   色调映射、频谱聚合、配置往返与**契约测试**、副屏持久化、**渲染结构不变量**等
 - GitHub Actions 每次 push / PR 自动构建打包
 

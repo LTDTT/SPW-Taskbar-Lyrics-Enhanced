@@ -61,6 +61,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## MiSans / MiSans VF（内置默认字体）
+
+- 项目：https://hyperos.mi.com/font
+- 版权：MiSans 字体由小米科技有限责任公司（Xiaomi）提供并保留所有权利。
+- 用途：本插件**嵌入式使用** MiSans VF 作为默认显示字体
+  （`src/main/resources/fonts/MiSansVF.ttf`，字体文件未做任何修改）。
+- 许可：根据《MiSans 字体知识产权许可协议》与官方 FAQ，MiSans 可免费商用并允许
+  **嵌入式使用**，需在软件中特别注明使用了 MiSans 字体；不得单独再分发或改编字体文件。
+  本插件在此注明：**本软件使用了 MiSans 字体**。
+- 说明：插件的排版参数按 MiSans VF 调校，自定义字体的观感不保证与默认字体一致。
+- 官方 FAQ 原文：「是否可以用作嵌入式字体？可以。但您应在软件中特别注明使用了 MiSans 字体。」
+
 ## JNA
 
 - 项目：https://github.com/java-native-access/jna

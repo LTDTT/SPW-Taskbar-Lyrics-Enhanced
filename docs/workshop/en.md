@@ -51,6 +51,7 @@ Salt Player's lyrics, right on the taskbar. No window switching — just glance 
 [*] Twelve groups, 51 settings (90 controls) — startup / lyrics source / window / animation / font / subtitles / background / color / cover / visualizer / second display / tools
 [*] Settings search: results are editable right in the window
 [*] Export / import a settings backup — restore on another machine in one click
+[*] Built-in MiSans VF is the default font (tuned for it; custom fonts may look different)
 [*] Font, colors, position and size adjustable on screen, exact values typable next to every slider
 [*] Click the cover / lyrics / visualizer to pause, go back or skip
 [*] Drag left/right on the lyrics band to change track, with a push animation (clicks pause by default while gestures are on)

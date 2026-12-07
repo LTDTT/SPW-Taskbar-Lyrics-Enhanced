@@ -404,7 +404,7 @@ data class RenderSettings(
          * 默认字体。原版 TaskbarLyrics 打包并默认使用「Source Han Sans SC」（思源黑体）。
          * 本机若装有同名或同族字体就直接用，否则 `LyricsPainter` 会按候选顺序回退。
          */
-        const val DEFAULT_FONT_FAMILY = "Source Han Sans SC"
+        const val DEFAULT_FONT_FAMILY = "MiSans VF"
     }
 }
 
