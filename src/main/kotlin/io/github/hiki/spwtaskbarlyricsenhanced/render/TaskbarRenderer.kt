@@ -565,6 +565,9 @@ private class TaskbarPane(
                                 pushPhase = PushPhase.PUSH
                                 pushStartedNanos = nowNanos
                                 transition = null
+                                // 推屏自己做换歌过渡：清掉封面对比淡化、取色过渡、
+                                // 背景收缩平滑，否则两套"换歌"动画会叠在一起
+                                painter.clearSongChangeAnimations()
                                 // 甩动用的临时图不再需要，及时释放
                                 pushTemp = null
                             }
@@ -613,13 +616,25 @@ private class TaskbarPane(
                                     pushPhase = PushPhase.IDLE
                                 }
                             } else {
-                                painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
                                 if (pushPhase == PushPhase.NUDGE) {
+                                    // 甩动阶段（推屏还没开始）：如果 buildFrame 已经切到新歌，
+                                    // 继续画旧歌快照——否则新歌会提前"跳"出来，再被推屏盖回去。
+                                    val sameSong = pushOldSongKey != null &&
+                                        frame.coverKey == pushOldSongKey
+                                    if (sameSong) {
+                                        painter.paint(
+                                            canvas, frame, current, dpiScale, active, fadeDy
+                                        )
+                                    } else {
+                                        paintSnapshot(canvas)
+                                    }
                                     val t = ((nowNanos - pushStartedNanos) / 1_000_000.0)
                                         .coerceIn(0.0, NUDGE_MS)
                                     val offset = (pushDir * NUDGE_RATIO * canvas.width *
                                         kotlin.math.sin(Math.PI * t / NUDGE_MS)).roundToInt()
                                     applyNudge(canvas, offset)
+                                } else {
+                                    painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
                                 }
                             }
                         } else {
@@ -1168,6 +1183,20 @@ private class TaskbarPane(
         try {
             g.composite = AlphaComposite.Src
             g.drawImage(canvas, 0, 0, null)
+        } finally {
+            g.dispose()
+        }
+    }
+
+    /** 把捏好的旧画面快照画回画布（甩动阶段保持旧歌，不提前露新歌）。 */
+    private fun paintSnapshot(canvas: BufferedImage) {
+        clearFrame(canvas)
+        val old = pushOldImage ?: return
+        if (old.width != canvas.width || old.height != canvas.height) return
+        val g = canvas.createGraphics()
+        try {
+            g.composite = AlphaComposite.Src
+            g.drawImage(old, 0, 0, null)
         } finally {
             g.dispose()
         }

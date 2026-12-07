@@ -231,6 +231,23 @@ class LyricsPainter {
 
     fun hasPendingAnimation(): Boolean = pendingAnimation
 
+    /**
+     * 手势推屏开始时调用：把「换歌类」内部动画直接归零。
+     *
+     * 推屏本身已经在做旧内容滑出/新内容滑入；如果再叠加封面交叉淡化、
+     * 背景收缩平滑、封面取色过渡，画面上会同时出现两套"换歌"动作——
+     * 旧封面在滑出、新内容里还在从旧封面慢慢淡化过来，看起来就是
+     * 两首歌的封面和歌词不协调。
+     */
+    fun clearSongChangeAnimations() {
+        coverCrossfade.reset()
+        shrinkReady = false
+        accentFrom = null
+        accentTweenTarget = null
+        accentStartNanos = 0L
+        pendingAnimation = false
+    }
+
     /** 上一帧各区域的位置（窗口点击命中用）；没画过则为 null。 */
     @Volatile
     private var hitRegions: HitRegions? = null
@@ -487,7 +504,10 @@ class LyricsPainter {
                 } else {
                     val prevAlpha = if (fade.current != null) 1f else (1f - fade.mix)
                     fade.previous?.let { drawCover(g, it, cx, cy, size, prevAlpha) }
-                    fade.current?.let { drawCover(g, it, cx, cy, size, fade.mix) }
+                    // 没有旧图可淡出时（首次出现 / 推屏开始前 reset 过），直接画满：
+                    // 不存在"从透明淡入"的对象，按 mix 画会让封面先消失 250ms。
+                    val currentAlpha = if (fade.previous == null) 1f else fade.mix
+                    fade.current?.let { drawCover(g, it, cx, cy, size, currentAlpha) }
                 }
             }
             if (vizOn && s.vizSlot == VizSlot.COVER_TEXT && textRight - textLeft > vizW + vizGap * 2) {
