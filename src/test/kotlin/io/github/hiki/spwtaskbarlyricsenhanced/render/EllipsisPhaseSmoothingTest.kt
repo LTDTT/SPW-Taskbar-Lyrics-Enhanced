@@ -4,7 +4,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * 省略号尾部进度的抖动抑制：小幅回退保持，明显回退接受。
+ * 省略号相位在行内只前进：位置时钟重同步造成的回退会被吃掉。
+ * 真正的拖回进度由调用方（位置回退检测）清空状态。
  */
 class EllipsisPhaseSmoothingTest {
 
@@ -26,8 +27,9 @@ class EllipsisPhaseSmoothingTest {
     }
 
     @Test
-    fun `large backward jump is accepted`() {
-        assertEquals(0.10, painter.smoothEllipsisPhase(0.50, 0.10), 1e-9)
+    fun `clock resync backward jump is suppressed too`() {
+        // 位置时钟重同步可能回退较多；行内一律不后退
+        assertEquals(0.50, painter.smoothEllipsisPhase(0.50, 0.10), 1e-9)
     }
 
     @Test

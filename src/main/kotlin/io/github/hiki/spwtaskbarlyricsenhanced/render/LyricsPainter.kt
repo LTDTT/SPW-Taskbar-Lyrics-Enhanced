@@ -209,6 +209,14 @@ class LyricsPainter {
     // 往回跳一小段，看起来就是省略号的点忽明忽暗（抽搐）。明显回退（拖动进度条）
     // 仍然接受新值。
     private val ellipsisPhaseState = HashMap<String, Double>()
+    // 羽化带图层复用：宽高只在字号/DPI 变化时变，没必要每帧新建
+    private var bandLayer: BufferedImage? = null
+    private var bandGraphics: Graphics2D? = null
+    private var lastPhasePositionMs = Long.MIN_VALUE
+
+    // 截断行扫描比例的单调化状态（按行起始时间 key），以及用于识别「拖回进度」的位置
+    private val scanClampState = HashMap<Long, Double>()
+    private var lastScanPositionMs = Long.MIN_VALUE
 
     /**
      * 是否有尚未收敛的内在动画（背景收缩平滑、取色过渡、封面交叉淡化）。
@@ -850,21 +858,35 @@ class LyricsPainter {
         // （单字时长上限把单元压在行前半段），此时 scanFraction 已经到 1，而实际
         // 还唱到句子中间——表现就是"手动跳到长句时高亮对不上"。
         // 所以：字级数据还没耗尽时用它，已经耗尽（或没有）就退回按行内时间摊。
+        // 主行实际画出来的文字去掉了结尾的「…」，扫描宽度也必须用**扣除后**的宽度：
+        // 否则高亮边界会按含省略号的宽度算，末尾多亮一截，看起来偏到右边。
+        val ellipsisW = if (geo.ellipsized) ellipsisMetrics(g, font) else 0
+        val drawnWidth = (geo.width - ellipsisW).coerceAtLeast(1)
         val fraction = if (geo.ellipsized) {
             val base = ellipsisScanBase(scanFraction, proportionalFraction(frame))
-            base?.let { ellipsisAdjustedFraction(it, frame.mainText.length, geo.text.length) }
+            base?.let {
+                val raw = ellipsisAdjustedFraction(it, frame.mainText.length, geo.text.length)
+                // 数据源切换可能让值往回跳：按行单调化，只前进不后退
+                val key = frame.lineStartMs
+                if (frame.positionMs < lastScanPositionMs - 80L) scanClampState.clear()
+                lastScanPositionMs = frame.positionMs
+                val clamped = clampEllipsisVisibleFraction(scanClampState[key], raw)
+                if (scanClampState.size > 8) scanClampState.clear()
+                scanClampState[key] = clamped
+                clamped
+            }
         } else {
             scanFraction
         }
         val sungPx = if (fraction == null) {
             0.0
         } else {
-            (fraction * geo.width).coerceIn(0.0, geo.width.toDouble())
+            (fraction * drawnWidth).coerceIn(0.0, drawnWidth.toDouble())
         }
         val feather = minOf(
             WORD_SCAN_FEATHER_EM * s.fontSize * layout,
             sungPx,
-            (geo.width - sungPx)
+            (drawnWidth - sungPx)
         )
         val emph = if (scanFraction != null) longNoteEmphasis(g, frame, font, geo) else null
         // 关键：把结尾的「…」从主行里摘出去。
@@ -876,7 +898,7 @@ class LyricsPainter {
             geo.text
         }
         return Row(
-            drawnText, font, geo.left, geo.baseline, geo.width,
+            drawnText, font, geo.left, geo.baseline, drawnWidth,
             unsung, overlay, sungPx, feather, transform, shadowScale,
             emph?.get(0) ?: -1f, emph?.get(1) ?: -1f, emph?.get(2) ?: 0f
         )
@@ -1107,13 +1129,10 @@ class LyricsPainter {
      */
     internal fun smoothEllipsisPhase(previous: Double?, phase: Double): Double {
         val p = phase.coerceIn(0.0, 1.0)
-        if (previous == null) return p
-        val prev = previous.coerceIn(0.0, 1.0)
-        return when {
-            p >= prev -> p
-            prev - p <= PHASE_JITTER_TOLERANCE -> prev
-            else -> p
-        }
+        val prev = previous?.coerceIn(0.0, 1.0) ?: return p
+        // 行内只允许前进：位置时钟重同步时的回退会让点忽明忽暗。
+        // 真正的「拖回进度」由调用方检测位置回退后清空状态，不靠这里的容忍值。
+        return maxOf(prev, p)
     }
 
     /** 尾部进度：可见部分唱完记 0，这句结束记 1；整行可见时返回 null。 */
@@ -1133,23 +1152,30 @@ class LyricsPainter {
      * 基行里已经画了一个暗淡的「…」；这里只在同一位置叠一层更亮的，两者叠加
      * 就是"省略号被点亮"的效果，不需要改动行绘制管线。
      */
-    private fun ellipsisRows(
-        g: Graphics2D,
-        frame: LyricsFrame,
-        geo: RowGeo,
-        font: Font,
-        s: RenderSettings,
-        transform: AffineTransform?,
-        opacity: Double
-    ): List<Row> {
-        if (!geo.ellipsized) return emptyList()
+    /** 取得「…」总宽与单个点宽（按字体缓存），并返回总宽。 */
+    private fun scanBandLayer(w: Int, h: Int): BufferedImage {
+        val cached = bandLayer
+        if (cached != null && cached.width == w && cached.height == h) return cached
+        bandGraphics?.dispose()
+        val created = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE)
+        bandLayer = created
+        bandGraphics = created.createGraphics()
+        return created
+    }
+
+    private fun scanBandGraphics(layer: BufferedImage): Graphics2D {
+        val cached = bandGraphics
+        if (cached != null) return cached
+        return layer.createGraphics().also { bandGraphics = it }
+    }
+
+    private fun ellipsisMetrics(g: Graphics2D, font: Font): Int {
         if (ellipsisFontSrc !== font) {
             g.font = font
             val fm = g.fontMetrics
             ellipsisFontSrc = font
             ellipsisFullW = fm.stringWidth("…").coerceAtLeast(3)
             ellipsisDotW = fm.stringWidth(".").coerceAtLeast(1)
-            // "." 的视觉包围盒（相对字形原点 / 基线），用于把光晕与点对齐
             val frc = g.fontRenderContext
             val baseInk = font.createGlyphVector(frc, ".").visualBounds
             dotInkCenterX = baseInk.x + baseInk.width / 2.0
@@ -1161,11 +1187,41 @@ class LyricsPainter {
             haloInkCenterX = haloInk.x + haloInk.width / 2.0
             haloInkCenterY = haloInk.y + haloInk.height / 2.0
         }
+        return ellipsisFullW
+    }
+
+    /**
+     * 截断行的行内扫描比例，做**单调化**。
+     *
+     * 字级进度耗尽时会切到行内时间；两者的值可能不一致，切换瞬间高亮会往回跳
+     * 一小段再重新前进——视觉上就是高亮边缘抽搐。这里按行缓存已到过的最大值：
+     * 数据源切换只允许前进，不允许回退。
+     */
+    internal fun clampEllipsisVisibleFraction(previous: Double?, raw: Double): Double {
+        val r = raw.coerceIn(0.0, 1.0)
+        val p = previous ?: return r
+        return maxOf(p, r)
+    }
+
+    private fun ellipsisRows(
+        g: Graphics2D,
+        frame: LyricsFrame,
+        geo: RowGeo,
+        font: Font,
+        s: RenderSettings,
+        transform: AffineTransform?,
+        opacity: Double
+    ): List<Row> {
+        if (!geo.ellipsized) return emptyList()
+        ellipsisMetrics(g, font)
         val ellipsisW = ellipsisFullW
         val dotW = ellipsisDotW
         val left = geo.left + geo.width - ellipsisW
         val rawPhase = ellipsisTailPhase(frame, geo)
         val phase = rawPhase?.let { raw ->
+            // 拖回进度（位置明显倒退）时重置，否则会卡在已亮状态
+            if (frame.positionMs < lastPhasePositionMs - 80L) ellipsisPhaseState.clear()
+            lastPhasePositionMs = frame.positionMs
             val key = frame.lineStartMs.toString() + "|" + frame.mainText
             val smoothed = smoothEllipsisPhase(ellipsisPhaseState[key], raw)
             if (ellipsisPhaseState.size > 8) ellipsisPhaseState.clear()
@@ -1490,8 +1546,8 @@ class LyricsPainter {
         if (!noBand) {
             val bw = bandX1 - bandX0
             if (bw > 0) {
-                val layer = BufferedImage(bw, h, BufferedImage.TYPE_INT_ARGB_PRE)
-                val lg = layer.createGraphics()
+                val layer = scanBandLayer(bw, h)
+                val lg = scanBandGraphics(layer)
                 try {
                     lg.composite = AlphaComposite.Src
                     lg.color = Color(0, 0, 0, 0)
@@ -1510,7 +1566,7 @@ class LyricsPainter {
                     )
                     lg.fillRect(0, 0, bw, h)
                 } finally {
-                    lg.dispose()
+                    // 图形上下文留给下一次复用，不 dispose（图层本身复用）
                 }
                 // 注意：AlphaComposite.SRC_OVER 是 Int 规则码，这里要的是实例
                 g.composite = AlphaComposite.SrcOver
@@ -1843,8 +1899,6 @@ class LyricsPainter {
     /** 卡拉 OK 点「刚点亮」的微光窗口（占尾部进度的比例）。 */
     private val haloWindow = 0.10
 
-    /** 相位小幅回退的容忍值（≈ 一行尾部进度的 8%）。 */
-    private val PHASE_JITTER_TOLERANCE = 0.08
 
     /** 封面取色过渡时长（毫秒）。 */
     private val accentTweenMs = 420.0
