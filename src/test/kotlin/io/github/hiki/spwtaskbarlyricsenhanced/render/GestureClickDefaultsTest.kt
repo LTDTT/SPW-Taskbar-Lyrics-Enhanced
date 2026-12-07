@@ -4,37 +4,76 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * 手势开启时，点击歌词默认是「暂停 / 继续」；用户显式配了别的动作就用配置。
+ * 手势开关与点击开关的组合语义。
+ *
+ * 关键回归：手势开、点击关时，点歌词仍然要能暂停/继续——
+ * 这是手势模式的一部分，不能被点击总开关一起关掉。
  */
 class GestureClickDefaultsTest {
 
     @Test
-    fun `gestures on makes a lyric tap pause`() {
+    fun `gestures on with clicks off still pauses on lyric tap`() {
+        val s = RenderSettings(
+            gestureEnabled = true,
+            clickEnabled = false,
+            clickText = ClickAction.NONE
+        )
+        assertEquals(ClickAction.PLAY_PAUSE, s.effectiveClickText())
+    }
+
+    @Test
+    fun `gestures on with clicks off ignores explicit lyric action`() {
+        val s = RenderSettings(
+            gestureEnabled = true,
+            clickEnabled = false,
+            clickText = ClickAction.NEXT
+        )
+        // 点击总开关关着：显式配置不生效，退回手势默认的暂停
+        assertEquals(ClickAction.PLAY_PAUSE, s.effectiveClickText())
+    }
+
+    @Test
+    fun `gestures on with clicks on honors explicit lyric action`() {
+        val s = RenderSettings(
+            gestureEnabled = true,
+            clickEnabled = true,
+            clickText = ClickAction.NEXT
+        )
+        assertEquals(ClickAction.NEXT, s.effectiveClickText())
+    }
+
+    @Test
+    fun `gestures on makes a lyric tap pause when unset`() {
         val s = RenderSettings(gestureEnabled = true, clickText = ClickAction.NONE)
         assertEquals(ClickAction.PLAY_PAUSE, s.effectiveClickText())
     }
 
     @Test
-    fun `explicit lyric click action wins`() {
-        val s = RenderSettings(gestureEnabled = true, clickText = ClickAction.NEXT)
-        assertEquals(ClickAction.NEXT, s.effectiveClickText())
+    fun `gestures off respects the click switch`() {
+        assertEquals(
+            ClickAction.NONE,
+            RenderSettings(gestureEnabled = false, clickEnabled = false, clickText = ClickAction.NEXT)
+                .effectiveClickText()
+        )
+        assertEquals(
+            ClickAction.NEXT,
+            RenderSettings(gestureEnabled = false, clickEnabled = true, clickText = ClickAction.NEXT)
+                .effectiveClickText()
+        )
     }
 
     @Test
-    fun `gestures off keeps none`() {
-        val s = RenderSettings(gestureEnabled = false, clickText = ClickAction.NONE)
-        assertEquals(ClickAction.NONE, s.effectiveClickText())
-    }
-
-    @Test
-    fun `cover and viz clicks are untouched`() {
-        val s = RenderSettings(
-            gestureEnabled = true,
-            clickText = ClickAction.NONE,
+    fun `cover and viz clicks follow the click switch`() {
+        val on = RenderSettings(
+            clickEnabled = true,
             clickCover = ClickAction.NEXT,
             clickViz = ClickAction.PREVIOUS
         )
-        assertEquals(ClickAction.NEXT, s.clickCover)
-        assertEquals(ClickAction.PREVIOUS, s.clickViz)
+        assertEquals(ClickAction.NEXT, on.effectiveClickCover())
+        assertEquals(ClickAction.PREVIOUS, on.effectiveClickViz())
+
+        val off = on.copy(clickEnabled = false)
+        assertEquals(ClickAction.NONE, off.effectiveClickCover())
+        assertEquals(ClickAction.NONE, off.effectiveClickViz())
     }
 }

@@ -1256,12 +1256,13 @@ private class TaskbarPane(
                 }
                 tick++
                 // 点击与手势并存：短按触发点击，拖动触发手势（由 PointerGesture 区分）。
-                // 手势开启时，点击歌词的默认动作是「暂停 / 继续」。
+                // 手势开启时「点歌词暂停」独立于点击总开关，不会被它关掉。
                 val effectiveTextClick = s.effectiveClickText()
-                val clickActive = s.clickEnabled &&
-                    (s.clickCover != ClickAction.NONE ||
-                        effectiveTextClick != ClickAction.NONE ||
-                        s.clickViz != ClickAction.NONE)
+                val effectiveCoverClick = s.effectiveClickCover()
+                val effectiveVizClick = s.effectiveClickViz()
+                val clickActive = effectiveTextClick != ClickAction.NONE ||
+                    effectiveCoverClick != ClickAction.NONE ||
+                    effectiveVizClick != ClickAction.NONE
                 val gestureActive = s.gestureEnabled &&
                     (s.swipeRight != ClickAction.NONE || s.swipeLeft != ClickAction.NONE)
                 val on = (clickActive || gestureActive) && win.lastWindowAlpha() > 8
@@ -1295,8 +1296,8 @@ private class TaskbarPane(
                         Diag.mark("click", event.region.name)
                         ClickActions.dispatch(
                             when (event.region) {
-                                HitRegion.COVER -> s.clickCover
-                                HitRegion.VIZ -> s.clickViz
+                                HitRegion.COVER -> effectiveCoverClick
+                                HitRegion.VIZ -> effectiveVizClick
                                 HitRegion.TEXT -> effectiveTextClick
                             }
                         )

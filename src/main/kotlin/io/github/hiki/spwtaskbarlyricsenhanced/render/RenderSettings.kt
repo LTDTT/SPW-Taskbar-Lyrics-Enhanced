@@ -339,11 +339,22 @@ data class RenderSettings(
     /**
      * 点击歌词区域实际执行的动作。
      *
-     * 手势开启时，短按歌词默认是「暂停 / 继续」（用户没有单独配置歌词点击动作时），
-     * 这样左右拖动切歌、点一下暂停可以同时使用。
+     * - 手势开启：短按歌词**始终**是「暂停 / 继续」——这是手势模式的一部分，
+     *   不受「启用点击切换」影响（否则开了手势又关点击，就没有点按暂停可用了）；
+     *   若点击开关打开且用户单独配了歌词动作，按配置走。
+     * - 手势关闭：完全由点击总开关控制。
      */
-    fun effectiveClickText(): ClickAction =
-        if (gestureEnabled && clickText == ClickAction.NONE) ClickAction.PLAY_PAUSE else clickText
+    fun effectiveClickText(): ClickAction = when {
+        !gestureEnabled -> if (clickEnabled) clickText else ClickAction.NONE
+        clickEnabled && clickText != ClickAction.NONE -> clickText
+        else -> ClickAction.PLAY_PAUSE
+    }
+
+    /** 点击封面实际执行的动作（受点击总开关控制）。 */
+    fun effectiveClickCover(): ClickAction = if (clickEnabled) clickCover else ClickAction.NONE
+
+    /** 点击频谱实际执行的动作（受点击总开关控制）。 */
+    fun effectiveClickViz(): ClickAction = if (clickEnabled) clickViz else ClickAction.NONE
 
     fun effectiveFrameRate(refreshHz: Int): Int {
         val selected = animationFrameRate.fps(refreshHz)
