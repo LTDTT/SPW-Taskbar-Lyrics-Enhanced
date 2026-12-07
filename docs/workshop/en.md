@@ -97,14 +97,13 @@ No. There are no network requests at all; lyrics, covers and spectrum are proces
 
 [hr][/hr]
 
-[b]━━━ 🆕 Recent changes (1.14.0) ━━━[/b]
+[b]━━━ 🆕 Recent changes (1.14.1) ━━━[/b]
 
 [list]
-[*] Built-in MiSans VF is now the default font (variable font; layout tuned for it)
-[*] Click the cover / lyrics / visualizer to control playback; swipe left/right to change track, with a push animation
-[*] Config files carry a version number and drop keys of removed features after upgrades
-[*] Fixed "settings changed but nothing happens" (static-frame skipping, fractional cover radius, deleted migration markers)
-[*] Fixed gestures firing anywhere on screen; push and ellipsis animations no longer stutter
+[*] Fixed gesture track-change push overlapping the normal song-change animation (uncoordinated cover/lyrics, new song flashing early)
+[*] Built-in MiSans VF default font; click / swipe to control playback with a push animation
+[*] Config versioning with automatic cleanup on upgrade; settings apply instantly
+[*] Gestures only start inside the lyrics area; ellipsis and push animations no longer stutter
 [/list]
 
 [hr][/hr]
