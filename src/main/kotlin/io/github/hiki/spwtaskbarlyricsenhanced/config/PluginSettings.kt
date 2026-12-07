@@ -145,6 +145,17 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         anchor = enumOf(general.get(KEY_ANCHOR, DEFAULT_ANCHOR), TaskbarAnchor.CENTER),
         autoHideWhenNoPlayback = general.get(KEY_AUTO_HIDE, true),
         showNoLyricsHint = general.get(KEY_NO_LYRICS_HINT, true),
+        clickEnabled = general.get(KEY_CLICK_ENABLED, true),
+        gestureEnabled = general.get(KEY_GESTURE_ENABLED, false),
+        gestureThresholdPx = int(
+            general, KEY_GESTURE_THRESHOLD, 60, MIN_GESTURE_THRESHOLD..MAX_GESTURE_THRESHOLD
+        ),
+        swipeRight = enumOf(
+            general.get(KEY_SWIPE_RIGHT, "next").replace('-', '_'), ClickAction.NEXT
+        ),
+        swipeLeft = enumOf(
+            general.get(KEY_SWIPE_LEFT, "previous").replace('-', '_'), ClickAction.PREVIOUS
+        ),
         clickCover = enumOf(general.get(KEY_CLICK_COVER, "none").replace('-', '_'), ClickAction.NONE),
         clickText = enumOf(general.get(KEY_CLICK_TEXT, "none").replace('-', '_'), ClickAction.NONE),
         clickViz = enumOf(general.get(KEY_CLICK_VIZ, "none").replace('-', '_'), ClickAction.NONE),
@@ -484,6 +495,11 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 KEY_ANCHOR to d.anchor.name.lowercase(),
                 KEY_AUTO_HIDE to d.autoHideWhenNoPlayback,
                 KEY_NO_LYRICS_HINT to d.showNoLyricsHint,
+                KEY_CLICK_ENABLED to true,
+                KEY_GESTURE_ENABLED to false,
+                KEY_GESTURE_THRESHOLD to 60,
+                KEY_SWIPE_RIGHT to "next",
+                KEY_SWIPE_LEFT to "previous",
                 KEY_CLICK_COVER to "none",
                 KEY_CLICK_TEXT to "none",
                 KEY_CLICK_VIZ to "none",
@@ -726,6 +742,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
          * `viz.bars` 当年就是这样漏掉的（滑块浮点长期留在盘上，界面显示小数）。
          */
         internal val NUMERIC_KEYS: List<Pair<String, IntRange>> = listOf(
+            KEY_GESTURE_THRESHOLD to (MIN_GESTURE_THRESHOLD..MAX_GESTURE_THRESHOLD),
             KEY_X_OFFSET to (MIN_X_OFFSET..MAX_X_OFFSET),
             KEY_Y_OFFSET to (MIN_Y_OFFSET..MAX_Y_OFFSET),
             KEY_WIDTH_PERCENT to (MIN_WIDTH_PERCENT..MAX_WIDTH_PERCENT),
@@ -761,6 +778,11 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val LEGACY_ANCHOR_WIDEST = "widest"
         private const val KEY_AUTO_HIDE = "general.autoHideWhenNoPlayback"
         private const val KEY_NO_LYRICS_HINT = "general.showNoLyricsHint"
+        private const val KEY_CLICK_ENABLED = "general.clickEnabled"
+        private const val KEY_GESTURE_ENABLED = "general.gestureEnabled"
+        private const val KEY_GESTURE_THRESHOLD = "general.gestureThreshold"
+        private const val KEY_SWIPE_RIGHT = "general.swipeRight"
+        private const val KEY_SWIPE_LEFT = "general.swipeLeft"
         private const val KEY_CLICK_COVER = "general.clickCover"
         private const val KEY_CLICK_TEXT = "general.clickText"
         private const val KEY_CLICK_VIZ = "general.clickViz"
@@ -840,6 +862,8 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val MAX_FIXED_WIDTH = 3840
         private const val MIN_LAYOUT_SCALE = 25
         private const val MAX_LAYOUT_SCALE = 300
+        private const val MIN_GESTURE_THRESHOLD = 20
+        private const val MAX_GESTURE_THRESHOLD = 200
         private const val MIN_FONT_SIZE = 6
         private const val MAX_FONT_SIZE = 96
         private const val MIN_TEXT_GAMMA = 100

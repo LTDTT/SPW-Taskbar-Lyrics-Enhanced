@@ -294,6 +294,21 @@ data class RenderSettings(
     /** 频谱条数量（1..9，CAVA 式可变柱数）。 */
     val vizBars: Int = 4,
 
+    /** 点击切换总开关；手势开启时默认视为关闭（互斥）。 */
+    val clickEnabled: Boolean = true,
+
+    /** 手势切换总开关。 */
+    val gestureEnabled: Boolean = false,
+
+    /** 水平拖动多少像素才算手势。 */
+    val gestureThresholdPx: Int = 60,
+
+    /** 向右滑执行的动作。 */
+    val swipeRight: ClickAction = ClickAction.NEXT,
+
+    /** 向左滑执行的动作。 */
+    val swipeLeft: ClickAction = ClickAction.PREVIOUS,
+
     /** 点击封面时执行的动作（none = 不响应，窗口保持点击穿透）。 */
     val clickCover: ClickAction = ClickAction.NONE,
 

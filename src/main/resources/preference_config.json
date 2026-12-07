@@ -89,9 +89,70 @@
       ]
     },
     {
-      "title": "点击操作",
+      "title": "点击与手势",
       "config": "general.json",
       "preferences": [
+        {
+          "type": "switch",
+          "key": "general.clickEnabled",
+          "title": "启用点击切换",
+          "summary": "关闭后点击封面 / 歌词 / 频谱都不再执行动作（手势开启时默认视为关闭）",
+          "default_value": true
+        },
+        {
+          "type": "switch",
+          "key": "general.gestureEnabled",
+          "title": "启用手势切换",
+          "summary": "在歌词区域按住左键左右拖动：向右滑下一首、向左滑上一首（方向可改），带推屏动画",
+          "default_value": false
+        },
+        {
+          "type": "seekbar",
+          "key": "general.gestureThreshold",
+          "title": "手势触发距离",
+          "summary": "水平拖动超过这个像素才认成手势；太小容易误触，太大拖不动",
+          "default_value": 60,
+          "min": 20,
+          "max": 200
+        },
+        {
+          "type": "list",
+          "key": "general.swipeRight",
+          "title": "向右滑",
+          "summary": "向右拖动执行什么操作",
+          "default_value": "next",
+          "entries": [
+            "不响应",
+            "下一首",
+            "上一首",
+            "暂停 / 继续"
+          ],
+          "entry_values": [
+            "none",
+            "next",
+            "previous",
+            "play-pause"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.swipeLeft",
+          "title": "向左滑",
+          "summary": "向左拖动执行什么操作",
+          "default_value": "previous",
+          "entries": [
+            "不响应",
+            "下一首",
+            "上一首",
+            "暂停 / 继续"
+          ],
+          "entry_values": [
+            "none",
+            "next",
+            "previous",
+            "play-pause"
+          ]
+        },
         {
           "type": "list",
           "key": "general.clickCover",

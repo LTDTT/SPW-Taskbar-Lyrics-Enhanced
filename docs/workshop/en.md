@@ -53,6 +53,7 @@ Salt Player's lyrics, right on the taskbar. No window switching — just glance 
 [*] Export / import a settings backup — restore on another machine in one click
 [*] Font, colors, position and size adjustable on screen, exact values typable next to every slider
 [*] Click the cover / lyrics / visualizer to pause, go back or skip
+[*] Drag left/right on the lyrics band to change track, with a push animation (clicks pause by default while gestures are on)
 [*] Changes apply immediately, no restart
 [/list]
 

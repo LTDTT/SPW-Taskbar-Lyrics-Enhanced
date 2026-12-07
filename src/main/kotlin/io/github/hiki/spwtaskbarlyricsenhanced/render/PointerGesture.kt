@@ -1,0 +1,104 @@
+package io.github.hiki.spwtaskbarlyricsenhanced.render
+
+/** 一次指针操作的结果。 */
+internal sealed interface PointerEvent {
+    /** 原地点击（区域为按下时命中的区域）。 */
+    data class Click(val region: HitRegion) : PointerEvent
+
+    /** 滑动：[direction] +1 = 向右，-1 = 向左。 */
+    data class Swipe(val direction: Int) : PointerEvent
+}
+
+/**
+ * 鼠标点击 / 滑动手势的状态机（纯逻辑，便于测试）。
+ *
+ * 一次**点击**必须满足：按下与松开在同一命中区域、按住 ≤ [maxClickHoldMs]、
+ * 期间没有明显位移。一次**滑动**必须满足：水平位移 ≥ [swipeThresholdPx]、
+ * 水平明显大于垂直（1.5 倍）、按住 ≤ [maxSwipeMs]。滑动一旦成立就不再算点击，
+ * 且同一次按下只触发一次。
+ *
+ * 输入是轮询采样（10ms），所以状态机只看每次采样时的坐标与区域。
+ */
+internal class PointerGesture(
+    private val swipeThresholdPx: Int = 60,
+    private val maxClickHoldMs: Long = 1200L,
+    private val maxSwipeMs: Long = 900L
+) {
+    private var pressed = false
+    private var originX = 0
+    private var originY = 0
+    private var downRegion: HitRegion? = null
+    private var downAtMs = 0L
+    private var swiped = false
+    private var movedTooFar = false
+
+    /** 启动时先对齐按键状态：已经按住的话，这次按下不可信。 */
+    fun prime(downNow: Boolean, x: Int = 0, y: Int = 0) {
+        pressed = downNow
+        originX = x
+        originY = y
+        downRegion = null
+        downAtMs = 0L
+        swiped = false
+        movedTooFar = false
+    }
+
+    fun reset() {
+        pressed = false
+        downRegion = null
+        swiped = false
+        movedTooFar = false
+    }
+
+    fun onPoll(
+        nowMs: Long,
+        down: Boolean,
+        x: Int,
+        y: Int,
+        regionNow: HitRegion?,
+        allowClick: Boolean,
+        allowSwipe: Boolean
+    ): PointerEvent? {
+        if (down && !pressed) {
+            pressed = true
+            originX = x
+            originY = y
+            downAtMs = nowMs
+            downRegion = regionNow
+            swiped = false
+            movedTooFar = false
+            return null
+        }
+        if (!down) {
+            if (!pressed) return null
+            pressed = false
+            val region = downRegion
+            downRegion = null
+            val click = if (allowClick && !swiped && !movedTooFar && region != null &&
+                region == regionNow && nowMs - downAtMs <= maxClickHoldMs
+            ) {
+                PointerEvent.Click(region)
+            } else {
+                null
+            }
+            swiped = false
+            movedTooFar = false
+            return click
+        }
+        // 按住中
+        val dx = x - originX
+        val dy = y - originY
+        if (kotlin.math.abs(dx) > swipeThresholdPx || kotlin.math.abs(dy) > swipeThresholdPx) {
+            movedTooFar = true
+        }
+        if (allowSwipe && !swiped &&
+            kotlin.math.abs(dx) >= swipeThresholdPx &&
+            kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5 &&
+            nowMs - downAtMs <= maxSwipeMs
+        ) {
+            swiped = true
+            return PointerEvent.Swipe(if (dx > 0) 1 else -1)
+        }
+        return null
+    }
+}

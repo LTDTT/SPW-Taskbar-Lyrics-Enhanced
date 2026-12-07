@@ -57,6 +57,21 @@ private class TaskbarPane(
     private fun effective(base: RenderSettings): RenderSettings =
         if (isSecondaryPane) base.forSecondaryPane() else base
 
+    // ── 手势推屏状态 ──────────────────────────────────────────────
+    private enum class PushPhase { IDLE, NUDGE, PUSH }
+
+    /** 监听线程设置：滑动方向（-1 内容左移=下一首 / +1 内容右移=上一首）。 */
+    @Volatile
+    private var pendingPushDir = 0
+
+    private var pushPhase = PushPhase.IDLE
+    private var pushDir = 0
+    private var pushStartedNanos = 0L
+    private var pushOldSongKey: String? = null
+    private var pushOldImage: BufferedImage? = null
+    private var pushScratch: BufferedImage? = null
+    private var pushTemp: BufferedImage? = null
+
     @Volatile
     private var running = false
 
@@ -393,6 +408,8 @@ private class TaskbarPane(
                         continue
                     }
                     window = created
+                    pushPhase = PushPhase.IDLE
+                    pendingPushDir = 0
                     startClickWatcher(created, painter, gen)
                     image = null
                     // 新窗口从「完全隐藏」起步：内容一出现，第一帧就从 0 开始用同一条
@@ -501,8 +518,44 @@ private class TaskbarPane(
                     val fadeDy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
 
                     val active = advance(update, current)
+                    // ── 手势推屏：状态推进 ────────────────────────────────
+                    val requestedPush = pendingPushDir
+                    if (requestedPush != 0) {
+                        pendingPushDir = 0
+                        if (pushPhase == PushPhase.IDLE && frame != null && windowAlpha > 0) {
+                            pushPhase = PushPhase.NUDGE
+                            pushDir = requestedPush
+                            pushStartedNanos = nowNanos
+                            pushOldSongKey = frame.coverKey
+                            snapshotForPush(canvas)
+                        }
+                    }
+                    if (pushPhase != PushPhase.IDLE && frame == null) {
+                        // 画面没了（暂停/换曲中隐藏）：推屏没有意义，直接收掉
+                        pushPhase = PushPhase.IDLE
+                    }
+                    if (pushPhase == PushPhase.NUDGE) {
+                        val oldKey = pushOldSongKey
+                        val newKey = frame?.coverKey
+                        val elapsedMs = (nowNanos - pushStartedNanos) / 1_000_000.0
+                        if (oldKey != null && newKey != null && newKey != oldKey) {
+                            // 新歌内容到了：开始推屏，并取消自动换句滚动（避免两种动画叠加）
+                            pushPhase = PushPhase.PUSH
+                            pushStartedNanos = nowNanos
+                            transition = null
+                        } else if (elapsedMs > PUSH_WAIT_TIMEOUT_MS) {
+                            pushPhase = PushPhase.IDLE
+                        }
+                    }
+
+                    // 推屏的「甩动」只在前 NUDGE_MS 有位移；之后等新歌的阶段
+                    // 画面是静止的，不该继续保持满帧。
+                    val pushMoving = pushPhase == PushPhase.PUSH ||
+                        (pushPhase == PushPhase.NUDGE &&
+                            nowNanos - pushStartedNanos < (NUDGE_MS * 1_000_000.0).toLong())
                     // 有东西在动：换句过渡、显隐过渡、逐字扫描、频谱跳动
                     val animating = active != null || surfaceAnimating ||
+                        pushMoving ||
                         (current.wordScanning && LyricsStore.playingEffective) ||
                         (current.vizEnabled && LyricsStore.playingEffective) ||
                         // 罗马音省略号的「卡拉 OK 点」是按播放位置走的，即使没开逐字扫描也在动
@@ -528,7 +581,20 @@ private class TaskbarPane(
                         val paintStartedAt = System.nanoTime()
                         if (frame != null) {
                             lastContent = frame
-                            painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
+                            if (pushPhase == PushPhase.PUSH) {
+                                if (paintPushFrame(canvas, frame, current, dpiScale, nowNanos, painter)) {
+                                    pushPhase = PushPhase.IDLE
+                                }
+                            } else {
+                                painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
+                                if (pushPhase == PushPhase.NUDGE) {
+                                    val t = ((nowNanos - pushStartedNanos) / 1_000_000.0)
+                                        .coerceIn(0.0, NUDGE_MS)
+                                    val offset = (pushDir * NUDGE_RATIO * canvas.width *
+                                        kotlin.math.sin(Math.PI * t / NUDGE_MS)).roundToInt()
+                                    applyNudge(canvas, offset)
+                                }
+                            }
                         } else {
                             // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
                             val tail = lastContent
@@ -1050,6 +1116,92 @@ private class TaskbarPane(
             taskbars.filter { it.secondary }.getOrNull(slotIndex - 1)
         }
 
+    /** 动作 → 推屏方向（-1 内容左移 = 下一首；+1 内容右移 = 上一首；0 不动画）。 */
+    private fun slideDirectionFor(action: ClickAction): Int = when (action) {
+        ClickAction.NEXT -> -1
+        ClickAction.PREVIOUS -> 1
+        else -> 0
+    }
+
+    /** 按目标尺寸复用离屏图，避免每次推屏都新建。 */
+    private fun reuseImage(reference: BufferedImage, current: BufferedImage?): BufferedImage =
+        if (current != null && current.width == reference.width && current.height == reference.height) {
+            current
+        } else {
+            BufferedImage(reference.width, reference.height, BufferedImage.TYPE_INT_ARGB_PRE)
+        }
+
+    /** 手势触发瞬间把当前屏幕内容留一张快照，作为推屏的「旧页面」。 */
+    private fun snapshotForPush(canvas: BufferedImage) {
+        val snapshot = reuseImage(canvas, pushOldImage)
+        pushOldImage = snapshot
+        val g = snapshot.createGraphics()
+        try {
+            g.composite = AlphaComposite.Src
+            g.drawImage(canvas, 0, 0, null)
+        } finally {
+            g.dispose()
+        }
+    }
+
+    /** 甩动反馈：整体平移一点再回弹，给「手势已收到」的即时反馈。 */
+    private fun applyNudge(canvas: BufferedImage, offsetPx: Int) {
+        if (offsetPx == 0) return
+        val temp = reuseImage(canvas, pushTemp)
+        pushTemp = temp
+        val copy = temp.createGraphics()
+        try {
+            copy.composite = AlphaComposite.Src
+            copy.drawImage(canvas, 0, 0, null)
+        } finally {
+            copy.dispose()
+        }
+        clearFrame(canvas)
+        val g = canvas.createGraphics()
+        try {
+            g.composite = AlphaComposite.SrcOver
+            g.drawImage(temp, offsetPx, 0, null)
+        } finally {
+            g.dispose()
+        }
+    }
+
+    /**
+     * 推屏的一帧：旧内容滑出、新内容从反方向滑入。
+     *
+     * 新内容画在离屏图上，再和旧快照按水平偏移合成——直接改画布像素做不到
+     * 「两块内容同时移动」。返回 true 表示动画已结束。
+     */
+    private fun paintPushFrame(
+        canvas: BufferedImage,
+        frame: io.github.hiki.spwtaskbarlyricsenhanced.render.LyricsFrame,
+        s: RenderSettings,
+        dpiScale: Double,
+        nowNanos: Long,
+        painter: LyricsPainter
+    ): Boolean {
+        val scratch = reuseImage(canvas, pushScratch)
+        pushScratch = scratch
+        painter.paint(scratch, frame, s, dpiScale, null, 0.0)
+        val progress =
+            (((nowNanos - pushStartedNanos) / 1_000_000.0) / PUSH_DURATION_MS).coerceIn(0.0, 1.0)
+        val ease = 1.0 - (1.0 - progress) * (1.0 - progress)
+        clearFrame(canvas)
+        val g = canvas.createGraphics()
+        try {
+            g.composite = AlphaComposite.SrcOver
+            val w = canvas.width
+            val old = pushOldImage
+            if (old != null && old.width == w) {
+                g.drawImage(old, (pushDir * ease * w).roundToInt(), 0, null)
+            }
+            g.drawImage(scratch, (-pushDir * (1.0 - ease) * w).roundToInt(), 0, null)
+        } finally {
+            g.dispose()
+        }
+        return progress >= 1.0
+    }
+
     /**
      * 点击监听线程。
      *
@@ -1064,7 +1216,8 @@ private class TaskbarPane(
         gen: Int
     ) {
         val thread = Thread {
-            val gesture = ClickGesture()
+            var threshold = effective(settingsProvider()).gestureThresholdPx
+            var gesture = PointerGesture(swipeThresholdPx = threshold)
             // 线程启动时按键若已经按下，这次不算（按下可能发生在窗口之前）
             gesture.prime(Win32.leftButtonDown())
             var s = effective(settingsProvider())
@@ -1076,30 +1229,64 @@ private class TaskbarPane(
                     s = effective(settingsProvider())
                 }
                 tick++
-                val on = (s.clickCover != ClickAction.NONE ||
-                    s.clickText != ClickAction.NONE ||
-                    s.clickViz != ClickAction.NONE) && win.lastWindowAlpha() > 8
+                // 点击与手势互斥：手势开启时点击默认关闭（用户仍可在设置里打开的
+                // 只有 gestureEnabled=false 时的点击）
+                val clickActive = s.clickEnabled && !s.gestureEnabled &&
+                    (s.clickCover != ClickAction.NONE ||
+                        s.clickText != ClickAction.NONE ||
+                        s.clickViz != ClickAction.NONE)
+                val gestureActive = s.gestureEnabled &&
+                    (s.swipeRight != ClickAction.NONE || s.swipeLeft != ClickAction.NONE)
+                val on = (clickActive || gestureActive) && win.lastWindowAlpha() > 8
                 if (!on) {
                     gesture.reset()
                     Thread.sleep(120L)
                     continue
                 }
-                val cursor = Win32.cursorPos()
-                val regionNow = cursor?.let {
-                    painter.lastHitRegions()?.regionAt(
-                        it.x - win.screenX(), it.y - win.screenY()
-                    )
+                if (s.gestureThresholdPx != threshold) {
+                    threshold = s.gestureThresholdPx
+                    gesture = PointerGesture(swipeThresholdPx = threshold)
                 }
-                val hit = gesture.onPoll(System.currentTimeMillis(), Win32.leftButtonDown(), regionNow)
-                if (hit != null) {
-                    Diag.mark("click", hit.name)
-                    ClickActions.dispatch(
-                        when (hit) {
-                            HitRegion.COVER -> s.clickCover
-                            HitRegion.VIZ -> s.clickViz
-                            HitRegion.TEXT -> s.clickText
-                        }
+                val cursor = Win32.cursorPos()
+                val localX = cursor?.x?.minus(win.screenX())
+                val localY = cursor?.y?.minus(win.screenY())
+                val regionNow = if (localX != null && localY != null) {
+                    painter.lastHitRegions()?.regionAt(localX, localY)
+                } else {
+                    null
+                }
+                val event = if (localX != null && localY != null) {
+                    gesture.onPoll(
+                        System.currentTimeMillis(), Win32.leftButtonDown(),
+                        localX, localY, regionNow, clickActive, gestureActive
                     )
+                } else {
+                    null
+                }
+                when (event) {
+                    is PointerEvent.Click -> {
+                        Diag.mark("click", event.region.name)
+                        ClickActions.dispatch(
+                            when (event.region) {
+                                HitRegion.COVER -> s.clickCover
+                                HitRegion.VIZ -> s.clickViz
+                                HitRegion.TEXT -> s.clickText
+                            }
+                        )
+                    }
+                    is PointerEvent.Swipe -> {
+                        val action = if (event.direction > 0) s.swipeRight else s.swipeLeft
+                        Diag.mark(
+                            "swipe",
+                            (if (event.direction > 0) "right:" else "left:") + action.name
+                        )
+                        val dir = slideDirectionFor(action)
+                        if (dir != 0) {
+                            pendingPushDir = dir
+                        }
+                        ClickActions.dispatch(action)
+                    }
+                    null -> Unit
                 }
                 Thread.sleep(10L)
             }
@@ -1169,6 +1356,16 @@ private class TaskbarPane(
     private fun active(gen: Int): Boolean = running && gen == generation
 
     private companion object {
+
+        /** 手势推屏动画时长（毫秒）。 */
+        const val PUSH_DURATION_MS = 320.0
+
+        /** 手势后等新歌词的最长时间；超时就放弃推屏，按普通换句处理。 */
+        const val PUSH_WAIT_TIMEOUT_MS = 3000.0
+
+        /** 甩动反馈：最大偏移占画布宽度比例与回落时长。 */
+        const val NUDGE_RATIO = 0.05
+        const val NUDGE_MS = 300.0
 
         /** 字体预热是全局状态活，多窗格并发注册字体会互相踩，串行做。 */
         val PRELOAD_LOCK = Any()
