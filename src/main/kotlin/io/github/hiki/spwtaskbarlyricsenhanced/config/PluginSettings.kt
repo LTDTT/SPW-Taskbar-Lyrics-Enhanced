@@ -29,6 +29,7 @@ import com.xuncorp.spw.workshop.api.config.ConfigManager
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.util.function.Consumer
 
@@ -105,10 +106,22 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 if (!Files.exists(path)) return@runCatching
                 val text = Files.readString(path, StandardCharsets.UTF_8)
                 val pruned = ConfigMigration.prune(text, known) ?: return@runCatching
+                // 原子替换：宿主可能与插件同时读写同一批配置；直接截断重写会让
+                // 它读到半截 JSON，进而把整组配置当成空的（表现为"这组设置改不动"）。
+                val tmp = path.resolveSibling(path.fileName.toString() + ".tmp")
                 Files.writeString(
-                    path, pruned, StandardCharsets.UTF_8,
-                    StandardOpenOption.TRUNCATE_EXISTING
+                    tmp, pruned, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE
                 )
+                try {
+                    Files.move(
+                        tmp, path,
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: Throwable) {
+                    Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING)
+                }
                 if (!helper.reload()) {
                     Diag.mark("config.reload.fail", path.fileName.toString())
                 }

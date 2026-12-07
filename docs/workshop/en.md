@@ -97,16 +97,14 @@ No. There are no network requests at all; lyrics, covers and spectrum are proces
 
 [hr][/hr]
 
-[b]━━━ 🆕 Recent changes (1.8.1) ━━━[/b]
+[b]━━━ 🆕 Recent changes (1.14.0) ━━━[/b]
 
 [list]
-[*] New Japanese romaji: per-character ruby above the lyric, TTML ruby used when present
-[*] New per-song lyric file: highest priority, rescues songs with wrong embedded lyrics
-[*] Fuzzy bilingual alignment: translations that only cover the chorus now show up
-[*] Four visualizer styles (bars / pills / dots / wave) with adjustable bar width
-[*] Settings export & import; settings regrouped into 12 sections, search results are editable
-[*] Fixed word-sync lag/flicker at speeds above 1x, drift on truncated lines, premature ellipsis glow
-[*] Static-frame skipping: no redundant repaint while paused; frame timing shown in diagnostics
+[*] Built-in MiSans VF is now the default font (variable font; layout tuned for it)
+[*] Click the cover / lyrics / visualizer to control playback; swipe left/right to change track, with a push animation
+[*] Config files carry a version number and drop keys of removed features after upgrades
+[*] Fixed "settings changed but nothing happens" (static-frame skipping, fractional cover radius, deleted migration markers)
+[*] Fixed gestures firing anywhere on screen; push and ellipsis animations no longer stutter
 [/list]
 
 [hr][/hr]

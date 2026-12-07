@@ -559,12 +559,18 @@ private class TaskbarPane(
                         val newKey = frame?.coverKey
                         val elapsedMs = (nowNanos - pushStartedNanos) / 1_000_000.0
                         if (oldKey != null && newKey != null && newKey != oldKey) {
-                            // 新歌内容到了：开始推屏，并取消自动换句滚动（避免两种动画叠加）
-                            pushPhase = PushPhase.PUSH
-                            pushStartedNanos = nowNanos
-                            transition = null
+                            // 新歌内容到了：等甩动回弹到接近 0 再切推屏——
+                            // 否则画面会从「带偏移」瞬间回到「无偏移」，看起来一顿。
+                            if (elapsedMs >= NUDGE_MS - 20.0) {
+                                pushPhase = PushPhase.PUSH
+                                pushStartedNanos = nowNanos
+                                transition = null
+                                // 甩动用的临时图不再需要，及时释放
+                                pushTemp = null
+                            }
                         } else if (elapsedMs > PUSH_WAIT_TIMEOUT_MS) {
                             pushPhase = PushPhase.IDLE
+                            pushTemp = null
                         }
                     }
 
@@ -1203,23 +1209,28 @@ private class TaskbarPane(
         nowNanos: Long,
         painter: LyricsPainter
     ): Boolean {
-        val scratch = reuseImage(canvas, pushScratch)
-        pushScratch = scratch
-        painter.paint(scratch, frame, s, dpiScale, null, 0.0)
+        // ⚠️ 顺序很重要：先等 DWM 的下一拍（vblank），再画新内容 + 合成 + 推帧。
+        // 以前是「先画再等 vblank」，绘制有时会跨过 vblank，合成出来的帧时早时晚，
+        // DWM 偶尔会把它推迟到下一拍显示——这就是推屏时能看到的轻微抖动。
+        // 现在所有绘制工作都紧跟在 vblank 之后完成，正好赶在同一次合成之前。
+        // 低性能模式仍按定时器节拍走（要遵守 30fps 封顶），不等 DwmFlush。
+        if (!s.lowPerformance) {
+            Win32.dwmFlush()
+        }
+        // 进度用对齐后的时刻算，画面和动画时间才一致
+        val alignedNow = if (s.lowPerformance) nowNanos else System.nanoTime()
         val progress =
-            (((nowNanos - pushStartedNanos) / 1_000_000.0) / PUSH_DURATION_MS).coerceIn(0.0, 1.0)
+            (((alignedNow - pushStartedNanos) / 1_000_000.0) / PUSH_DURATION_MS)
+                .coerceIn(0.0, 1.0)
         // ease-in-out cubic：起步与收尾都慢，中段快，比纯缓出更「顺」
         val ease = if (progress < 0.5) {
             4.0 * progress * progress * progress
         } else {
             1.0 - Math.pow(-2.0 * progress + 2.0, 3.0) / 2.0
         }
-        // 等 DWM 的下一拍再合成 + 推帧，让动画和合成器对齐；否则 16.6ms 的定时器
-        // 和 60Hz 刷新会拍频，看起来一顿一顿。
-        // 低性能模式仍按定时器节拍走（要遵守 30fps 封顶）。
-        if (!s.lowPerformance) {
-            Win32.dwmFlush()
-        }
+        val scratch = reuseImage(canvas, pushScratch)
+        pushScratch = scratch
+        painter.paint(scratch, frame, s, dpiScale, null, 0.0)
         clearFrame(canvas)
         val g = canvas.createGraphics()
         try {
@@ -1245,6 +1256,10 @@ private class TaskbarPane(
             )
         } finally {
             g.dispose()
+        }
+        if (progress >= 1.0) {
+            pushOldImage = null
+            pushTemp = null
         }
         return progress >= 1.0
     }
