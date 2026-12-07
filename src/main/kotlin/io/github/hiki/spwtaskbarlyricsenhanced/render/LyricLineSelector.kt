@@ -141,7 +141,7 @@ object LyricLineSelector {
             }
         }
 
-        val romaji = romajiFor(line, romajiMode, trackIsJapanese(lines))
+        val romaji = romajiFor(line, romajiMode)
         return LyricSelection(
             index = index,
             mainText = line.text,
@@ -160,61 +160,30 @@ object LyricLineSelector {
      *
      * @return 罗马音整行文本 + 按原字级时间切好的罗马音单元
      */
-    // ── 整曲语言判定 ───────────────────────────────────────────────
-    //
-    // 内置读音表是日语的：中文歌词（没有假名）里「我、心、天」这类同形汉字
-    // 会被读成日语音，必须按整首歌区分。规则：全曲**任何一行含假名**才认为
-    // 是日语歌；纯中文歌整首不启用读音表（恢复旧行为）。
-    private var cachedLinesRef: List<LyricLine>? = null
-    private var cachedTrackJapanese = false
-
-    private fun trackIsJapanese(lines: List<LyricLine>): Boolean {
-        if (cachedLinesRef === lines) return cachedTrackJapanese
-        val japanese = lines.any { Romaji.hasKana(it.text) }
-        cachedLinesRef = lines
-        cachedTrackJapanese = japanese
-        return japanese
-    }
-
     // ── 行级注音缓存 ────────────────────────────────────────────────
     //
     // pick() 是逐帧调用的，而注音要转写每个字级单元——每帧重算等于白白分配
     // 一堆字符串。同一行的对象在时间轴里是稳定的，所以直接按引用缓存。
     private var cachedLine: LyricLine? = null
     private var cachedMode: RomajiMode = RomajiMode.OFF
-    private var cachedAllowDictionary = false
     private var cachedValue: Pair<String, List<LyricCell>>? = null
 
-    private fun romajiFor(
-        line: LyricLine,
-        mode: RomajiMode,
-        allowDictionary: Boolean
-    ): Pair<String, List<LyricCell>>? {
+    private fun romajiFor(line: LyricLine, mode: RomajiMode): Pair<String, List<LyricCell>>? {
         if (mode == RomajiMode.OFF) return null
-        if (cachedLine === line && cachedMode == mode &&
-            cachedAllowDictionary == allowDictionary
-        ) {
-            return cachedValue
-        }
-        val value = computeRomaji(line, mode, allowDictionary)
+        if (cachedLine === line && cachedMode == mode) return cachedValue
+        val value = computeRomaji(line, mode)
         cachedLine = line
         cachedMode = mode
-        cachedAllowDictionary = allowDictionary
         cachedValue = value
         return value
     }
 
-    private fun computeRomaji(
-        line: LyricLine,
-        mode: RomajiMode,
-        allowDictionary: Boolean
-    ): Pair<String, List<LyricCell>>? {
+    private fun computeRomaji(line: LyricLine, mode: RomajiMode): Pair<String, List<LyricCell>>? {
         // 有用户词典时，汉字也能注音：先用词典把查得到的词换成读音，再转罗马音
         // 注音来源优先级：歌词自带 ruby（TTML，最准）> 内置读音表（汉字词查假名）> 假名直转。
         // 内置读音表由 JMdict 生成，查不到的生僻字留空，不会硬凑。
         val hasRuby = line.cells.any { !it.ruby.isNullOrBlank() }
-        // 读音表是日语数据：纯中文（整曲无假名）不许用，否则「我、心、天」会被注成日语音
-        val dictionaryReady = allowDictionary && ReadingDictionary.isAvailable()
+        val dictionaryReady = ReadingDictionary.isAvailable()
         if (!Romaji.hasKana(line.text) && !hasRuby && !dictionaryReady) return null
         val annotations = if (dictionaryReady) ReadingDictionary.perCharAnnotations(line.text) else null
         val annotated = when {
