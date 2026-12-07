@@ -294,7 +294,7 @@ data class RenderSettings(
     /** 频谱条数量（1..9，CAVA 式可变柱数）。 */
     val vizBars: Int = 4,
 
-    /** 点击切换总开关；手势开启时默认视为关闭（互斥）。 */
+    /** 点击切换总开关；手势开启时点击仍可用（短按=点击，拖动=手势）。 */
     val clickEnabled: Boolean = true,
 
     /** 手势切换总开关。 */
@@ -336,6 +336,15 @@ data class RenderSettings(
      * 正常模式按用户在 [animationFrameRate] 里选的档位（AUTO = 跟随屏幕刷新率）；
      * 低性能模式再封顶 30fps。
      */
+    /**
+     * 点击歌词区域实际执行的动作。
+     *
+     * 手势开启时，短按歌词默认是「暂停 / 继续」（用户没有单独配置歌词点击动作时），
+     * 这样左右拖动切歌、点一下暂停可以同时使用。
+     */
+    fun effectiveClickText(): ClickAction =
+        if (gestureEnabled && clickText == ClickAction.NONE) ClickAction.PLAY_PAUSE else clickText
+
     fun effectiveFrameRate(refreshHz: Int): Int {
         val selected = animationFrameRate.fps(refreshHz)
         return if (lowPerformance) minOf(30, selected) else selected

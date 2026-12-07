@@ -641,6 +641,8 @@ private class TaskbarPane(
                         Diag.mark("frame.perf", frameStats.summary())
                     }
                     val budget = when {
+                        // 推屏帧自己用 DwmFlush 对齐合成器，定时器不再额外等待
+                        pushPhase == PushPhase.PUSH && !current.lowPerformance -> 0L
                         // 帧率档位由设置决定；低性能模式在 effectiveFrameRate 里再封顶 30fps
                         animating -> 1_000_000_000L / current.effectiveFrameRate(refreshHz)
                         surfaceFade.hidden(nowNanos) -> HIDDEN_FRAME_NANOS
@@ -1185,17 +1187,41 @@ private class TaskbarPane(
         painter.paint(scratch, frame, s, dpiScale, null, 0.0)
         val progress =
             (((nowNanos - pushStartedNanos) / 1_000_000.0) / PUSH_DURATION_MS).coerceIn(0.0, 1.0)
-        val ease = 1.0 - (1.0 - progress) * (1.0 - progress)
+        // ease-in-out cubic：起步与收尾都慢，中段快，比纯缓出更「顺」
+        val ease = if (progress < 0.5) {
+            4.0 * progress * progress * progress
+        } else {
+            1.0 - Math.pow(-2.0 * progress + 2.0, 3.0) / 2.0
+        }
+        // 等 DWM 的下一拍再合成 + 推帧，让动画和合成器对齐；否则 16.6ms 的定时器
+        // 和 60Hz 刷新会拍频，看起来一顿一顿。
+        // 低性能模式仍按定时器节拍走（要遵守 30fps 封顶）。
+        if (!s.lowPerformance) {
+            Win32.dwmFlush()
+        }
         clearFrame(canvas)
         val g = canvas.createGraphics()
         try {
             g.composite = AlphaComposite.SrcOver
-            val w = canvas.width
+            g.setRenderingHint(
+                java.awt.RenderingHints.KEY_INTERPOLATION,
+                java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR
+            )
+            val w = canvas.width.toDouble()
             val old = pushOldImage
-            if (old != null && old.width == w) {
-                g.drawImage(old, (pushDir * ease * w).roundToInt(), 0, null)
+            if (old != null && old.width == canvas.width) {
+                // 亚像素位移：整像素会让 1900px 的推屏每帧跳一大格
+                g.drawImage(
+                    old,
+                    java.awt.geom.AffineTransform.getTranslateInstance(pushDir * ease * w, 0.0),
+                    null
+                )
             }
-            g.drawImage(scratch, (-pushDir * (1.0 - ease) * w).roundToInt(), 0, null)
+            g.drawImage(
+                scratch,
+                java.awt.geom.AffineTransform.getTranslateInstance(-pushDir * (1.0 - ease) * w, 0.0),
+                null
+            )
         } finally {
             g.dispose()
         }
@@ -1229,11 +1255,12 @@ private class TaskbarPane(
                     s = effective(settingsProvider())
                 }
                 tick++
-                // 点击与手势互斥：手势开启时点击默认关闭（用户仍可在设置里打开的
-                // 只有 gestureEnabled=false 时的点击）
-                val clickActive = s.clickEnabled && !s.gestureEnabled &&
+                // 点击与手势并存：短按触发点击，拖动触发手势（由 PointerGesture 区分）。
+                // 手势开启时，点击歌词的默认动作是「暂停 / 继续」。
+                val effectiveTextClick = s.effectiveClickText()
+                val clickActive = s.clickEnabled &&
                     (s.clickCover != ClickAction.NONE ||
-                        s.clickText != ClickAction.NONE ||
+                        effectiveTextClick != ClickAction.NONE ||
                         s.clickViz != ClickAction.NONE)
                 val gestureActive = s.gestureEnabled &&
                     (s.swipeRight != ClickAction.NONE || s.swipeLeft != ClickAction.NONE)
@@ -1270,7 +1297,7 @@ private class TaskbarPane(
                             when (event.region) {
                                 HitRegion.COVER -> s.clickCover
                                 HitRegion.VIZ -> s.clickViz
-                                HitRegion.TEXT -> s.clickText
+                                HitRegion.TEXT -> effectiveTextClick
                             }
                         )
                     }
@@ -1358,7 +1385,7 @@ private class TaskbarPane(
     private companion object {
 
         /** 手势推屏动画时长（毫秒）。 */
-        const val PUSH_DURATION_MS = 320.0
+        const val PUSH_DURATION_MS = 420.0
 
         /** 手势后等新歌词的最长时间；超时就放弃推屏，按普通换句处理。 */
         const val PUSH_WAIT_TIMEOUT_MS = 3000.0

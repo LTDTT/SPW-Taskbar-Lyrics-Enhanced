@@ -365,6 +365,22 @@ public final class Win32 {
      */
     private static final ThreadLocal<POINT> CURSOR_POINT = ThreadLocal.withInitial(POINT::new);
 
+    /** DWM 合成器节拍：阻塞到下一帧合成，动画与刷新对齐。 */
+    public interface Dwmapi extends com.sun.jna.win32.StdCallLibrary {
+        Dwmapi INSTANCE = com.sun.jna.Native.load("dwmapi", Dwmapi.class);
+
+        int DwmFlush();
+    }
+
+    /** 等到 DWM 下一拍；dwmapi 不可用时静默跳过。 */
+    public static void dwmFlush() {
+        try {
+            Dwmapi.INSTANCE.DwmFlush();
+        } catch (Throwable ignored) {
+            // 老系统/远程桌面可能没有 dwmapi：忽略即可，退回定时器节拍
+        }
+    }
+
     /** 鼠标左键当前是否按下（轮询；不依赖窗口是否收到鼠标消息）。 */
     public static boolean leftButtonDown() {
         return (U.GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
