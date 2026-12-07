@@ -255,15 +255,6 @@ private class TaskbarPane(
 
         val painter = LyricsPainter()
 
-        // 窗口点击（封面 / 歌词 / 频谱）→ 设置里配置的动作。
-        // 窗口消息循环在本线程上跑，动作派发到后台线程，别堵帧循环。
-        fun onClick(x: Int, y: Int) {
-            val s = effective(settingsProvider())
-            val action = clickActionAt(
-                painter.lastHitRegions(), x, y, s.clickCover, s.clickText, s.clickViz
-            )
-            ClickActions.dispatch(action)
-        }
         // 把字体冷启动那几百毫秒（本机实测 636ms）在建窗**之前**付掉。
         // 落在建窗之后的话它正好卡在第一帧与第二帧中间，淡入会被整段吞掉——
         // 见 LyricsPainter.preload。
@@ -276,8 +267,7 @@ private class TaskbarPane(
         var geometryKey = ""
         // 上一次扫描任务栏的时刻：任务栏改动不必逐帧去查，但也不能不查
         var lastScanAt = 0L
-        // 当前窗口是否已关闭点击穿透（让只在设置变化时调用 SetWindowLongPtr）
-        var clickEnabled = false
+
         // 上一轮窗口用过的 dpi 缩放。收尾淡出时可能还没拿到新的任务栏信息，
         // 但旧画布是按旧 dpi 画的，必须用旧值
         var lastDpiScale = 1.0
@@ -403,7 +393,7 @@ private class TaskbarPane(
                         continue
                     }
                     window = created
-                    created.setClickHandler { x, y -> onClick(x, y) }
+                    startClickWatcher(created, painter, gen)
                     image = null
                     // 新窗口从「完全隐藏」起步：内容一出现，第一帧就从 0 开始用同一条
                     // 300ms 曲线淡进来。少了这一步，首帧就是满亮度——窗口啪一下弹出来。
@@ -454,15 +444,6 @@ private class TaskbarPane(
 
                     win.pumpMessages()
 
-                    // 只要有一个区域配了动作，就关掉点击穿透（只有画了东西的像素能点到）；
-                    // 三个都是「不响应」时恢复穿透，保持原本「不挡任务栏」的行为。
-                    val wantsClick = current.clickCover != ClickAction.NONE ||
-                        current.clickText != ClickAction.NONE ||
-                        current.clickViz != ClickAction.NONE
-                    if (wantsClick != clickEnabled) {
-                        clickEnabled = wantsClick
-                        win.setClickThrough(!wantsClick)
-                    }
 
                     // 几何：设置一变就立刻重算（这里只是 Move/Resize，画面不中断），
                     // 另外每 SCAN_INTERVAL_MS 重扫一次任务栏——图标增减会改变空闲区。
@@ -1068,6 +1049,64 @@ private class TaskbarPane(
         } else {
             taskbars.filter { it.secondary }.getOrNull(slotIndex - 1)
         }
+
+    /**
+     * 点击监听线程。
+     *
+     * 分层窗口的鼠标命中测试在不同 Windows 版本/合成器上表现不一致（实测收不到
+     * WM_LBUTTONUP），所以不依赖窗口消息：独立线程以 8ms 间隔轮询左键状态与光标位置，
+     * 按下与松开都落在同一命中区域才算一次点击。窗口保持点击穿透，不挡任务栏。
+     */
+    private fun startClickWatcher(
+        win: TaskbarLayerWindow,
+        painter: LyricsPainter,
+        gen: Int
+    ) {
+        val thread = Thread {
+            var wasDown = false
+            var region: HitRegion? = null
+            while (active(gen) && win.isAlive()) {
+                val s = effective(settingsProvider())
+                val on = (s.clickCover != ClickAction.NONE ||
+                    s.clickText != ClickAction.NONE ||
+                    s.clickViz != ClickAction.NONE) && win.lastWindowAlpha() > 8
+                if (!on) {
+                    wasDown = false
+                    region = null
+                    Thread.sleep(120L)
+                    continue
+                }
+                val down = Win32.leftButtonDown()
+                if (down && !wasDown) {
+                    wasDown = true
+                    val cursor = Win32.cursorPos()
+                    region = cursor?.let {
+                        painter.lastHitRegions()?.regionAt(
+                            it.x - win.screenX(), it.y - win.screenY()
+                        )
+                    }
+                } else if (!down && wasDown) {
+                    wasDown = false
+                    val hit = region
+                    region = null
+                    if (hit != null) {
+                        Diag.mark("click", hit.name)
+                        ClickActions.dispatch(
+                            when (hit) {
+                                HitRegion.COVER -> s.clickCover
+                                HitRegion.VIZ -> s.clickViz
+                                HitRegion.TEXT -> s.clickText
+                            }
+                        )
+                    }
+                }
+                Thread.sleep(8L)
+            }
+        }
+        thread.isDaemon = true
+        thread.name = if (isSecondaryPane) "spw-click-watch-2" else "spw-click-watch"
+        thread.start()
+    }
 
     private fun paneLabel(): String =
         if (slotIndex == 0) I18n.t(Str.PANE_PRIMARY) else I18n.t(Str.PANE_SECONDARY, slotIndex)

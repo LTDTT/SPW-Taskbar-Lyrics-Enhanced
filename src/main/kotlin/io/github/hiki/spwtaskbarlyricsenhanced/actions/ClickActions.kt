@@ -16,18 +16,19 @@ import com.xuncorp.spw.workshop.api.WorkshopApi
  */
 object ClickActions {
 
-    /** 把动作派发到后台线程；返回是否真的执行了（NONE 返回 false）。 */
+    /**
+     * 执行动作；返回是否成功。调用方是点击监听线程（不是渲染帧循环），
+     * 所以这里直接同步调用，调用结果也能立刻记进诊断。
+     */
     fun dispatch(action: ClickAction): Boolean {
         if (action == ClickAction.NONE) return false
-        Diag.mark("click", action.name)
-        val thread = Thread {
-            runCatching { perform(action) }
-                .onFailure { Diag.mark("click.fail", it.toString()) }
-        }
-        thread.isDaemon = true
-        thread.name = "spw-click-" + action.name.lowercase()
-        thread.start()
-        return true
+        return runCatching {
+            perform(action)
+            Diag.count("click." + action.name.lowercase())
+            true
+        }.onFailure {
+            Diag.mark("click.fail", action.name + ": " + it)
+        }.getOrDefault(false)
     }
 
     private fun perform(action: ClickAction) {

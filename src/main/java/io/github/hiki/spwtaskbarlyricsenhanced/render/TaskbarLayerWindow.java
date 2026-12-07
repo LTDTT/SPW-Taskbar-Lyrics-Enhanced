@@ -31,17 +31,6 @@ public final class TaskbarLayerWindow {
     private static Win32.User32.WndProc wndProc;
     private static boolean classRegistered;
 
-    /** 窗口句柄 → 实例：消息回调是静态的，靠它把点击转发回具体窗格。 */
-    private static final java.util.Map<Long, TaskbarLayerWindow> WINDOWS =
-            new java.util.concurrent.ConcurrentHashMap<>();
-
-    /** 点击回调（窗口内坐标）。 */
-    public interface ClickHandler {
-        void onClick(int x, int y);
-    }
-
-    private volatile ClickHandler clickHandler;
-
     private final Pointer parent;
     private final boolean embed;
     private int x;
@@ -119,7 +108,6 @@ public final class TaskbarLayerWindow {
 
         this.x = x;
         this.y = y;
-        WINDOWS.put(Pointer.nativeValue(hwnd), this);
         // 提到同级最前，避免被 Win11 的 XAML 合成层盖住
         applyPosition();
     }
@@ -224,17 +212,6 @@ public final class TaskbarLayerWindow {
         wndProc = new Win32.User32.WndProc() {
             @Override
             public long invoke(Pointer h, int msg, long wParam, long lParam) {
-                if (msg == Win32.WM_LBUTTONUP) {
-                    TaskbarLayerWindow target = WINDOWS.get(Pointer.nativeValue(h));
-                    ClickHandler handler = target == null ? null : target.clickHandler;
-                    if (handler != null) {
-                        // lParam 是客户区坐标：低 16 位 x，高 16 位 y（有符号）
-                        int x = (short) (lParam & 0xFFFF);
-                        int y = (short) ((lParam >> 16) & 0xFFFF);
-                        handler.onClick(x, y);
-                        return 0;
-                    }
-                }
                 // 分层窗口的内容来自 UpdateLayeredWindow，不需要处理 WM_PAINT；
                 // 其余消息一律交给系统默认处理，保持「什么都不做」的纯粹性。
                 Pointer result = Win32.U.DefWindowProcW(h, msg, wParam, lParam);
@@ -341,30 +318,14 @@ public final class TaskbarLayerWindow {
         return height;
     }
 
-    /** 注册点击回调；传 null 取消。 */
-    public void setClickHandler(ClickHandler handler) {
-        this.clickHandler = handler;
+
+    /** 窗口在屏幕坐标里的左边/上边（点击轮询用）。 */
+    public int screenX() {
+        return x;
     }
 
-    /**
-     * 点击穿透开关。
-     *
-     * 默认穿透（不干扰任务栏按钮）。用户配置了「点击执行动作」时才关掉穿透：
-     * 分层窗口的命中测试按像素 alpha 走，所以只有画了东西的地方（文字、胶囊、
-     * 封面、频谱）能点到，空白处仍然穿透，不会挡住任务栏。
-     */
-    public void setClickThrough(boolean clickThrough) {
-        if (hwnd == null) {
-            return;
-        }
-        long style = Win32.U.GetWindowLongPtrW(hwnd, Win32.GWL_EXSTYLE);
-        long updated = clickThrough
-                ? (style | Win32.WS_EX_TRANSPARENT)
-                : (style & ~Win32.WS_EX_TRANSPARENT);
-        Win32.U.SetWindowLongPtrW(hwnd, Win32.GWL_EXSTYLE, updated);
-        Win32.U.SetWindowPos(hwnd, null, 0, 0, 0, 0,
-                Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOZORDER
-                        | Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
+    public int screenY() {
+        return y;
     }
 
     /** 原生窗口句柄，供自检与 PrintWindow 回读使用。 */
@@ -374,7 +335,6 @@ public final class TaskbarLayerWindow {
 
     public void destroy() {
         if (hwnd != null) {
-            WINDOWS.remove(Pointer.nativeValue(hwnd));
             Win32.U.DestroyWindow(hwnd);
             hwnd = null;
         }

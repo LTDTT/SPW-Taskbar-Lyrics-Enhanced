@@ -69,9 +69,9 @@ public final class Win32 {
 
         boolean SetWindowPos(Pointer hwnd, Pointer insertAfter, int x, int y, int cx, int cy, int flags);
 
-        long GetWindowLongPtrW(Pointer hwnd, int index);
+        short GetAsyncKeyState(int vKey);
 
-        long SetWindowLongPtrW(Pointer hwnd, int index, long value);
+        boolean GetCursorPos(POINT point);
 
         boolean ShowWindow(Pointer hwnd, int cmd);
 
@@ -264,9 +264,7 @@ public final class Win32 {
     public static final int SWP_NOZORDER = 0x0004;
     public static final int SWP_NOACTIVATE = 0x0010;
     public static final int SWP_SHOWWINDOW = 0x0040;
-    public static final int SWP_FRAMECHANGED = 0x0020;
-
-    public static final int WM_LBUTTONUP = 0x0202;
+    public static final int VK_LBUTTON = 0x01;
 
     public static final int ULW_ALPHA = 0x00000002;
     public static final byte AC_SRC_OVER = 0x00;
@@ -365,6 +363,17 @@ public final class Win32 {
      * 动画的帧预算按它来定：DWM 按 vsync 合成，画得比刷新率更快没有意义，
      * 画得比它慢才会掉帧。原版是 Chromium 的合成器，天然就是跟着刷新率走的。
      */
+    /** 鼠标左键当前是否按下（轮询；不依赖窗口是否收到鼠标消息）。 */
+    public static boolean leftButtonDown() {
+        return (U.GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    }
+
+    /** 光标屏幕坐标；失败返回 null。 */
+    public static POINT cursorPos() {
+        POINT p = new POINT();
+        return U.GetCursorPos(p) ? p : null;
+    }
+
     public static int displayRefreshHz() {
         if (U == null) {
             return 60;
