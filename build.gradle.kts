@@ -12,7 +12,7 @@ plugins {
 }
 
 group = "io.github.hiki"
-version = "1.12.1"
+version = "1.13.0"
 
 val jnaVersion = "5.15.0"
 

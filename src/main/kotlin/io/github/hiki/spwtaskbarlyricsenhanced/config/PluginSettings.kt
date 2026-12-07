@@ -24,8 +24,12 @@ import io.github.hiki.spwtaskbarlyricsenhanced.render.TextAlign
 import com.xuncorp.spw.workshop.api.UnstableSpwWorkshopApi
 import com.xuncorp.spw.workshop.api.WorkshopApi
 import com.xuncorp.spw.workshop.api.config.ConfigHelper
+import io.github.hiki.spwtaskbarlyricsenhanced.Diag
 import com.xuncorp.spw.workshop.api.config.ConfigManager
 import java.io.File
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 import java.util.function.Consumer
 
 /**
@@ -47,6 +51,69 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
     private val cover: ConfigHelper = manager.getConfig(FILE_COVER)
     private val secondary: ConfigHelper = manager.getConfig(FILE_SECONDARY)
     private val viz: ConfigHelper = manager.getConfig(FILE_VIZ)
+
+    /**
+     * 更新后校验配置版本，并清掉当前版本已不认识的键。
+     *
+     * 宿主是文件型配置：插件新版本不再声明的旧键会一直留在 json 里（实测升级后
+     * `cover.sizeMode`、`typography.wrapLongLines` 这类已移除功能的键都还在）。
+     * 这里在插件启动时对比「上次运行写入的插件版本」，不一致就：
+     * 1. 逐个配置文件删掉不在当前 schema 里的键；
+     * 2. 写回当前版本号。
+     *
+     * 直接改文件后立刻 `reload()`，让宿主内存里的副本和磁盘一致——否则宿主在
+     * 设置页保存时会用旧副本把删掉的键写回来。
+     */
+    fun migrateConfigsIfNeeded(currentVersion: String) {
+        val stored = storedConfigVersion()
+        if (!ConfigMigration.shouldMigrate(stored, currentVersion)) {
+            return
+        }
+        val known = knownConfigKeys()
+        val helpers = listOf(general, display, typography, appearance, cover, secondary, viz)
+        var prunedFiles = 0
+        for (helper in helpers) {
+            runCatching {
+                val path = helper.getConfigPath()
+                if (!Files.exists(path)) return@runCatching
+                val text = Files.readString(path, StandardCharsets.UTF_8)
+                val pruned = ConfigMigration.prune(text, known) ?: return@runCatching
+                Files.writeString(
+                    path, pruned, StandardCharsets.UTF_8,
+                    StandardOpenOption.TRUNCATE_EXISTING
+                )
+                helper.reload()
+                prunedFiles++
+                Diag.mark("config.prune", path.fileName.toString())
+            }.onFailure {
+                Diag.mark("config.prune.fail", it.toString())
+            }
+        }
+        runCatching {
+            general.set(KEY_CONFIG_VERSION, currentVersion)
+            general.save()
+            Diag.mark("config.version", (stored.ifEmpty { "<none>" }) + " -> " + currentVersion)
+        }.onFailure {
+            Diag.mark("config.version.fail", it.toString())
+        }
+        if (prunedFiles > 0) {
+            Diag.mark("config.pruned.files", prunedFiles.toString())
+        }
+    }
+
+    /** 已记录的配置版本；空串表示还没有记录过。 */
+    fun storedConfigVersion(): String =
+        runCatching { general.get(KEY_CONFIG_VERSION, "") }.getOrDefault("")
+
+    /** 当前版本认识的所有键：schema 里的全部设置 + 插件内部键。 */
+    fun knownConfigKeys(): Set<String> {
+        val keys = HashSet<String>()
+        for ((_, entries) in defaultValueGroups()) {
+            for ((key, _) in entries) keys.add(key)
+        }
+        keys.addAll(INTERNAL_CONFIG_KEYS)
+        return keys
+    }
 
     /**
      * 所有数值设置的取值范围，与 `preference_config.json` 的 min/max **逐项一致**。
@@ -728,6 +795,12 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 snapped
             }
         }
+        /** 配置文件里记录的版本号（隐藏键，不出现在设置界面）。 */
+        const val KEY_CONFIG_VERSION = "general.configVersion"
+
+        /** 不属于设置界面、但必须保留的内部键。 */
+        internal val INTERNAL_CONFIG_KEYS = setOf(KEY_CONFIG_VERSION)
+
         const val FILE_GENERAL = "general.json"
         const val FILE_DISPLAY = "display.json"
         const val FILE_TYPOGRAPHY = "typography.json"

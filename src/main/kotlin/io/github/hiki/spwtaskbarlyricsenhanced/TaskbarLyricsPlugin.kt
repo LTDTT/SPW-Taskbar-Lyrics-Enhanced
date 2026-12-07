@@ -25,6 +25,13 @@ class TaskbarLyricsPlugin(
     override fun start() {
         try {
             val settings = PluginSettings.load()
+            // 更新后校验配置版本：清掉已移除功能的旧键，并写入当前版本
+            runCatching { settings.migrateConfigsIfNeeded(pluginContext.pluginVersion) }
+                .onFailure {
+                    io.github.hiki.spwtaskbarlyricsenhanced.Diag.mark(
+                        "config.migrate.fail", it.toString()
+                    )
+                }
             PluginRuntime.attach(settings, pluginContext.pluginVersion)
             PluginRuntime.start(notify = true)
         } catch (t: Throwable) {
