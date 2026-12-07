@@ -14,7 +14,8 @@ internal sealed interface PointerEvent {
  *
  * 一次**点击**必须满足：按下与松开在同一命中区域、按住 ≤ [maxClickHoldMs]、
  * 期间没有明显位移。一次**滑动**必须满足：水平位移 ≥ [swipeThresholdPx]、
- * 水平明显大于垂直（1.5 倍）、按住 ≤ [maxSwipeMs]。滑动一旦成立就不再算点击，
+ * **按下的位置在歌词区域内**、水平明显大于垂直（1.5 倍）、按住 ≤ [maxSwipeMs]。
+ * 滑动一旦成立就不再算点击，
  * 且同一次按下只触发一次。
  *
  * 输入是轮询采样（10ms），所以状态机只看每次采样时的坐标与区域。
@@ -92,6 +93,7 @@ internal class PointerGesture(
             movedTooFar = true
         }
         if (allowSwipe && !swiped &&
+            downRegion != null &&
             kotlin.math.abs(dx) >= swipeThresholdPx &&
             kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5 &&
             nowMs - downAtMs <= maxSwipeMs

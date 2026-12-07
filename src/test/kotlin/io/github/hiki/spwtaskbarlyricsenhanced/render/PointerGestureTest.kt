@@ -48,6 +48,15 @@ class PointerGestureTest {
     }
 
     @Test
+    fun `swipe must start inside the lyrics area`() {
+        // 屏幕顶部/其他区域划过：按下时区域为 null，不能切歌
+        val g = g(threshold = 60)
+        assertNull(g.onPoll(1_000, true, 900, 5, null, true, true))
+        assertNull(g.onPoll(1_040, true, 1_200, 5, null, true, true))
+        assertNull(g.onPoll(1_100, false, 1_200, 5, null, true, true))
+    }
+
+    @Test
     fun `mostly vertical drag is not a swipe`() {
         val g = g(threshold = 60)
         assertNull(g.onPoll(1_000, true, 100, 20, HitRegion.TEXT, true, true))
