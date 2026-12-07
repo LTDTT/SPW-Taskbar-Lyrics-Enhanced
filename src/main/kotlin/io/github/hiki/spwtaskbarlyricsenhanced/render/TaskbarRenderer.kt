@@ -440,6 +440,14 @@ private class TaskbarPane(
                 lastScanAt = System.currentTimeMillis()
                 statusText = paneLabel() + describeState(taskbar, initial, settings)
 
+                // 上一帧实际使用的设置快照：设置一变就必须重画，不能让
+                // 「静止帧跳过」把改变吞掉（改封面圆角/字号等不改变歌词身份，
+                // 以前会被判定为"画面没变"而跳过，表现为设置不生效/生效很慢）
+                var lastFrameSettings: RenderSettings? = null
+                // 诊断：记录封面圆角是否真的被插件读到（设置不生效时用来区分
+                // 「宿主没写盘」和「插件没重画」）
+                var lastCoverRadiusSeen = -1
+
                 // 帧时间线：记录**下一帧应该在什么时候画**，而不是"画完再睡多久"。
                 // 后者会把每帧的绘制耗时累加进去，560ms 的动画实际会被拖成 700ms
                 // 并且越拖越慢。0 表示"下一次立刻画"。
@@ -447,6 +455,18 @@ private class TaskbarPane(
 
                 while (active(gen) && win.isAlive() && Win32.isAlive(taskbar.hwnd)) {
                     val current = effective(settingsProvider())
+                    val settingsChanged = current != lastFrameSettings
+                    lastFrameSettings = current
+                    if (settingsChanged) {
+                        Diag.count("frame.settings")
+                        if (current.coverRadiusPercent != lastCoverRadiusSeen) {
+                            Diag.mark(
+                                "coverR",
+                                "$lastCoverRadiusSeen -> ${current.coverRadiusPercent}"
+                            )
+                            lastCoverRadiusSeen = current.coverRadiusPercent
+                        }
+                    }
                     if (!current.enabled) {
                         break
                     }
@@ -571,7 +591,8 @@ private class TaskbarPane(
                     // 暂停、或画面内容没变且没有任何动画时，重画一整块画布再推帧
                     // 完全是浪费（两层 235KB 拷贝 + 一次 UpdateLayeredWindow）。
                     // 只在「内容标识、整体透明度、淡出位移」都没变且不在动画中时跳过。
-                    val canSkip = !animating && !surfaceAnimating && !fullyHidden &&
+                    val canSkip = !settingsChanged && !animating && !surfaceAnimating &&
+                        !fullyHidden &&
                         update.key != null && update.key == lastPushedKey &&
                         windowAlpha == lastPushedAlpha &&
                         kotlin.math.abs(fadeDy - lastPushedDy) < 0.01
