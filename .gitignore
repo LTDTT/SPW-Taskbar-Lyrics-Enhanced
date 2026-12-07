@@ -18,3 +18,4 @@ Thumbs.db
 # Probe output
 tools/probe/out/
 *.class
+.cache/

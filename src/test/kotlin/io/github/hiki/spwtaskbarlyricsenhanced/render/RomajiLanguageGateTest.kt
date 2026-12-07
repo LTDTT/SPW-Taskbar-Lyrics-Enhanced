@@ -78,6 +78,44 @@ class RomajiLanguageGateTest {
     }
 
     @Test
+    fun `mixed song keeps chinese lines unannotated`() {
+        // 同一首歌里中日混排：日文行有假名 → 注音；中文行含「们/爱」→ 中文专用字 → 不注音
+        val lines = listOf(
+            line(0, "この空の"),
+            line(4_000, "我们的爱"),
+            line(8_000, "つぎのきょく")
+        )
+        val ja = LyricLineSelector.pick(lines, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.ON)
+        assertEquals("konosorano", ja?.romajiText, "日文行应注音")
+
+        val zh = LyricLineSelector.pick(lines, 4_000, SecondLineMode.AUTO, romajiMode = RomajiMode.ON)
+        assertNull(zh?.romajiText, "中文行即使在同一首日文歌里也不应注音")
+    }
+
+    @Test
+    fun `traditional chinese lines are detected too`() {
+        val lines = listOf(
+            line(0, "この空の"),
+            line(4_000, "我們的心"),
+            line(8_000, "つぎ")
+        )
+        val zh = LyricLineSelector.pick(lines, 4_000, SecondLineMode.AUTO, romajiMode = RomajiMode.ON)
+        assertNull(zh?.romajiText, "繁体中文行也不应注音")
+    }
+
+    @Test
+    fun `pure kanji japanese line still works next to japanese lines`() {
+        // 「東京」全是中日共用汉字，靠左右邻居判定：紧挨日文行 → 按日文处理
+        val lines = listOf(
+            line(0, "東京"),
+            line(4_000, "つぎのきょく"),
+            line(8_000, "我们的爱")
+        )
+        val ja = LyricLineSelector.pick(lines, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.ON)
+        assertEquals("toukyou", ja?.romajiText, "全共用汉字的日文行仍应注音")
+    }
+
+    @Test
     fun `japanese line with kana in a japanese track is annotated`() {
         val lines = listOf(line(0, "この空"), line(4_000, "つぎ"))
         val pick = LyricLineSelector.pick(lines, 0, SecondLineMode.AUTO, romajiMode = RomajiMode.ON)

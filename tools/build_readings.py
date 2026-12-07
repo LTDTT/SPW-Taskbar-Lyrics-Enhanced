@@ -29,6 +29,7 @@ DEFAULT_URL = "http://ftp.edrdg.org/pub/Nihongo/JMdict.gz"
 KANJIDIC_URL = "http://ftp.edrdg.org/pub/Nihongo/kanjidic2.xml.gz"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "src", "main", "resources", "romaji", "readings.tsv.gz")
+OUT_KANJI = os.path.join(ROOT, "src", "main", "resources", "romaji", "japanese-kanji.txt.gz")
 
 KANJI = re.compile(r"[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]")
 # 频率/常见度标记 → 权重
@@ -52,7 +53,7 @@ def priority_of(tags):
 def download(url_or_path):
     if os.path.isfile(url_or_path):
         return url_or_path
-    cache_dir = os.path.join(ROOT, "build", "cache")
+    cache_dir = os.path.join(ROOT, ".cache")
     os.makedirs(cache_dir, exist_ok=True)
     dest = os.path.join(cache_dir, "JMdict.gz")
     if os.path.isfile(dest) and os.path.getsize(dest) > 1_000_000:
@@ -71,7 +72,7 @@ def download(url_or_path):
 
 
 def download_named(url, name):
-    cache_dir = os.path.join(ROOT, "build", "cache")
+    cache_dir = os.path.join(ROOT, ".cache")
     os.makedirs(cache_dir, exist_ok=True)
     dest = os.path.join(cache_dir, name)
     if os.path.isfile(dest) and os.path.getsize(dest) > 100_000:
@@ -192,6 +193,13 @@ def main():
         for word, (_score, reading) in lines:
             f.write(f"{word}\t{reading}\n".encode("utf-8"))
     print("写出:", OUT, os.path.getsize(OUT), "bytes")
+
+    # 日文汉字字符集：中文简化字/繁体专用字不在其中，用来判定「这一行是中文」
+    with gzip.open(OUT_KANJI, "wb", compresslevel=9) as f:
+        f.write("# 日文汉字字符集（KANJIDIC2），每行一个字符\n".encode("utf-8"))
+        for ch in sorted(single.keys()):
+            f.write((ch + "\n").encode("utf-8"))
+    print("写出:", OUT_KANJI, os.path.getsize(OUT_KANJI), "bytes")
 
 
 if __name__ == "__main__":
