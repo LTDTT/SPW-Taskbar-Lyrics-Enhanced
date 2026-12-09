@@ -3,7 +3,7 @@
 # 插件使用 onLyricsLinesUpdated / getCurrentMediaItem，并声明 LIBRARY_READ。
 # dev25 新增 Playback.isPlaying()，插件通过反射调用以兼容旧宿主。
 spw-workshop-api = "0.1.0-dev25"
-kotlin = "2.4.20"
+kotlin = "2.5.0"
 
 [libraries]
 spw-workshop-api = { group = "com.github.Moriafly", name = "spw-workshop-api", version.ref = "spw-workshop-api" }
