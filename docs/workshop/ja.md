@@ -69,7 +69,7 @@ Salt Player の歌詞を Windows のタスクバーに表示します。文字�
 できません。競合するため 1 つだけ有効にしてください。
 
 [b]対応環境[/b]
-Windows 10 / 11、Salt Player for Windows 1.19.x。
+Windows 10 / 11、Salt Player for Windows 1.20.x。
 
 [b]視聴データは送信されますか[/b]
 いいえ。ネットワーク通信は一切なく、歌詞・カバー・スペクトルはすべてローカルで処理します。

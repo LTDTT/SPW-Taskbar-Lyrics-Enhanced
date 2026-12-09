@@ -69,7 +69,7 @@ Live spectrum needs .NET Framework 4 (included in Windows 10/11). Keep the syste
 No, they conflict - enable only one.
 
 [b]Which systems are supported?[/b]
-Windows 10 / 11 with Salt Player for Windows 1.19.x.
+Windows 10 / 11 with Salt Player for Windows 1.20.x.
 
 [b]Does it upload my listening data?[/b]
 No. There are no network requests; lyrics, covers and spectrum are processed locally.

@@ -230,7 +230,7 @@ VizBars（グラデバー + ピークキャップ + 任意グロー）
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **401 項目のテスト**：歌詞解析（LRC / YRC / 対訳ペアリング / BOM と寛容なデコード）、コンテナ解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、レイアウト計測、
+- **405 項目のテスト**：歌詞解析（LRC / YRC / 対訳ペアリング / BOM と寛容なデコード）、コンテナ解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、レイアウト計測、
   キャッシュ 3 態、トーンマッピング、スペクトラム集約、設定往復と**設定コントラクト**、副画面永続化、**レンダリング構造の不変条件**など
 - GitHub Actions が push / PR のたびに自動ビルド・パッケージ
 
@@ -240,7 +240,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 3. `docs/CHANGELOG.md` を更新
 4. プッシュ → GitHub Release（`.spmod` 添付）→ Steam ワークショップ同期
 
-バージョン `x.y.z`：`y` が機能、`z` が修正。Salt Player の `1.19.x` 系に追従。
+バージョン `x.y.z`：`y` が機能、`z` が修正。Salt Player の `1.20.x` 系に追従。
 
 ---
 
@@ -282,7 +282,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ## ❓ FAQ
 
 **Q：対応システムは？**
-Windows 10 / 11 x64、Salt Player for Windows 1.19.x が必要です。
+Windows 10 / 11 x64、Salt Player for Windows 1.20.x が必要です。
 
 **Q：リアルタイム可視化の初回だけ数秒かかる？**
 内蔵 C# コンパイラでヘルパーを一回だけ生成します（約 1〜3 秒）、以降は再利用。

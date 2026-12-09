@@ -103,6 +103,8 @@ object PluginRuntime {
 
         // 插件可能被反复启停：停用时解析线程会被关掉，启用时再拉起来。
         LyricsStore.start()
+        // 宿主 1.20 提供权威 isPlaying：启动时补一次，修复偶发漏掉的 onIsPlayingChanged(true)
+        runCatching { LyricsStore.resyncPlayingFromHost() }
         // 无歌词判定翻转时立刻唤醒渲染线程（提示不等下一个帧拍）
         LyricsStore.settleListener = { renderer.wake() }
 

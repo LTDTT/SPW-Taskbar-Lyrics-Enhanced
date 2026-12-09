@@ -8,11 +8,11 @@ plugins {
     alias(libs.plugins.jetbrains.kotlin.kapt)
     // 官方 Workshop 打包插件：生成 Manifest（含 Plugin-Permissions）并注册 plugin 任务。
     // settings.gradle.kts 里的 useModule 映射把它指向 JitPack 上的实现。
-    id("com.xuncorp.spw.workshop") version "0.1.0-dev22"
+    id("com.xuncorp.spw.workshop") version "0.1.0-dev25"
 }
 
 group = "io.github.hiki"
-version = "1.14.2"
+version = "1.15.0"
 
 val jnaVersion = "5.15.0"
 

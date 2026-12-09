@@ -392,12 +392,48 @@ public final class Win32 {
         int DwmFlush();
     }
 
-    /** 等到 DWM 下一拍；dwmapi 不可用时静默跳过。 */
-    public static void dwmFlush() {
+    private static volatile Boolean dwmAvailable = null;
+
+    /** dwmapi 是否可用（老系统 / 部分远程桌面没有）。只探测一次。 */
+    public static boolean dwmAvailable() {
+        Boolean cached = dwmAvailable;
+        if (cached != null) {
+            return cached;
+        }
+        boolean available = runCatching(() -> Dwmapi.INSTANCE != null);
+        dwmAvailable = available;
+        return available;
+    }
+
+    /**
+     * 等到 DWM 下一拍。
+     *
+     * @return true 表示确实等到了；dwmapi 不可用或调用失败返回 false，
+     *         调用方应退回定时器节拍，避免"没有节拍却把预算设成 0"导致空转。
+     */
+    public static boolean dwmFlush() {
+        if (!dwmAvailable()) {
+            return false;
+        }
         try {
-            Dwmapi.INSTANCE.DwmFlush();
+            int hr = Dwmapi.INSTANCE.DwmFlush();
+            boolean ok = hr == 0;
+            if (!ok) {
+                dwmAvailable = false;
+            }
+            return ok;
         } catch (Throwable ignored) {
-            // 老系统/远程桌面可能没有 dwmapi：忽略即可，退回定时器节拍
+            // 老系统/远程桌面可能没有 dwmapi：退回到定时器节拍
+            dwmAvailable = false;
+            return false;
+        }
+    }
+
+    private static boolean runCatching(java.util.function.BooleanSupplier supplier) {
+        try {
+            return supplier.getAsBoolean();
+        } catch (Throwable t) {
+            return false;
         }
     }
 

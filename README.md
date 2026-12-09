@@ -108,6 +108,7 @@
 - **动画帧率档位**：自动跟随屏幕刷新率 / 30 / 60 / 120 fps
 - **低性能模式**：帧率封顶 30、帧尾不自旋，并关闭省电无关的装饰动效（见下方“静止帧跳过”一条；文字与排版不变）
 - **减少动效**：跟随 Windows「显示动画」设置，关掉即瞬切
+- **动画统一 vblank 对齐**：换句滚动、淡入淡出、手势推屏统一等 DWM 合成拍再绘制，不再与刷新率拍频
 - **空闲零绘制**：完全不可见时不再重画画布、也不再调 `UpdateLayeredWindow`
 - **静止帧跳过**：画面没变且没有动画（例如暂停但歌词还亮着）时整帧跳过重绘与推帧；
   诊断信息里能看到最近平均/峰值帧耗时与跳过帧数
@@ -265,7 +266,7 @@ VizBars（渐变柱身 + 峰值帽 + 可选辉光）
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **401 项测试**：歌词解析（LRC / YRC / 双语配对 / BOM 与容错编码）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、布局与度量、缓存三态、
+- **405 项测试**：歌词解析（LRC / YRC / 双语配对 / BOM 与容错编码）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、布局与度量、缓存三态、
   色调映射、频谱聚合、配置往返与**契约测试**、副屏持久化、**渲染结构不变量**等
 - GitHub Actions 每次 push / PR 自动构建打包
 
@@ -275,7 +276,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 3. 更新 `docs/CHANGELOG.md`
 4. 提交推送 → GitHub Release（附 `.spmod`）→ Steam 工坊同步
 
-版本号 `x.y.z`：`y` 为功能版本，`z` 为修复版本；对 `1.19.x` 的支持随 Salt Player 主版本演进。
+版本号 `x.y.z`：`y` 为功能版本，`z` 为修复版本；对 `1.20.x` 的支持随 Salt Player 主版本演进。
 
 ---
 
@@ -317,7 +318,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ## ❓ 常见问题
 
 **Q：支持哪些系统？**
-Windows 10 / 11 x64，需要 Salt Player for Windows 1.19.x。
+Windows 10 / 11 x64，需要 Salt Player for Windows 1.20.x。
 
 **Q：实时音频可视化首次要等几秒？**
 首次使用会用系统自带 C# 编译器生成小助手（一次性，约 1–3 秒），之后直接复用。

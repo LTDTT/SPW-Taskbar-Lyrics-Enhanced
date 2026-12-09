@@ -230,7 +230,7 @@ VizBars（漸層柱身 + 峰值帽 + 可選輝光）
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **401 項測試**：歌詞解析（LRC / YRC / 雙語配對 / BOM 與容錯編碼）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、版面與度量、快取三態、
+- **405 項測試**：歌詞解析（LRC / YRC / 雙語配對 / BOM 與容錯編碼）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、版面與度量、快取三態、
   色調映射、頻譜聚合、設定往返與**契約測試**、副螢幕持久化、**渲染結構不變量**等
 - GitHub Actions 每次 push / PR 自動構建打包
 
@@ -240,7 +240,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 3. 更新 `docs/CHANGELOG.md`
 4. 提交推送 → GitHub Release（附 `.spmod`）→ Steam 工坊同步
 
-版本號 `x.y.z`：`y` 為功能版本，`z` 為修復版本；對 `1.19.x` 的支援隨 Salt Player 主版本演進。
+版本號 `x.y.z`：`y` 為功能版本，`z` 為修復版本；對 `1.20.x` 的支援隨 Salt Player 主版本演進。
 
 ---
 
@@ -282,7 +282,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ## ❓ 常見問題
 
 **Q：支援哪些系統？**
-Windows 10 / 11 x64，需要 Salt Player for Windows 1.19.x。
+Windows 10 / 11 x64，需要 Salt Player for Windows 1.20.x。
 
 **Q：即時音訊可視化首次要等幾秒？**
 首次使用會用系統自帶 C# 編譯器產生小助手（一次性，約 1–3 秒），之後直接重用。

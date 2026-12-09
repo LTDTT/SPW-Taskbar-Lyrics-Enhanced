@@ -232,7 +232,7 @@ VizBars (gradient body + peak caps + optional glow)
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **401 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
+- **405 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
   cache tri-state, tone mapping, spectrum aggregation, config round-trips plus a **config contract test**, secondary persistence, and **renderer structural invariants**
 - GitHub Actions builds and packages on every push / PR
 
@@ -242,7 +242,7 @@ build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 3. Update `docs/CHANGELOG.md`
 4. Push → GitHub Release (attach `.spmod`) → sync the Steam Workshop
 
-Versioning `x.y.z`: `y` = feature, `z` = fix; support tracks Salt Player's `1.19.x` line.
+Versioning `x.y.z`: `y` = feature, `z` = fix; support tracks Salt Player's `1.20.x` line.
 
 ---
 
@@ -284,7 +284,7 @@ Versioning `x.y.z`: `y` = feature, `z` = fix; support tracks Salt Player's `1.19
 ## ❓ FAQ
 
 **Q: Which systems are supported?**
-Windows 10 / 11 x64 with Salt Player for Windows 1.19.x.
+Windows 10 / 11 x64 with Salt Player for Windows 1.20.x.
 
 **Q: Why a few seconds on first use of live audio?**
 The helper is compiled once with the built-in C# compiler (~1–3s), then reused.

@@ -523,6 +523,25 @@ object LyricsStore {
         }
     }
 
+    /**
+     * 用宿主 1.20 的 `Playback.isPlaying()` 补一次播放状态。
+     *
+     * 宿主偶发漏掉 `onIsPlayingChanged(true)`（启动/换设备/换曲后），
+     * 只靠回调会出现"明明在播却按无播放隐藏"。旧宿主没有这个 API 时返回 false。
+     *
+     * @return 是否真的修正了状态
+     */
+    fun resyncPlayingFromHost(): Boolean {
+        val host = io.github.hiki.spwtaskbarlyricsenhanced.HostCapabilities.hostIsPlaying()
+            ?: return false
+        if (host && !playingEffective) {
+            Diag.mark("playing.resync", "host=true")
+            onIsPlayingChanged(true)
+            return true
+        }
+        return false
+    }
+
     fun onIsPlayingChanged(isPlaying: Boolean) {
         // 暂停→恢复时，positionAtNanosValue 还停在暂停前最后一次位置回调的时刻。
         // 不刷新的话，estimatedPositionMs() 会把整段暂停时间也算进外推

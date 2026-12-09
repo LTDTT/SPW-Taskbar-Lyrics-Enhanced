@@ -452,8 +452,16 @@ private class TaskbarPane(
                 // 后者会把每帧的绘制耗时累加进去，560ms 的动画实际会被拖成 700ms
                 // 并且越拖越慢。0 表示"下一次立刻画"。
                 var nextFrameAt = 0L
+                // 上一帧是否用 DWM vblank 做节拍：是的话这一帧开始先等下一拍再取时间/绘制
+                var vblankPaced = false
 
                 while (active(gen) && win.isAlive() && Win32.isAlive(taskbar.hwnd)) {
+                    // 动画统一对齐合成器：等 vblank 后再绘制/合成/推帧，
+                    // 否则定时器与 60Hz 刷新会拍频，动画看起来一顿一顿。
+                    // 失败（老系统/远程桌面没有 dwmapi）就退回定时器节拍。
+                    if (vblankPaced && !Win32.dwmFlush()) {
+                        vblankPaced = false
+                    }
                     val current = effective(settingsProvider())
                     val settingsChanged = current != lastFrameSettings
                     lastFrameSettings = current
@@ -676,22 +684,31 @@ private class TaskbarPane(
                     // 有东西在动（或者画面还亮着）才占用整机 1ms 定时器。
                     // 完全隐藏时还回去：刚启动还没播放、以及暂停淡出结束之后，
                     // 都不该继续把全系统的定时器粒度按在 1000Hz。
-                    setHiResTimer(animating || !surfaceFade.hidden(nowNanos))
+                    // vblank 节拍下不需要 1ms 系统定时器（DwmFlush 就是节拍源）。
+                    val useVblank = usesVblankPacing(
+                        animating, current.lowPerformance, Win32.dwmAvailable()
+                    )
+                    setHiResTimer(
+                        !useVblank && (animating || !surfaceFade.hidden(nowNanos))
+                    )
                     val statsNow = System.currentTimeMillis()
                     if (statsNow - lastStatsAtMs >= 5_000L) {
                         lastStatsAtMs = statsNow
                         Diag.mark("frame.perf", frameStats.summary())
                     }
                     val budget = when {
-                        // 推屏帧自己用 DwmFlush 对齐合成器，定时器不再额外等待
-                        pushPhase == PushPhase.PUSH && !current.lowPerformance -> 0L
+                        // vblank 节拍：这一帧由 DwmFlush 控速，定时器不再额外等待
+                        useVblank -> 0L
                         // 帧率档位由设置决定；低性能模式在 effectiveFrameRate 里再封顶 30fps
                         animating -> 1_000_000_000L / current.effectiveFrameRate(refreshHz)
                         surfaceFade.hidden(nowNanos) -> HIDDEN_FRAME_NANOS
                         else -> IDLE_FRAME_NANOS
                     }
                     // 低性能模式不做帧尾自旋（那点精度只对高刷有意义）
-                    val woken = waitUntil(nextFrameAt, gen, spin = animating && !current.lowPerformance)
+                    val woken = waitUntil(
+                        nextFrameAt, gen,
+                        spin = animating && !current.lowPerformance && !useVblank
+                    )
                     val now = System.nanoTime()
                     nextFrameAt = if (woken || nextFrameAt <= 0L) {
                         // 被歌词事件叫醒：从现在重新起一拍。
@@ -704,6 +721,7 @@ private class TaskbarPane(
                     } else {
                         nextFrameAt + budget
                     }
+                    vblankPaced = useVblank
                 }
 
 
@@ -814,6 +832,10 @@ private class TaskbarPane(
     /** 显示沿确认期：隐藏态须连续看到播放证据这么久才允许亮（防假播放毛刺闪现）。 */
     private val SHOW_SETTLE_NANOS = 300_000_000L
     private fun buildFrame(s: RenderSettings, dpiScale: Double, windowHeight: Int): FrameUpdate {
+        // 宿主 1.20 的权威播放状态：漏回调时先补一次，避免误走「无播放隐藏」
+        if (s.autoHideWhenNoPlayback && !LyricsStore.playingEffective) {
+            LyricsStore.resyncPlayingFromHost()
+        }
         // 一次快照取齐：换曲瞬间 song 与 lines 是分两次写的，分两次读可能拼出
         // 「新歌封面 + 旧歌歌词」的混合帧。
         val (song, lines, state) = LyricsStore.contentSnapshot()
@@ -1238,16 +1260,8 @@ private class TaskbarPane(
         nowNanos: Long,
         painter: LyricsPainter
     ): Boolean {
-        // ⚠️ 顺序很重要：先等 DWM 的下一拍（vblank），再画新内容 + 合成 + 推帧。
-        // 以前是「先画再等 vblank」，绘制有时会跨过 vblank，合成出来的帧时早时晚，
-        // DWM 偶尔会把它推迟到下一拍显示——这就是推屏时能看到的轻微抖动。
-        // 现在所有绘制工作都紧跟在 vblank 之后完成，正好赶在同一次合成之前。
-        // 低性能模式仍按定时器节拍走（要遵守 30fps 封顶），不等 DwmFlush。
-        if (!s.lowPerformance) {
-            Win32.dwmFlush()
-        }
-        // 进度用对齐后的时刻算，画面和动画时间才一致
-        val alignedNow = if (s.lowPerformance) nowNanos else System.nanoTime()
+        // vblank 对齐由外层帧循环统一负责（见 useVblank），这里直接用本帧时刻。
+        val alignedNow = nowNanos
         val progress =
             (((alignedNow - pushStartedNanos) / 1_000_000.0) / PUSH_DURATION_MS)
                 .coerceIn(0.0, 1.0)

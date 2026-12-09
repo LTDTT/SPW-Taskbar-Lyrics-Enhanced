@@ -69,7 +69,7 @@
 不行，会冲突，只启用一个。
 
 [b]支持哪些系统？[/b]
-Windows 10 / 11，需要 Salt Player for Windows 1.19.x。
+Windows 10 / 11，需要 Salt Player for Windows 1.20.x。
 
 [b]会上传听歌数据吗？[/b]
 不会。没有任何网络请求，歌词、封面、频谱都在本机处理。
