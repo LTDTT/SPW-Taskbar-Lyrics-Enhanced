@@ -71,6 +71,9 @@ private class TaskbarPane(
 
     /** 推屏开始时冻结的新歌帧：动画 420ms 内歌词/扫描不再变化，避免中途换句抽搐。 */
     private var pushNewFrame: io.github.hiki.spwtaskbarlyricsenhanced.render.LyricsFrame? = null
+
+    /** 上一次推屏结束后画布上停留的歌曲 key：连续快速切歌时作为下一次推屏的起点。 */
+    private var nextPushOldKey: String? = null
     private var pushOldImage: BufferedImage? = null
     private var pushScratch: BufferedImage? = null
     private var pushTemp: BufferedImage? = null
@@ -560,14 +563,24 @@ private class TaskbarPane(
 
                     val active = advance(update, current)
                     // ── 手势推屏：状态推进 ────────────────────────────────
-                    val requestedPush = pendingPushDir
-                    if (requestedPush != 0) {
-                        pendingPushDir = 0
-                        if (pushPhase == PushPhase.IDLE && frame != null && windowAlpha > 0) {
+                    // 推屏忙时不清 pending：等当前动画走完再接着推下一段，
+                    // 否则连续快速切歌会丢掉推屏、直接硬切。
+                    if (pendingPushDir != 0 && pushPhase == PushPhase.IDLE &&
+                        frame != null && windowAlpha > 0
+                    ) {
+                        val queuedOldKey = nextPushOldKey
+                        if (queuedOldKey != null && frame.coverKey == queuedOldKey) {
+                            // 排队的动作实际没换歌（例如列表到头了）：不要空推一段
+                            pendingPushDir = 0
+                            nextPushOldKey = null
+                        } else {
                             pushPhase = PushPhase.NUDGE
-                            pushDir = requestedPush
+                            pushDir = pendingPushDir
+                            pendingPushDir = 0
                             pushStartedNanos = nowNanos
-                            pushOldSongKey = frame.coverKey
+                            // 起点 = 画布上实际停留的歌曲（可能是上一段推屏的新歌）
+                            pushOldSongKey = queuedOldKey ?: frame.coverKey
+                            nextPushOldKey = null
                             snapshotForPush(canvas)
                         }
                     }
@@ -595,7 +608,11 @@ private class TaskbarPane(
                                 // 甩动用的临时图不再需要，及时释放
                                 pushTemp = null
                             }
-                        } else if (elapsedMs > PUSH_WAIT_TIMEOUT_MS) {
+                        } else if (elapsedMs > PUSH_WAIT_TIMEOUT_MS ||
+                            (elapsedMs > NUDGE_MS + 900.0 && newKey == oldKey)
+                        ) {
+                            // 超时，或排队等待后发现歌曲没变（快速来回切又切回来）：
+                            // 直接收掉，避免空等与内容错位
                             pushPhase = PushPhase.IDLE
                             pushTemp = null
                             pushNewFrame = null
@@ -642,12 +659,15 @@ private class TaskbarPane(
                         if (paintFrame != null) {
                             lastContent = paintFrame
                             if (pushPhase == PushPhase.PUSH) {
+                                val frozenKey = pushNewFrame?.coverKey
                                 val pushDone = paintPushFrame(
                                     canvas, paintFrame, current, dpiScale, nowNanos, painter
                                 )
                                 canvasFull = true
                                 if (pushDone) {
                                     pushPhase = PushPhase.IDLE
+                                    // 画布上现在停的是冻结的新歌；下一次排队推屏从这里出发
+                                    nextPushOldKey = frozenKey
                                 }
                             } else {
                                 if (pushPhase == PushPhase.NUDGE) {
