@@ -595,7 +595,8 @@ private class TaskbarPane(
                         pushDir = dir
                         pushOldSongKey = oldKey
                         pushStartedNanos = nowNanos
-                        activePushStyle = pendingPushStyle ?: current.swipeAnimation
+                        activePushStyle = pendingPushStyle
+                            ?: horizontalSwipeStyle(current.swipeAnimation)
                         pendingPushStyle = null
                         snapshotForPush(canvas)
                         if (restart) {
@@ -1621,15 +1622,23 @@ private class TaskbarPane(
                     fullscreenCheckedAt = nowMs
                 }
                 val blockedByFullscreen = cursor != null && fullscreenCovers
-                if (pointerBlocked(win.isShown(), overWindow, blockedByFullscreen)) {
-                    when {
-                        blockedByFullscreen -> Diag.count("pointer.blocked.fullscreen")
-                        !win.isShown() -> Diag.count("pointer.blocked.hidden")
-                        else -> Diag.count("pointer.blocked.outside")
-                    }
+                // 窗口隐藏/被全屏盖住：任何手势都不该继续
+                if (!win.isShown() || blockedByFullscreen) {
+                    if (blockedByFullscreen) Diag.count("pointer.blocked.fullscreen")
+                    else Diag.count("pointer.blocked.hidden")
                     gesture.reset()
                     Thread.sleep(100L)
                     continue
+                }
+                if (!overWindow) {
+                    // 垂直拖动时指针很快离开矮窗口：只要手势是从歌词区域按下的，
+                    // 就继续跟踪（局部坐标可以是窗口外的负数/大数）。
+                    if (!gesture.tracking()) {
+                        Diag.count("pointer.blocked.outside")
+                        gesture.reset()
+                        Thread.sleep(100L)
+                        continue
+                    }
                 }
                 // 用**实时**窗口矩形换算局部坐标：任务栏移动/缩放后旧坐标会偏
                 val localX = cursor!!.x - live!!.left

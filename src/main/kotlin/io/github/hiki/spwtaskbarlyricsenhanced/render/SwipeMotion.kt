@@ -21,6 +21,13 @@ internal fun swipeFeedbackOffset(
     }
 }
 
+/**
+ * 水平滑动实际使用的样式：上推是垂直手势专属，旧配置若残留 slide-up，
+ * 水平方向退回普通推屏。
+ */
+internal fun horizontalSwipeStyle(configured: SwipeAnimation): SwipeAnimation =
+    if (configured == SwipeAnimation.SLIDE_UP) SwipeAnimation.SLIDE else configured
+
 /** 甩动反馈的缩放脉冲（仅 ZOOM 使用）。 */
 internal fun swipeFeedbackScale(style: SwipeAnimation, k: Double): Double =
     if (style == SwipeAnimation.ZOOM) 1.0 - 0.018 * k else 1.0

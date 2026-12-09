@@ -54,6 +54,14 @@ internal class PointerGesture(
         movedTooFar = false
     }
 
+    /**
+     * 是否已从歌词区域按下并仍在拖动/按住。
+     *
+     * 垂直拖动时鼠标很快会移出只有几十像素高的歌词窗口；只要手势是从区域里
+     * 开始的，就应继续跟踪，不能因为"指针离开窗口"把整个手势复位。
+     */
+    fun tracking(): Boolean = pressed && downRegion != null
+
     fun onPoll(
         nowMs: Long,
         down: Boolean,

@@ -35,6 +35,13 @@ class SwipeMotionTest {
     }
 
     @Test
+    fun `vertical push is reserved for vertical gestures`() {
+        assertEquals(SwipeAnimation.SLIDE, horizontalSwipeStyle(SwipeAnimation.SLIDE_UP))
+        assertEquals(SwipeAnimation.FADE, horizontalSwipeStyle(SwipeAnimation.FADE))
+        assertEquals(SwipeAnimation.ZOOM, horizontalSwipeStyle(SwipeAnimation.ZOOM))
+    }
+
+    @Test
     fun `vertical push is directional`() {
         val width = 1000.0
         val height = 100.0

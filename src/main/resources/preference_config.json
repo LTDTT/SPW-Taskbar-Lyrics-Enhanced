@@ -200,14 +200,12 @@
           "entries": [
             "推屏",
             "淡入淡出",
-            "缩放",
-            "上推"
+            "缩放"
           ],
           "entry_values": [
             "slide",
             "fade",
-            "zoom",
-            "slide-up"
+            "zoom"
           ]
         },
         {

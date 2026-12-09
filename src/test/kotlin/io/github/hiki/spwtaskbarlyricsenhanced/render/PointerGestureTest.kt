@@ -2,6 +2,7 @@ package io.github.hiki.spwtaskbarlyricsenhanced.render
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -55,6 +56,25 @@ class PointerGestureTest {
         assertNull(g.onPoll(1_000, true, 900, 5, null, true, true))
         assertNull(g.onPoll(1_040, true, 1_200, 5, null, true, true))
         assertNull(g.onPoll(1_100, false, 1_200, 5, null, true, true))
+    }
+
+    @Test
+    fun `drag started in the region keeps tracking after leaving the window`() {
+        val g = g(threshold = 60)
+        g.onPoll(1_000, true, 100, 40, HitRegion.TEXT, true, true)
+        assertTrue(g.tracking(), "从歌词区域按下后应保持跟踪")
+        // 指针已经离开矮窗口（regionNow 为 null），仍应完成垂直滑动
+        val event = g.onPoll(1_080, true, 100, 200, null, true, true)
+        assertTrue(event is PointerEvent.VerticalSwipe)
+        assertEquals(1, (event as PointerEvent.VerticalSwipe).direction)
+    }
+
+    @Test
+    fun `drag started outside the region is ignored`() {
+        val g = g(threshold = 60)
+        g.onPoll(1_000, true, 100, 40, null, true, true)
+        assertFalse(g.tracking())
+        assertNull(g.onPoll(1_080, true, 100, 200, null, true, true))
     }
 
     @Test
