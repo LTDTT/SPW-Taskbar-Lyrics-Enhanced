@@ -68,6 +68,9 @@ private class TaskbarPane(
     private var pushDir = 0
     private var pushStartedNanos = 0L
     private var pushOldSongKey: String? = null
+
+    /** 推屏开始时冻结的新歌帧：动画 420ms 内歌词/扫描不再变化，避免中途换句抽搐。 */
+    private var pushNewFrame: io.github.hiki.spwtaskbarlyricsenhanced.render.LyricsFrame? = null
     private var pushOldImage: BufferedImage? = null
     private var pushScratch: BufferedImage? = null
     private var pushTemp: BufferedImage? = null
@@ -410,6 +413,7 @@ private class TaskbarPane(
                     window = created
                     pushPhase = PushPhase.IDLE
                     pendingPushDir = 0
+                    pushNewFrame = null
                     startClickWatcher(created, painter, gen)
                     image = null
                     // 新窗口从「完全隐藏」起步：内容一出现，第一帧就从 0 开始用同一条
@@ -567,9 +571,10 @@ private class TaskbarPane(
                             snapshotForPush(canvas)
                         }
                     }
-                    if (pushPhase != PushPhase.IDLE && frame == null) {
-                        // 画面没了（暂停/换曲中隐藏）：推屏没有意义，直接收掉
+                    if (pushPhase == PushPhase.NUDGE && frame == null) {
+                        // 等新歌阶段画面没了：推屏没有意义，直接收掉
                         pushPhase = PushPhase.IDLE
+                        pushNewFrame = null
                     }
                     if (pushPhase == PushPhase.NUDGE) {
                         val oldKey = pushOldSongKey
@@ -581,6 +586,8 @@ private class TaskbarPane(
                             if (elapsedMs >= NUDGE_MS - 20.0) {
                                 pushPhase = PushPhase.PUSH
                                 pushStartedNanos = nowNanos
+                                // 冻结新歌内容：推屏期间不再更新歌词，避免动画中途换句抽搐
+                                pushNewFrame = frame
                                 transition = null
                                 // 推屏自己做换歌过渡：清掉封面对比淡化、取色过渡、
                                 // 背景收缩平滑，否则两套"换歌"动画会叠在一起
@@ -591,6 +598,7 @@ private class TaskbarPane(
                         } else if (elapsedMs > PUSH_WAIT_TIMEOUT_MS) {
                             pushPhase = PushPhase.IDLE
                             pushTemp = null
+                            pushNewFrame = null
                         }
                     }
 
@@ -629,11 +637,13 @@ private class TaskbarPane(
                         frameStats.recordSkip()
                     } else if (!(fullyHidden && hiddenPushed)) {
                         val paintStartedAt = System.nanoTime()
-                        if (frame != null) {
-                            lastContent = frame
+                        val paintFrame = frame
+                            ?: if (pushPhase == PushPhase.PUSH) pushNewFrame else null
+                        if (paintFrame != null) {
+                            lastContent = paintFrame
                             if (pushPhase == PushPhase.PUSH) {
                                 val pushDone = paintPushFrame(
-                                    canvas, frame, current, dpiScale, nowNanos, painter
+                                    canvas, paintFrame, current, dpiScale, nowNanos, painter
                                 )
                                 canvasFull = true
                                 if (pushDone) {
@@ -644,10 +654,10 @@ private class TaskbarPane(
                                     // 甩动阶段（推屏还没开始）：如果 buildFrame 已经切到新歌，
                                     // 继续画旧歌快照——否则新歌会提前"跳"出来，再被推屏盖回去。
                                     val sameSong = pushOldSongKey != null &&
-                                        frame.coverKey == pushOldSongKey
+                                        paintFrame.coverKey == pushOldSongKey
                                     if (sameSong) {
                                         painter.paint(
-                                            canvas, frame, current, dpiScale, active, fadeDy
+                                            canvas, paintFrame, current, dpiScale, active, fadeDy
                                         )
                                     } else {
                                         paintSnapshot(canvas)
@@ -675,13 +685,13 @@ private class TaskbarPane(
                                         // 脏矩形重绘：背景/封面保留上一帧像素，只重画
                                         // 逐字扫描/频谱所在的局部区域
                                         painter.paintDirty(
-                                            canvas, frame, current, dpiScale,
+                                            canvas, paintFrame, current, dpiScale,
                                             null, 0.0, nowNanos, dirty
                                         )
                                         Diag.count("frame.partial")
                                     } else {
                                         painter.paint(
-                                            canvas, frame, current, dpiScale, active, fadeDy
+                                            canvas, paintFrame, current, dpiScale, active, fadeDy
                                         )
                                         canvasFull = true
                                         Diag.count("frame.full")
@@ -689,7 +699,7 @@ private class TaskbarPane(
                                 }
                             }
                             if (pushPhase == PushPhase.NUDGE) canvasFull = true
-                            lastPaintedCover = frame.cover
+                            lastPaintedCover = paintFrame.cover
                             // 过渡进行中：下一帧继续整帧画；过渡刚结束：再整帧画一次
                             forceFullNext = active != null
                         } else {
@@ -1358,6 +1368,8 @@ private class TaskbarPane(
         nowNanos: Long,
         painter: LyricsPainter
     ): Boolean {
+        // 优先用推屏开始时冻结的新歌帧：动画期间内容不再变化
+        val frozen = pushNewFrame ?: frame
         // vblank 对齐由外层帧循环统一负责（见 useVblank），这里直接用本帧时刻。
         val alignedNow = nowNanos
         val progress =
@@ -1371,7 +1383,7 @@ private class TaskbarPane(
         }
         val scratch = reuseImage(canvas, pushScratch)
         pushScratch = scratch
-        painter.paint(scratch, frame, s, dpiScale, null, 0.0)
+        painter.paint(scratch, frozen, s, dpiScale, null, 0.0)
         clearFrame(canvas)
         val g = canvas.createGraphics()
         try {
@@ -1401,6 +1413,7 @@ private class TaskbarPane(
         if (progress >= 1.0) {
             pushOldImage = null
             pushTemp = null
+            pushNewFrame = null
         }
         return progress >= 1.0
     }
