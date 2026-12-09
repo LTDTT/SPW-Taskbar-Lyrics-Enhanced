@@ -1320,6 +1320,10 @@ private class TaskbarPane(
         }
     }
 
+    /** 垂直手势触发距离：水平阈值的 ~45%，夹在 16..48px（窗口只有几十像素高）。 */
+    private fun verticalThresholdFor(horizontal: Int): Int =
+        (horizontal * 0.45).roundToInt().coerceIn(16, 48)
+
     /**
      * 算出这一帧真正需要重绘的区域。
      *
@@ -1564,7 +1568,10 @@ private class TaskbarPane(
     ) {
         val thread = Thread {
             var threshold = effective(settingsProvider()).gestureThresholdPx
-            var gesture = PointerGesture(swipeThresholdPx = threshold)
+            var gesture = PointerGesture(
+                swipeThresholdPx = threshold,
+                verticalThresholdPx = verticalThresholdFor(threshold)
+            )
             // 线程启动时按键若已经按下，这次不算（按下可能发生在窗口之前）
             gesture.prime(Win32.leftButtonDown())
             var s = effective(settingsProvider())
@@ -1599,7 +1606,10 @@ private class TaskbarPane(
                 }
                 if (s.gestureThresholdPx != threshold) {
                     threshold = s.gestureThresholdPx
-                    gesture = PointerGesture(swipeThresholdPx = threshold)
+                    gesture = PointerGesture(
+                        swipeThresholdPx = threshold,
+                        verticalThresholdPx = verticalThresholdFor(threshold)
+                    )
                 }
                 // 点击/手势只在「歌词窗口真的显示在屏幕上、且光标就在窗口内」时处理：
                 // · 任务栏自动缩回 / 被全屏窗口盖住时，窗口坐标是旧的或根本不可点；

@@ -39,6 +39,19 @@ class VerticalSwipeTest {
     }
 
     @Test
+    fun `vertical swipe is more sensitive than horizontal`() {
+        val g = PointerGesture(swipeThresholdPx = 60, verticalThresholdPx = 27)
+        g.onPoll(0, true, 100, 100, HitRegion.TEXT, true, true)
+        val event = g.onPoll(80, true, 100, 130, HitRegion.TEXT, true, true)
+        assertTrue(event is PointerEvent.VerticalSwipe, "30px 垂直拖动就该触发上滑")
+
+        // 同样的 30px 水平拖动不应触发（水平阈值仍是 60）
+        val h = PointerGesture(swipeThresholdPx = 60, verticalThresholdPx = 27)
+        h.onPoll(0, true, 100, 100, HitRegion.TEXT, true, true)
+        assertNull(h.onPoll(80, true, 130, 100, HitRegion.TEXT, true, true))
+    }
+
+    @Test
     fun `vertical drag outside the lyrics area is ignored`() {
         val g = gesture()
         g.onPoll(0, true, 100, 100, null, true, true)

@@ -26,7 +26,14 @@ internal sealed interface PointerEvent {
 internal class PointerGesture(
     private val swipeThresholdPx: Int = 60,
     private val maxClickHoldMs: Long = 1200L,
-    private val maxSwipeMs: Long = 900L
+    private val maxSwipeMs: Long = 900L,
+    /**
+     * 垂直手势的触发距离。
+     *
+     * 歌词窗口只有几十像素高，垂直方向用和水平一样的 60px 会显得很迟钝；
+     * 调用方按水平阈值的约 45% 传入（夹在 16..48px）。
+     */
+    private val verticalThresholdPx: Int = swipeThresholdPx
 ) {
     private var pressed = false
     private var originX = 0
@@ -112,7 +119,7 @@ internal class PointerGesture(
                 swiped = true
                 return PointerEvent.Swipe(if (dx > 0) 1 else -1)
             }
-            if (ady >= swipeThresholdPx && ady > adx * 1.5) {
+            if (ady >= verticalThresholdPx && ady > adx * 1.5) {
                 // 垂直拖动：向上滑 = 下一首（上推），向下滑 = 上一首
                 swiped = true
                 return PointerEvent.VerticalSwipe(if (dy > 0) 1 else -1)
