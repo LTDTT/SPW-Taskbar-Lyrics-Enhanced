@@ -572,21 +572,29 @@ private class TaskbarPane(
                     if (pendingPushDir != 0 && pushPhase == PushPhase.IDLE &&
                         frame != null && windowAlpha > 0
                     ) {
-                        val queuedOldKey = pendingPushOldKey ?: nextPushOldKey
-                        if (queuedOldKey != null && frame.coverKey == queuedOldKey) {
-                            // 排队的动作实际没换歌（例如列表到头了）：不要空推一段
-                            pendingPushDir = 0
-                            pendingPushOldKey = null
-                            nextPushOldKey = null
+                        val dir = pendingPushDir
+                        pendingPushDir = 0
+                        val freshOldKey = pendingPushOldKey
+                        pendingPushOldKey = null
+                        // 渲染线程处理请求时，宿主可能还没切歌（frame 还是旧歌）：
+                        // 这时绝不能取消——以前就是因为"frame.coverKey == 手势时 key"
+                        // 把请求当成没换歌直接取消了，表现为没有推屏。
+                        val restart = freshOldKey == null
+                        val oldKey = freshOldKey ?: nextPushOldKey ?: frame.coverKey
+                        nextPushOldKey = null
+                        pushDir = dir
+                        pushOldSongKey = oldKey
+                        pushStartedNanos = nowNanos
+                        snapshotForPush(canvas)
+                        if (restart) {
+                            // 排队重推（上一次推屏刚结束）：跳过甩动，直接接上推屏，
+                            // 连续快速切歌才能跟得上 600ms 左右的节奏
+                            pushPhase = PushPhase.PUSH
+                            pushNewFrame = frame
+                            transition = null
+                            painter.clearSongChangeAnimations()
                         } else {
                             pushPhase = PushPhase.NUDGE
-                            pushDir = pendingPushDir
-                            pendingPushDir = 0
-                            pushStartedNanos = nowNanos
-                            // 起点 = 画布上实际停留的歌曲（可能是上一段推屏的新歌）
-                            pushOldSongKey = queuedOldKey ?: frame.coverKey
-                            nextPushOldKey = null
-                            snapshotForPush(canvas)
                         }
                     }
                     if (pushPhase == PushPhase.NUDGE && windowAlpha == 0) {
