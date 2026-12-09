@@ -558,9 +558,16 @@ object LyricsStore {
                 playbackEvidenceAtNanos = now
             }
         } else {
+            // 暂停瞬间把显示位置冻结在"最后画到的位置"。
+            // 宿主最后一次位置回调通常比画面晚几百毫秒（外推补出来的那一段），
+            // 直接回落到 positionMsValue 会让逐字高亮往回跳一大截。
+            val shown = lastShownPositionMs
+            if (shown != Long.MIN_VALUE && shown > positionMsValue) {
+                positionMsValue = shown
+            }
+            positionAtNanosValue = nanoClock()
             rateEstimator.discontinuity()
             displayBiasMs = 0.0
-            lastShownPositionMs = Long.MIN_VALUE
             // ⚠️ 宿主在**换曲时也会报一次 isPlaying=false**（状态机 Idle 那条路径）。
             // 那不是用户按暂停，但打上「显式暂停」标记会让渲染器**立刻淡出**，
             // 新歌就绪后再淡入——观感正是「点歌后卡一下才出现」。
@@ -632,6 +639,11 @@ object LyricsStore {
             // 同值 = 暂停 / 换音频设备后的假播放：速率样本不可信
             rateEstimator.discontinuity()
         }
+        // 暂停期间宿主仍会每秒回调「同一个」位置：那是旧值，不能把画面拽回去
+        // （seek 会先把 lastPositionMs 清成 -1 并清掉显示位置，所以不受这条影响）。
+        val pausedHold = !advanced && hostPlaying == false &&
+            lastShownPositionMs != Long.MIN_VALUE && position < lastShownPositionMs
+        val appliedPosition = if (pausedHold) lastShownPositionMs else position
         if (advanced) {
             val error = (position - predicted).toDouble()
             if (kotlin.math.abs(error) <= CLOCK_RESYNC_MS) {
@@ -645,7 +657,7 @@ object LyricsStore {
                 lastShownPositionMs = position
             }
         }
-        positionMsValue = position
+        positionMsValue = appliedPosition
         // 顺带兜一次内嵌歌词：没拿到就会停在「累加模式」，第二行永远是空的
         retryEmbeddedIfNeeded()
         // 记下这次的系统时刻：SPW 每秒才回调一次，两次之间要靠外推补出平滑进度

@@ -457,6 +457,8 @@ private class TaskbarPane(
                 // 换句过渡结束后的第一帧必须整帧重画：最后一帧转场画布里还留着
                 // 离场行的一小截，如果这一帧被静止帧跳过，残留会一直挂到下次重绘。
                 var forceFullNext = false
+                // 上一帧是否处于换句过渡：过渡结束后的第一帧需要整帧重绘一次
+                var transitionActiveLast = false
                 // 上一帧真正画过的封面对象：封面是异步解码的，到位那一帧 key 不变
                 // （歌词没换句），若走脏区重绘会漏画封面——必须靠它触发整帧重绘。
                 var lastPaintedCover: java.awt.image.BufferedImage? = null
@@ -555,6 +557,9 @@ private class TaskbarPane(
                     val fadeDy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
 
                     val active = advance(update, current)
+                    if (transitionActiveLast && active == null) {
+                        forceFullNext = true
+                    }
                     // ── 手势推屏：状态推进 ────────────────────────────────
                     val requestedPush = pendingPushDir
                     if (requestedPush != 0) {
@@ -660,7 +665,7 @@ private class TaskbarPane(
                                 } else {
                                     val dirty = if (
                                         !forceFullNext &&
-                                        canvasFull && !settingsChanged && active == null &&
+                                        canvasFull && !settingsChanged &&
                                         pushPhase == PushPhase.IDLE && fadeDy == 0.0 &&
                                         update.key == lastPushedKey && frame != null &&
                                         frame.cover === lastPaintedCover &&
@@ -690,8 +695,6 @@ private class TaskbarPane(
                             }
                             if (pushPhase == PushPhase.NUDGE) canvasFull = true
                             lastPaintedCover = frame.cover
-                            // 过渡进行中：下一帧继续整帧画；过渡刚结束：再整帧画一次
-                            forceFullNext = active != null
                         } else {
                             // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
                             val tail = lastContent
@@ -716,6 +719,10 @@ private class TaskbarPane(
                         lastPushedAlpha = windowAlpha
                         lastPushedDy = fadeDy
                     }
+
+                    // 帧尾统一更新：过渡结束的下一帧已在上方标记 forceFullNext
+                    transitionActiveLast = active != null
+                    forceFullNext = false
 
                     if (introPending && frame != null) {
                         // 时间线的原点挪到"画面刚落地"这一刻。

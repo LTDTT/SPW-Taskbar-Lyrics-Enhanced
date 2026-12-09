@@ -105,12 +105,18 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
                 val path = helper.getConfigPath()
                 if (!Files.exists(path)) return@runCatching
                 val text = Files.readString(path, StandardCharsets.UTF_8)
-                val pruned = ConfigMigration.prune(text, known) ?: return@runCatching
+                // 先按改名表把旧键搬到新键，再清理未知键；否则改名后的旧键会被
+                // 当成"已移除功能"直接删掉，用户设置就丢了。
+                val renamed = ConfigMigration.renameKeys(text, ConfigMigration.RENAMED_KEYS)
+                val base = renamed ?: text
+                val pruned = ConfigMigration.prune(base, known)
+                if (pruned == null && renamed == null) return@runCatching
+                val next = pruned ?: base
                 // 原子替换：宿主可能与插件同时读写同一批配置；直接截断重写会让
                 // 它读到半截 JSON，进而把整组配置当成空的（表现为"这组设置改不动"）。
                 val tmp = path.resolveSibling(path.fileName.toString() + ".tmp")
                 Files.writeString(
-                    tmp, pruned, StandardCharsets.UTF_8,
+                    tmp, next, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
                     StandardOpenOption.WRITE
                 )
@@ -200,6 +206,10 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
     private val numberKeys: List<NumberKey> by lazy {
         NUMERIC_KEYS.map { (key, range) -> NumberKey(helperOf(key), key, range) }
     }
+
+    /** 任一配置文件的路径（用于定位配置目录，例如主题预设目录）。 */
+    internal fun generalConfigPath(): java.nio.file.Path? =
+        runCatching { general.getConfigPath() }.getOrNull()
 
     /** 按 key 的分组前缀找它所在的配置文件（`viz.bars` → viz.json）。 */
     private fun helperOf(key: String): ConfigHelper = when (key.substringBefore('.')) {

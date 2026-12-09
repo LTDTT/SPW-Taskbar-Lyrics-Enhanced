@@ -132,6 +132,12 @@ class PluginActions {
             }
         }
 
+        /** 打开主题预设窗（保存/应用/删除/导入/导出）。 */
+        @JvmStatic
+        fun openThemePresets() {
+            io.github.hiki.spwtaskbarlyricsenhanced.ui.ThemePresetsDialog.open()
+        }
+
         /** 从文本备份恢复设置（会覆盖当前七组设置）。 */
         @JvmStatic
         fun importSettings() {

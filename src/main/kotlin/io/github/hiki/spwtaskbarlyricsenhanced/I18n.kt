@@ -94,6 +94,21 @@ enum class Str(val zhCN: String, val zhTW: String, val en: String) {
     SEARCH_NOT_ACTIVE("插件未激活，只能查看", "外掛未啟用，只能檢視", "Plugin inactive: view only"),
     SEARCH_NOT_EDITABLE("这一项只能在播放器设置页里操作", "這一項只能在播放器設定頁裡操作", "Use the player settings page for this item"),
 
+    THEME_TITLE("主题预设", "主題預設", "Theme presets"),
+    THEME_HINT(
+        "选中一个主题后点「应用」；主题只包含外观类设置，不会动语言/手势/歌词源。",
+        "選中一個主題後點「套用」；主題只包含外觀類設定，不會動語言/手勢/歌詞源。",
+        "Select a theme and press Apply. Themes only cover look settings."
+    ),
+    THEME_APPLY("应用", "套用", "Apply"),
+    THEME_SAVE("保存当前为主题…", "儲存目前為主題…", "Save current as theme..."),
+    THEME_DELETE("删除", "刪除", "Delete"),
+    THEME_EXPORT("导出主题文件…", "匯出主題檔案…", "Export theme file..."),
+    THEME_IMPORT("导入主题文件…", "匯入主題檔案…", "Import theme file..."),
+    THEME_NAME_HINT("主题名称（例如：深色紧凑）", "主題名稱（例如：深色緊湊）", "Theme name"),
+    THEME_APPLIED("已应用主题，写入 {0} 项设置", "已套用主題，寫入 {0} 項設定", "Theme applied: {0} settings"),
+    THEME_DELETE_CONFIRM("删除主题「{0}」？", "刪除主題「{0}」？", "Delete theme {0}?"),
+
 
     PANE_PRIMARY("主屏：", "主顯示器：", "Main: "),
     PANE_SECONDARY("副屏{0}：", "副顯示器{0}：", "Display {0}: "),

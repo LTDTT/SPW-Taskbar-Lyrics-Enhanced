@@ -84,6 +84,51 @@ internal object ConfigMigration {
      *
      * @return 修改后的 JSON；没有任何键被删除时返回 null（调用方就不必写文件）
      */
+    /**
+     * 配置键改名表：`旧全键 -> 新全键`。
+     *
+     * 清理逻辑只删未知键；如果将来把某个键改名而不登记，用户设置会被当成旧键删掉。
+     * 真改名时在这里加一条，迁移会先把旧值搬到新键（新键已有值时保留新值）。
+     */
+    val RENAMED_KEYS: Map<String, String> = emptyMap()
+
+    /**
+     * 按 [renames] 把旧键的值搬到新键，返回新 JSON；没有可迁移内容时返回 null。
+     *
+     * 只处理同分组内的改名；新键已存在时保留新键的值，只丢掉旧键。
+     */
+    fun renameKeys(json: String, renames: Map<String, String>): String? {
+        if (renames.isEmpty()) return null
+        val root = MiniJson.parse(json) as? Map<*, *> ?: return null
+        var changed = false
+        val out = LinkedHashMap<String, Any?>()
+        for ((rawGroup, rawValue) in root) {
+            val group = rawGroup?.toString() ?: continue
+            val inner = rawValue as? Map<*, *>
+            if (inner == null) {
+                out[group] = rawValue
+                continue
+            }
+            val renamed = LinkedHashMap<String, Any?>()
+            for ((rawKey, value) in inner) {
+                val key = rawKey?.toString() ?: continue
+                val short = key.substringAfterLast('.')
+                val target = renames["$group.$short"]?.substringAfterLast('.')
+                if (target != null && target != short) {
+                    changed = true
+                    // 新键已经存在：保留新值，旧键丢弃
+                    if (!renamed.containsKey(target)) {
+                        renamed[target] = value
+                    }
+                } else {
+                    renamed[short] = value
+                }
+            }
+            out[group] = renamed
+        }
+        return if (changed) MiniJson.write(out) else null
+    }
+
     fun prune(json: String, knownKeys: Set<String>): String? {
         val root = MiniJson.parse(json) as? Map<*, *> ?: return null
         var changed = false
