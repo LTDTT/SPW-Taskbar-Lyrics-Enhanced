@@ -309,46 +309,6 @@ object VizBars {
                     }
                 }
 
-                VizStyle.BLOCKS -> {
-                    // 一列向上堆叠的小方块：点亮的层数随音量增加（整体限制在柱高内）
-                    val lit = (2 + level * 4f).toInt().coerceIn(1, 6)
-                    val step = barH / lit
-                    val block = minOf(barWUsed, step * 0.82).coerceAtLeast(1.5)
-                    for (d in 0 until lit) {
-                        val by = cy + barH / 2.0 - (d + 1) * step + (step - block) / 2.0
-                        val t = if (lit == 1) 0f else d / (lit - 1).toFloat()
-                        g.color = if (t > 0.62f) brighter(c, 0.32f) else c
-                        g.fill(
-                            RoundRectangle2D.Double(
-                                bx, by, block, block, block * 0.28, block * 0.28
-                            )
-                        )
-                    }
-                }
-
-                VizStyle.SPIKE -> {
-                    // 上下对称的尖峰：中间亮、两端收细
-                    val half = level * maxH / 2.0
-                    if (half > 0.5) {
-                        val path = java.awt.geom.Path2D.Double()
-                        path.moveTo(bx + barWUsed / 2.0, cy - half)
-                        path.lineTo(bx + barWUsed, cy)
-                        path.lineTo(bx + barWUsed / 2.0, cy + half)
-                        path.lineTo(bx, cy)
-                        path.closePath()
-                        g.color = c
-                        g.fill(path)
-                        g.color = Color(255, 255, 255, 55)
-                        g.fill(
-                            java.awt.geom.Ellipse2D.Double(
-                                bx + barWUsed / 2.0 - barWUsed * 0.18,
-                                cy - barWUsed * 0.18,
-                                barWUsed * 0.36, barWUsed * 0.36
-                            )
-                        )
-                    }
-                }
-
                 VizStyle.DOTS -> {
                     // 一列圆点：点亮的点数随音量增加，整体居中
                     val dot = barWUsed.coerceAtLeast(2.0)

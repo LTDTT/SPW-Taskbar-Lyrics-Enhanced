@@ -699,11 +699,7 @@ private class TaskbarPane(
                                     } else {
                                         paintSnapshot(canvas)
                                     }
-                                    val t = ((nowNanos - pushStartedNanos) / 1_000_000.0)
-                                        .coerceIn(0.0, NUDGE_MS)
-                                    val offset = (pushDir * NUDGE_RATIO * canvas.width *
-                                        kotlin.math.sin(Math.PI * t / NUDGE_MS)).roundToInt()
-                                    applyNudge(canvas, offset)
+                                    applySwipeFeedback(canvas, current, nowNanos)
                                 } else {
                                     val dirty = if (
                                         !forceFullNext &&
@@ -743,11 +739,7 @@ private class TaskbarPane(
                             // 换曲瞬间短暂没有新帧：继续显示旧歌快照 + 甩动，
                             // 不要把动画收掉（否则就只剩普通换句动画了）
                             paintSnapshot(canvas)
-                            val t = ((nowNanos - pushStartedNanos) / 1_000_000.0)
-                                .coerceIn(0.0, NUDGE_MS)
-                            val offset = (pushDir * NUDGE_RATIO * canvas.width *
-                                kotlin.math.sin(Math.PI * t / NUDGE_MS)).roundToInt()
-                            applyNudge(canvas, offset)
+                            applySwipeFeedback(canvas, current, nowNanos)
                             canvasFull = true
                         } else {
                             // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
@@ -1379,9 +1371,37 @@ private class TaskbarPane(
         }
     }
 
-    /** 甩动反馈：整体平移一点再回弹，给「手势已收到」的即时反馈。 */
-    private fun applyNudge(canvas: BufferedImage, offsetPx: Int) {
-        if (offsetPx == 0) return
+    /**
+     * 甩动反馈：给「手势已收到」的即时反馈。
+     *
+     * 不同切歌动画用不同反馈：推屏水平轻移，上推垂直轻移，缩放用极轻的缩放脉冲，
+     * 淡入淡出不做位移（否则会和"内容没动"的预期打架，显得割裂）。
+     */
+    private fun applySwipeFeedback(
+        canvas: BufferedImage,
+        s: RenderSettings,
+        nowNanos: Long
+    ) {
+        val t = ((nowNanos - pushStartedNanos) / 1_000_000.0).coerceIn(0.0, NUDGE_MS)
+        val k = kotlin.math.sin(Math.PI * t / NUDGE_MS)
+        if (k <= 0.0) return
+        val amp = when (s.swipeAnimation) {
+            SwipeAnimation.SLIDE -> canvas.width * 0.05
+            SwipeAnimation.SLIDE_UP -> canvas.height * 0.06
+            else -> 0.0
+        }
+        val (dx, dy) = swipeFeedbackOffset(s.swipeAnimation, pushDir, amp, k)
+        applyNudgeTransform(canvas, dx, dy, swipeFeedbackScale(s.swipeAnimation, k))
+    }
+
+    /** 把画布内容按 (dx,dy) 平移 + 绕中心缩放；用于甩动反馈。 */
+    private fun applyNudgeTransform(
+        canvas: BufferedImage,
+        dx: Double,
+        dy: Double,
+        scale: Double
+    ) {
+        if (kotlin.math.abs(dx) < 0.5 && kotlin.math.abs(dy) < 0.5 && scale == 1.0) return
         val temp = reuseImage(canvas, pushTemp)
         pushTemp = temp
         val copy = temp.createGraphics()
@@ -1395,7 +1415,20 @@ private class TaskbarPane(
         val g = canvas.createGraphics()
         try {
             g.composite = AlphaComposite.SrcOver
-            g.drawImage(temp, offsetPx, 0, null)
+            g.setRenderingHint(
+                java.awt.RenderingHints.KEY_INTERPOLATION,
+                java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR
+            )
+            val w = canvas.width.toDouble()
+            val h = canvas.height.toDouble()
+            val at = java.awt.geom.AffineTransform()
+            if (scale != 1.0) {
+                at.translate(w / 2.0, h / 2.0)
+                at.scale(scale, scale)
+                at.translate(-w / 2.0, -h / 2.0)
+            }
+            at.translate(dx, dy)
+            g.drawImage(temp, at, null)
         } finally {
             g.dispose()
         }
@@ -1466,20 +1499,14 @@ private class TaskbarPane(
                 g.composite = previous
             }
 
+            val (oldOffset, newOffset) =
+                swipeLayerOffsets(s.swipeAnimation, pushDir, ease, w, h)
             when (s.swipeAnimation) {
-                SwipeAnimation.SLIDE -> {
+                SwipeAnimation.SLIDE, SwipeAnimation.SLIDE_UP -> {
                     if (old != null && old.width == canvas.width) {
-                        // 亚像素位移：整像素会让 1900px 的推屏每帧跳一大格
-                        drawLayer(old, 1f, 1.0, pushDir * ease * w, 0.0)
+                        drawLayer(old, 1f, 1.0, oldOffset.first, oldOffset.second)
                     }
-                    drawLayer(scratch, 1f, 1.0, -pushDir * (1.0 - ease) * w, 0.0)
-                }
-
-                SwipeAnimation.SLIDE_UP -> {
-                    if (old != null && old.width == canvas.width) {
-                        drawLayer(old, 1f, 1.0, 0.0, -ease * h)
-                    }
-                    drawLayer(scratch, 1f, 1.0, 0.0, (1.0 - ease) * h)
+                    drawLayer(scratch, 1f, 1.0, newOffset.first, newOffset.second)
                 }
 
                 SwipeAnimation.FADE -> {
@@ -1490,10 +1517,12 @@ private class TaskbarPane(
                 }
 
                 SwipeAnimation.ZOOM -> {
+                    // 缩放幅度做大（0.80 → 1.0，旧层放大到 1.15 淡出），
+                    // 与"纯淡入淡出"在开背景收缩时也能明显区分
                     if (old != null && old.width == canvas.width) {
-                        drawLayer(old, (1.0 - ease).toFloat(), 1.0 + 0.06 * ease, 0.0, 0.0)
+                        drawLayer(old, (1.0 - ease).toFloat(), 1.0 + 0.15 * ease, 0.0, 0.0)
                     }
-                    drawLayer(scratch, ease.toFloat(), 0.94 + 0.06 * ease, 0.0, 0.0)
+                    drawLayer(scratch, ease.toFloat(), 0.80 + 0.20 * ease, 0.0, 0.0)
                 }
             }
         } finally {

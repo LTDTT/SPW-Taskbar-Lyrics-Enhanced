@@ -792,17 +792,13 @@
             "经典柱状",
             "胶囊",
             "圆点",
-            "波形",
-            "方块",
-            "尖峰"
+            "波形"
           ],
           "entry_values": [
             "bars",
             "pills",
             "dots",
-            "wave",
-            "blocks",
-            "spike"
+            "wave"
           ]
         },
         {
