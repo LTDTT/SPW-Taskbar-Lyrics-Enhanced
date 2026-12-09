@@ -230,7 +230,7 @@ VizBars（グラデバー + ピークキャップ + 任意グロー）
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **405 項目のテスト**：歌詞解析（LRC / YRC / 対訳ペアリング / BOM と寛容なデコード）、コンテナ解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、レイアウト計測、
+- **409 項目のテスト**：歌詞解析（LRC / YRC / 対訳ペアリング / BOM と寛容なデコード）、コンテナ解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、レイアウト計測、
   キャッシュ 3 態、トーンマッピング、スペクトラム集約、設定往復と**設定コントラクト**、副画面永続化、**レンダリング構造の不変条件**など
 - GitHub Actions が push / PR のたびに自動ビルド・パッケージ
 

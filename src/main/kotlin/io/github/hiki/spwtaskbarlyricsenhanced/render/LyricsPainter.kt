@@ -189,6 +189,13 @@ class LyricsPainter {
     /** 当前帧封面（供 resolveForeground/渐变掩膜取莫奈色，paint() 开头刷新）。 */
     private var frameCover: BufferedImage? = null
 
+    // 文字前景色过渡：换歌时新封面可能还没解码完（frameCover=null），
+    // 以前会直接回落到白色，表现为"切歌先白一下再变回取色"。
+    // 这里保留上一次的取色结果，并在新封面到达后平滑过渡，不再闪白。
+    private var fgFrom: Int? = null
+    private var fgTo: Int? = null
+    private var fgStartNanos = 0L
+
     /** 渐变掩膜端点（莫奈渐变用；0/0 = 关闭）。 */
     private var maskGradA = 0
     private var maskGradB = 0
@@ -242,9 +249,8 @@ class LyricsPainter {
     fun clearSongChangeAnimations() {
         coverCrossfade.reset()
         shrinkReady = false
-        accentFrom = null
-        accentTweenTarget = null
-        accentStartNanos = 0L
+        // 取色不归零：新歌封面可能还没解码完，保留旧色直到新色算出来，
+        // 否则推屏第一帧会闪一下默认白。
         pendingAnimation = false
     }
 
@@ -263,7 +269,8 @@ class LyricsPainter {
      * 而不是"啪"一下换成新歌的主色。
      */
     private fun animatedAccent(cover: BufferedImage?, nowNanos: Long, s: RenderSettings): Color? {
-        val target = coverAccent(cover)
+        // 换歌瞬间封面可能还没解码：保留上一首的取色继续用，等新封面到了再过渡
+        val target = coverAccent(cover) ?: return currentAccent(nowNanos)
         if (s.lowPerformance) {
             accentFrom = target
             accentTweenTarget = target
@@ -447,7 +454,7 @@ class LyricsPainter {
             }
 
             drawBackground(g, boxLeft, boxW, boxTop, boxH, radius, s)
-            drawBorder(g, boxLeft, boxW, boxTop, boxH, radius, s, layout)
+            drawBorder(g, boxLeft, boxW, boxTop, boxH, radius, s, layout, nowNanos)
 
             // 文本可用区域（扣掉封面）。
             // 起始位置 = 宿主水平内边距 8 + 歌词面板左内边距 2（都来自原版度量）
@@ -543,7 +550,7 @@ class LyricsPainter {
                 )
             )
 
-            val fg = resolveForeground(s)
+            val fg = resolveForeground(s, nowNanos)
             val mainFont = font(s.fontFamily, s.fontSize * layout, s.bold)
             val secondFont = font(s.fontFamily, s.fontSize * layout * SECOND_FONT_RATIO, s.bold)
             val gamma = (s.textGammaPercent / 100.0).coerceIn(0.5, 3.0)
@@ -1842,10 +1849,10 @@ class LyricsPainter {
 
     private fun drawBorder(
         g: Graphics2D, left: Double, width: Double, top: Double, boxH: Double, radius: Float,
-        s: RenderSettings, layout: Double
+        s: RenderSettings, layout: Double, nowNanos: Long
     ) {
         if (!s.showBorder) return
-        val fg = resolveForeground(s)
+        val fg = resolveForeground(s, nowNanos)
         g.color = argb(multiplyAlpha(fg, BORDER_ALPHA))
         // 注意类型：Int - Float 会得到 Float，而 RoundRectangle2D.Double 只接受 Double
         val strokeWidth = (1.0 * layout).coerceAtLeast(1.0)
@@ -1962,6 +1969,9 @@ class LyricsPainter {
     /** 卡拉 OK 点「刚点亮」的微光窗口（占尾部进度的比例）。 */
     private val haloWindow = 0.10
 
+    /** 文字取色过渡时长（毫秒）。 */
+    private val FG_TWEEN_MS = 320.0
+
     /** 截断行高亮的时间平滑常数（毫秒）。 */
     private val SCAN_EASE_TAU_MS = 70.0
 
@@ -2060,6 +2070,19 @@ class LyricsPainter {
 
     // ── 颜色 ────────────────────────────────────────────────────────────
 
+    /**
+     * ARGB 线性插值（纯函数，供文字取色过渡与测试使用）。
+     * t 会被夹到 0..1；alpha 也参与插值。
+     */
+    internal fun lerpArgb(from: Int, to: Int, t: Double): Int {
+        val k = t.coerceIn(0.0, 1.0)
+        val a = (((from ushr 24) and 0xFF) + (((to ushr 24) and 0xFF) - ((from ushr 24) and 0xFF)) * k).toInt()
+        val r = (((from shr 16) and 0xFF) + (((to shr 16) and 0xFF) - ((from shr 16) and 0xFF)) * k).toInt()
+        val g = (((from shr 8) and 0xFF) + (((to shr 8) and 0xFF) - ((from shr 8) and 0xFF)) * k).toInt()
+        val b = ((from and 0xFF) + ((to and 0xFF) - (from and 0xFF)) * k).toInt()
+        return (a shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
     /** 解析 #RRGGBB / #AARRGGBB；非法输入返回 fallback。 */
     private fun parseColor(spec: String, fallback: Int): Int {
         val t = spec.trim().removePrefix("#")
@@ -2074,13 +2097,33 @@ class LyricsPainter {
         }
     }
 
-    private fun resolveForeground(s: RenderSettings): Int = when (s.foregroundMode) {
-        ForegroundMode.LIGHT -> LIGHT_FOREGROUND
-        ForegroundMode.DARK -> DARK_FOREGROUND
-        ForegroundMode.CUSTOM -> parseColor(s.foregroundColor, LIGHT_FOREGROUND)
-        ForegroundMode.MONET, ForegroundMode.MONET_GRADIENT ->
-            Monet.tones(frameCover)?.lyric?.rgb ?: LIGHT_FOREGROUND
-        ForegroundMode.SYSTEM -> if (Win32.isSystemLightTheme()) DARK_FOREGROUND else LIGHT_FOREGROUND
+    private fun resolveForeground(s: RenderSettings, nowNanos: Long): Int =
+        when (s.foregroundMode) {
+            ForegroundMode.LIGHT -> LIGHT_FOREGROUND
+            ForegroundMode.DARK -> DARK_FOREGROUND
+            ForegroundMode.CUSTOM -> parseColor(s.foregroundColor, LIGHT_FOREGROUND)
+            ForegroundMode.SYSTEM ->
+                if (Win32.isSystemLightTheme()) DARK_FOREGROUND else LIGHT_FOREGROUND
+            ForegroundMode.MONET, ForegroundMode.MONET_GRADIENT -> {
+                val target = Monet.tones(frameCover)?.lyric?.rgb
+                if (target != null && target != fgTo) {
+                    fgFrom = currentForeground(nowNanos)
+                    fgTo = target
+                    fgStartNanos = nowNanos
+                }
+                // 新封面还没解码完时 target=null：保留上一首的取色，不要闪白
+                currentForeground(nowNanos) ?: fgTo ?: LIGHT_FOREGROUND
+            }
+        }
+
+    /** 当前过渡中的文字颜色；没有过渡时返回 null。 */
+    private fun currentForeground(nowNanos: Long): Int? {
+        val to = fgTo ?: return null
+        val from = fgFrom ?: return to
+        if (from == to) return to
+        val t = ((nowNanos - fgStartNanos) / 1_000_000.0 / FG_TWEEN_MS).coerceIn(0.0, 1.0)
+        if (t >= 1.0) return to
+        return lerpArgb(from, to, t)
     }
 
     /**
