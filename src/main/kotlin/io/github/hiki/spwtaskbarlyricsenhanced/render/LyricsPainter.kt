@@ -628,7 +628,13 @@ class LyricsPainter {
             // 阴影必须在文字之前画，让它只加深背景，不改动文字本身的亮度。
             // 两者都裁在歌词视口里：滚动时旧行是从视口上边缘被裁掉的。
             val oldClip = g.clip
-            setClip(g, LyricsLayout.viewportRectScaled(w, h, layout, s.bgHeightPercent))
+            // 留出字形上缘/下缘与长音强调抬升的余量，避免"上浮"那一下被裁掉顶部
+            setClip(
+                g,
+                LyricsLayout.viewportRectForDrawing(
+                    w, h, layout, s.bgHeightPercent, s.fontSize * layout
+                )
+            )
             try {
                 if (s.showTextShadow) {
                     drawShadows(g, layout, rows, fg, gamma, lightOnDark, offsetY)

@@ -69,6 +69,26 @@ object LyricsLayout {
         return Rectangle2D.Double(r.x, tp + (r.y - t) * k, r.width, r.height * k)
     }
 
+    /**
+     * 绘制歌词时用的视口：在 [viewportRectScaled] 基础上**上下各留一段余量**。
+     *
+     * [viewportRectScaled] 故意把滚动行裁在视口边缘（AMLL 式），但它没有算字形
+     * 上缘/下缘、长音强调的抬升与放大。背景高度百分比调小（例如 89%）时，
+     * 视口变矮而字号不变，长音"上浮"的那一下就会在顶部被裁掉一条。
+     * 这里按字号留余量：滚动裁剪的观感几乎不变，但字形不会被切。
+     */
+    fun viewportRectForDrawing(
+        windowWidthPx: Int,
+        windowHeightPx: Int,
+        layout: Double,
+        bgHeightPercent: Int,
+        fontPx: Double
+    ): Rectangle2D.Double {
+        val vp = viewportRectScaled(windowWidthPx, windowHeightPx, layout, bgHeightPercent)
+        val pad = maxOf(4.0, fontPx * 0.45)
+        return Rectangle2D.Double(vp.x, vp.y - pad, vp.width, vp.height + pad * 2.0)
+    }
+
     /** 封面在屏幕上的**实际像素边长**。取图与贴图都以此为准。 */
     fun coverSizePx(settings: RenderSettings, layout: Double, boxHeight: Double): Int =
         (settings.coverSizePercent / 100.0 * boxHeight).coerceIn(8.0, boxHeight).toInt()
