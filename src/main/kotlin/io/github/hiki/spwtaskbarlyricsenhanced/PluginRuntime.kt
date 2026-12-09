@@ -202,7 +202,8 @@ object PluginRuntime {
     private fun currentSettings(): RenderSettings {
         val current = settings ?: return cachedSettings
         val now = System.currentTimeMillis()
-        if (now - cacheStamp <= CACHE_TTL_MS) {
+        val ttl = if (idlePolling) IDLE_TTL_MS else CACHE_TTL_MS
+        if (now - cacheStamp <= ttl) {
             return cachedSettings
         }
 
@@ -214,7 +215,7 @@ object PluginRuntime {
         // `lastStamps` 这个 IdentityHashMap。
         synchronized(refreshLock) {
             val afterWait = System.currentTimeMillis()
-            if (afterWait - cacheStamp <= CACHE_TTL_MS) {
+            if (afterWait - cacheStamp <= (if (idlePolling) IDLE_TTL_MS else CACHE_TTL_MS)) {
                 return cachedSettings
             }
             if (current.reloadIfFilesChanged()) {
@@ -259,7 +260,9 @@ object PluginRuntime {
             val t = Thread({
                 while (snapWorkerRunning) {
                     try {
-                        Thread.sleep(SNAP_POLL_MS)
+                        Thread.sleep(
+                            if (lastChangeNanos == 0L) SNAP_IDLE_POLL_MS else SNAP_POLL_MS
+                        )
                     } catch (_: InterruptedException) {
                         break
                     }
@@ -317,10 +320,26 @@ object PluginRuntime {
         return true
     }
 
+    /**
+     * 窗口完全不可见时放宽配置轮询：宿主的变更通知会立刻把 [cacheStamp] 清零，
+     * 所以放宽只影响"漏通知的兜底"，不影响设置即时生效。
+     */
+    @Volatile
+    private var idlePolling = false
+
+    fun setIdlePolling(idle: Boolean) {
+        idlePolling = idle
+    }
+
     private const val CACHE_TTL_MS = 250L
 
     /** 吸附线程的轮询间隔。 */
     private const val SNAP_POLL_MS = 60L
+
+    /** snap 线程空闲时（没有待写盘变更）的休眠间隔，避免 60ms 空转。 */
+    private const val SNAP_IDLE_POLL_MS = 1000L
+
+    private const val IDLE_TTL_MS = 2000L
 
     /** 停手多久之后才把浮点设置吸附成整数并写盘。 */
     private const val SNAP_DEBOUNCE_NANOS = 250_000_000L

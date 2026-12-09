@@ -4,6 +4,25 @@ package io.github.hiki.spwtaskbarlyricsenhanced.render
 internal data class HitRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     fun contains(x: Int, y: Int): Boolean =
         x >= left && x < right && y >= top && y < bottom
+
+    fun width(): Int = (right - left).coerceAtLeast(0)
+
+    fun height(): Int = (bottom - top).coerceAtLeast(0)
+
+    fun pad(px: Int): HitRect = HitRect(left - px, top - px, right + px, bottom + px)
+
+    fun intersects(other: HitRect): Boolean =
+        left < other.right && other.left < right && top < other.bottom && other.top < bottom
+
+    /** 两个矩形的并集；任一为 null 时返回另一个。 */
+    fun union(other: HitRect?): HitRect = if (other == null) {
+        this
+    } else {
+        HitRect(
+            minOf(left, other.left), minOf(top, other.top),
+            maxOf(right, other.right), maxOf(bottom, other.bottom)
+        )
+    }
 }
 
 /** 点击命中的区域。 */

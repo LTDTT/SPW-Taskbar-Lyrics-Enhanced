@@ -39,6 +39,8 @@ class TaskbarLyricsPlugin(
                         "config.migrate.fail", it.toString()
                     )
                 }
+            // 20MB 内置字体在后台先读：和宿主启动重叠，减少首帧等待
+            runCatching { io.github.hiki.spwtaskbarlyricsenhanced.render.EmbeddedFont.preloadAsync() }
             PluginRuntime.attach(settings, pluginContext.pluginVersion)
             PluginRuntime.start(notify = true)
         } catch (t: Throwable) {

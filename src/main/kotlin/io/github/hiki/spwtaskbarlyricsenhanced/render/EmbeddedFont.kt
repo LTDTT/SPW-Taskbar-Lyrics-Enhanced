@@ -45,6 +45,27 @@ object EmbeddedFont {
             first.equals("MiSans VF", ignoreCase = true)
     }
 
+    @Volatile
+    private var preloadThread: Thread? = null
+
+    /**
+     * 后台预加载字体（20MB 可变字体，首次读取 + 解析约一两百毫秒）。
+     *
+     * 在插件 attach 阶段就开线程加载，和宿主自己的启动过程重叠；渲染线程随后
+     * 调 [preload] 时如果已经加载完就直接拿到，缩短"开始播放到歌词出现"的时间。
+     */
+    fun preloadAsync() {
+        synchronized(this) {
+            if (preloadThread != null || base != null) return
+            preloadThread = Thread({
+                runCatching { preload() }
+            }, "spw-font-preload").apply {
+                isDaemon = true
+                start()
+            }
+        }
+    }
+
     /** 供测试/诊断：字体是否成功加载。 */
     val loaded: Boolean
         get() = load() != null

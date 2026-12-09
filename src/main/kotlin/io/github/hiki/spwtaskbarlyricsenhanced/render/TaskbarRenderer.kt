@@ -452,6 +452,8 @@ private class TaskbarPane(
                 // 后者会把每帧的绘制耗时累加进去，560ms 的动画实际会被拖成 700ms
                 // 并且越拖越慢。0 表示"下一次立刻画"。
                 var nextFrameAt = 0L
+                // 画布上是否有完整的一帧内容（脏矩形重绘的前提）
+                var canvasFull = false
                 // 上一帧是否用 DWM vblank 做节拍：是的话这一帧开始先等下一拍再取时间/绘制
                 var vblankPaced = false
 
@@ -518,6 +520,7 @@ private class TaskbarPane(
                             }
                             image = resized
                             canvas = resized
+                        canvasFull = false
                             win.setBounds(g.x, g.y, g.width, g.height)
                             // 尺寸变了 DIB 是新的，里面是空白：下一帧必须推上去
                             hiddenPushed = false
@@ -604,6 +607,8 @@ private class TaskbarPane(
                     // 暂停 / 播放结束之后这是常态：以前每 33ms 仍会把整块画布重画一遍
                     // 再推一次图（两层 235KB 的拷贝 + 一次系统调用），纯浪费。
                     val fullyHidden = surfaceFade.hidden(nowNanos) && windowAlpha == 0
+                    // 完全不可见时放宽配置文件的 stat 轮询（宿主变更通知仍是即时的）
+                    io.github.hiki.spwtaskbarlyricsenhanced.PluginRuntime.setIdlePolling(fullyHidden)
                     // ── 静止帧跳过 ────────────────────────────────────────
                     // 暂停、或画面内容没变且没有任何动画时，重画一整块画布再推帧
                     // 完全是浪费（两层 235KB 拷贝 + 一次 UpdateLayeredWindow）。
@@ -620,7 +625,11 @@ private class TaskbarPane(
                         if (frame != null) {
                             lastContent = frame
                             if (pushPhase == PushPhase.PUSH) {
-                                if (paintPushFrame(canvas, frame, current, dpiScale, nowNanos, painter)) {
+                                val pushDone = paintPushFrame(
+                                    canvas, frame, current, dpiScale, nowNanos, painter
+                                )
+                                canvasFull = true
+                                if (pushDone) {
                                     pushPhase = PushPhase.IDLE
                                 }
                             } else {
@@ -642,9 +651,35 @@ private class TaskbarPane(
                                         kotlin.math.sin(Math.PI * t / NUDGE_MS)).roundToInt()
                                     applyNudge(canvas, offset)
                                 } else {
-                                    painter.paint(canvas, frame, current, dpiScale, active, fadeDy)
+                                    val dirty = if (
+                                        canvasFull && !settingsChanged && active == null &&
+                                        pushPhase == PushPhase.IDLE && fadeDy == 0.0 &&
+                                        update.key == lastPushedKey && frame != null &&
+                                        !painter.hasPendingAnimation() &&
+                                        !painter.hasPendingForegroundTween()
+                                    ) {
+                                        partialDirtyRect(current, painter, dpiScale, canvas)
+                                    } else {
+                                        null
+                                    }
+                                    if (dirty != null) {
+                                        // 脏矩形重绘：背景/封面保留上一帧像素，只重画
+                                        // 逐字扫描/频谱所在的局部区域
+                                        painter.paintDirty(
+                                            canvas, frame, current, dpiScale,
+                                            null, 0.0, nowNanos, dirty
+                                        )
+                                        Diag.count("frame.partial")
+                                    } else {
+                                        painter.paint(
+                                            canvas, frame, current, dpiScale, active, fadeDy
+                                        )
+                                        canvasFull = true
+                                        Diag.count("frame.full")
+                                    }
                                 }
                             }
+                            if (pushPhase == PushPhase.NUDGE) canvasFull = true
                         } else {
                             // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
                             val tail = lastContent
@@ -652,6 +687,7 @@ private class TaskbarPane(
                                 painter.paint(canvas, tail, current, dpiScale, null, fadeDy)
                             } else {
                                 clearFrame(canvas)
+                                canvasFull = false
                             }
                         }
                         if (surfaceFade.hidden(nowNanos)) {
@@ -1208,6 +1244,44 @@ private class TaskbarPane(
         } finally {
             g.dispose()
         }
+    }
+
+    /**
+     * 算出这一帧真正需要重绘的区域。
+     *
+     * 只在"没有换句过渡、没有换歌/封面淡化、没有背景收缩、文字颜色不在过渡"
+     * 的稳定帧里使用：此时只有逐字扫描（文字区）和频谱（频谱区）会变，
+     * 背景和封面可以保留上一帧像素。
+     *
+     * @return null 表示没有可裁剪的动态区域（交给整帧绘制）
+     */
+    private fun partialDirtyRect(
+        s: RenderSettings,
+        painter: LyricsPainter,
+        dpiScale: Double,
+        canvas: BufferedImage
+    ): HitRect? {
+        if (!LyricsStore.playingEffective) return null
+        val layout = LyricsLayout.scale(dpiScale, s)
+        val rects = ArrayList<HitRect>(2)
+        val textDynamic = s.wordScanning || s.romajiMode != RomajiMode.OFF
+        if (textDynamic) {
+            painter.lastTextRect()?.let { rects += it }
+        }
+        if (s.vizEnabled) {
+            painter.lastVizRect()?.let { rects += it }
+        }
+        if (rects.isEmpty()) return null
+        // 长音强调放大 1.09、阴影模糊、省略号光晕都会略微超出文字框
+        val pad = maxOf(6, (12.0 * layout).toInt(), (s.fontSize * layout * 0.3).toInt())
+        var r = rects[0].pad(pad)
+        for (i in 1 until rects.size) r = r.union(rects[i].pad(pad))
+        return HitRect(
+            r.left.coerceAtLeast(0),
+            r.top.coerceAtLeast(0),
+            r.right.coerceAtMost(canvas.width),
+            r.bottom.coerceAtMost(canvas.height)
+        )
     }
 
     /** 把捏好的旧画面快照画回画布（甩动阶段保持旧歌，不提前露新歌）。 */

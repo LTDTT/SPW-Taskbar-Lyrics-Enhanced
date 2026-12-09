@@ -186,6 +186,28 @@ class LyricsPainter {
     private var accentColor: Color? = null
     private var accentTones: Monet.Tones? = null
 
+    /**
+     * 本帧只重绘这个矩形（脏矩形重绘）；null = 整帧重绘。
+     *
+     * 逐字扫描 / 频谱这类只改动局部的内容，背景、封面可以保留上一帧的像素，
+     * 不必整块重画。调用方必须保证"脏区之外的内容与上一帧一致"。
+     */
+    private var dirtyClip: java.awt.Rectangle? = null
+
+    // 最近一帧各元素的矩形（脏区计算与命中判定共用）
+    @Volatile private var lastBgRect: HitRect? = null
+    @Volatile private var lastCoverRect: HitRect? = null
+    @Volatile private var lastVizRect: HitRect? = null
+    @Volatile private var lastTextRect: HitRect? = null
+
+    internal fun lastBgRect(): HitRect? = lastBgRect
+    internal fun lastCoverRect(): HitRect? = lastCoverRect
+    internal fun lastVizRect(): HitRect? = lastVizRect
+    internal fun lastTextRect(): HitRect? = lastTextRect
+
+    /** 文字颜色过渡是否还在进行（边框/文字颜色都在变，需要整帧重绘）。 */
+    internal fun hasPendingForegroundTween(): Boolean = fgFrom != null && fgFrom != fgTo
+
     /** 当前帧封面（供 resolveForeground/渐变掩膜取莫奈色，paint() 开头刷新）。 */
     private var frameCover: BufferedImage? = null
 
@@ -353,6 +375,21 @@ class LyricsPainter {
         transition: LineTransition? = null,
         offsetY: Double = 0.0,
         nowNanos: Long = System.nanoTime()
+    ) = paintDirty(image, frame, s, dpiScale, transition, offsetY, nowNanos, null)
+
+    /**
+     * 脏矩形重绘：只重画 [dirty] 区域，其余像素保留上一帧。
+     * 调用方（渲染循环）必须保证脏区之外的内容确实没变。
+     */
+    internal fun paintDirty(
+        image: BufferedImage,
+        frame: LyricsFrame,
+        s: RenderSettings,
+        dpiScale: Double,
+        transition: LineTransition? = null,
+        offsetY: Double = 0.0,
+        nowNanos: Long = System.nanoTime(),
+        dirty: HitRect? = null
     ) {
         pendingAnimation = false
         val w = image.width
@@ -369,9 +406,17 @@ class LyricsPainter {
         }
         val g = image.createGraphics()
         try {
+            // 脏矩形：只清脏区并把它设为剪裁区；脏区外的像素保留上一帧
+            dirtyClip = dirty?.let { java.awt.Rectangle(it.left, it.top, it.width(), it.height()) }
             g.composite = AlphaComposite.Src
             g.color = Color(0, 0, 0, 0)
-            g.fillRect(0, 0, w, h)
+            val dc = dirtyClip
+            if (dc == null) {
+                g.fillRect(0, 0, w, h)
+            } else {
+                g.fillRect(dc.x, dc.y, dc.width, dc.height)
+                g.clipRect(dc.x, dc.y, dc.width, dc.height)
+            }
 
             applyTextHints(g)
             g.composite = AlphaComposite.SrcOver
@@ -453,8 +498,17 @@ class LyricsPainter {
                 shrinkReady = false
             }
 
-            drawBackground(g, boxLeft, boxW, boxTop, boxH, radius, s)
-            drawBorder(g, boxLeft, boxW, boxTop, boxH, radius, s, layout, nowNanos)
+            val bgRect = HitRect(
+                boxLeft.toInt(), boxTop.toInt(),
+                (boxLeft + boxW).toInt(), (boxTop + boxH).toInt()
+            )
+            // 脏区重绘时背景/封面大多没变：不相交就不画，省下填充与贴图
+            val dcBg = dirtyClip
+            val bgDirty = dcBg == null || intersects(dcBg, bgRect)
+            if (bgDirty) {
+                drawBackground(g, boxLeft, boxW, boxTop, boxH, radius, s)
+                drawBorder(g, boxLeft, boxW, boxTop, boxH, radius, s, layout, nowNanos)
+            }
 
             // 文本可用区域（扣掉封面）。
             // 起始位置 = 宿主水平内边距 8 + 歌词面板左内边距 2（都来自原版度量）
@@ -505,7 +559,11 @@ class LyricsPainter {
                 // 才需要让旧图按 1-mix 淡出。
                 coverRect = HitRect(cx, cy, cx + size.toInt(), cy + size.toInt())
                 if (fade.mix < 1f && fade.previous != null) pendingAnimation = true
-                if (s.lowPerformance) {
+                val dcCover = dirtyClip
+                val coverDirty = dcCover == null || intersects(dcCover, coverRect)
+                if (!coverDirty) {
+                    // 保留上一帧的封面像素
+                } else if (s.lowPerformance) {
                     // 低性能模式：直接画新图，不做 250ms 的交叠淡化
                     fade.current?.let { drawCover(g, it, cx, cy, size, 1f) }
                 } else {
@@ -529,6 +587,10 @@ class LyricsPainter {
             }
             if (textRight - textLeft < 16) {
                 hitRegions = HitRegions(null, null, null)
+                lastBgRect = bgRect
+                lastCoverRect = coverRect
+                lastVizRect = null
+                lastTextRect = null
                 return
             }
             // 命中区域按「画出来的内容」记录：封面/频谱没画就没有对应区域，
@@ -541,14 +603,15 @@ class LyricsPainter {
             } else {
                 null
             }
-            hitRegions = HitRegions(
-                cover = coverRect,
-                viz = vizRect,
-                text = HitRect(
-                    textLeft.toInt(), boxTop.toInt(),
-                    textRight.toInt(), (boxTop + boxH).toInt()
-                )
+            val textRect = HitRect(
+                textLeft.toInt(), boxTop.toInt(),
+                textRight.toInt(), (boxTop + boxH).toInt()
             )
+            lastBgRect = bgRect
+            lastCoverRect = coverRect
+            lastVizRect = vizRect
+            lastTextRect = textRect
+            hitRegions = HitRegions(cover = coverRect, viz = vizRect, text = textRect)
 
             val fg = resolveForeground(s, nowNanos)
             val mainFont = font(s.fontFamily, s.fontSize * layout, s.bold)
@@ -565,7 +628,7 @@ class LyricsPainter {
             // 阴影必须在文字之前画，让它只加深背景，不改动文字本身的亮度。
             // 两者都裁在歌词视口里：滚动时旧行是从视口上边缘被裁掉的。
             val oldClip = g.clip
-            g.clip = LyricsLayout.viewportRectScaled(w, h, layout, s.bgHeightPercent)
+            setClip(g, LyricsLayout.viewportRectScaled(w, h, layout, s.bgHeightPercent))
             try {
                 if (s.showTextShadow) {
                     drawShadows(g, layout, rows, fg, gamma, lightOnDark, offsetY)
@@ -578,7 +641,9 @@ class LyricsPainter {
             }
 
             // ── 迷你频谱条绘制 ──────────────────────────────────────────
-            if (vizOn) {
+            val dcViz = dirtyClip
+            val vizDirty = dcViz == null || (vizRect != null && intersects(dcViz, vizRect!!))
+            if (vizOn && vizDirty) {
                 VizBars.paint(
                     g, vizX, boxTop, vizW, boxH,
                     VizLevels.levels(s), s, animatedAccent(frame.cover, nowNanos, s),
@@ -586,6 +651,7 @@ class LyricsPainter {
                 )
             }
         } finally {
+            dirtyClip = null
             g.dispose()
         }
     }
@@ -1527,7 +1593,7 @@ class LyricsPainter {
         // 裁剪**严丝合缝**在单元区间：绝不外扩，邻字的边缘才不会被殃及
         val x0 = row.emphasisX0.toInt()
         val width = (row.emphasisX1 - row.emphasisX0).toInt().coerceAtLeast(1)
-        g.clip = java.awt.Rectangle(x0, 0, width, h)
+        setClip(g, java.awt.Rectangle(x0, 0, width, h))
         // 与扫描层**同高**（只用行自身的 sungLift）：强调层不做额外位移。
         // 多出来的位移会让同一只字出现两个错位轮廓——重影的真正根源。
         val lift = sungLift(row)
@@ -1603,7 +1669,7 @@ class LyricsPainter {
         if (solidEndX > row.left) {
             val oldClip = g.clip
             // 裁剪矩形要在**未变换**的坐标里，随后整幅一起做变换
-            g.clip = java.awt.Rectangle(row.left, 0, solidEndX - row.left, h)
+            setClip(g, java.awt.Rectangle(row.left, 0, solidEndX - row.left, h))
             g.composite = constant
             blit(g, mask, row.transform, offsetY - lift, dx, dy)
             g.clip = oldClip
@@ -1846,6 +1912,24 @@ class LyricsPainter {
         g.color = argb(bg)
         g.fill(RoundRectangle2D.Double(left, top, width, boxH, radius.toDouble(), radius.toDouble()))
     }
+
+    /** 在脏矩形约束下设置剪裁区（脏区为空 = 直接设置）。 */
+    private fun setClip(g: Graphics2D, shape: java.awt.Shape) {
+        val dc = dirtyClip
+        if (dc == null) {
+            g.clip = shape
+            return
+        }
+        val area = java.awt.geom.Area(g.clip)
+        area.intersect(java.awt.geom.Area(shape))
+        g.clip = area
+    }
+
+    private fun intersects(clip: java.awt.Rectangle, r: HitRect): Boolean =
+        clip.intersects(
+            r.left.toDouble(), r.top.toDouble(),
+            r.width().toDouble(), r.height().toDouble()
+        )
 
     private fun drawBorder(
         g: Graphics2D, left: Double, width: Double, top: Double, boxH: Double, radius: Float,
@@ -2122,7 +2206,11 @@ class LyricsPainter {
         val from = fgFrom ?: return to
         if (from == to) return to
         val t = ((nowNanos - fgStartNanos) / 1_000_000.0 / FG_TWEEN_MS).coerceIn(0.0, 1.0)
-        if (t >= 1.0) return to
+        if (t >= 1.0) {
+            // 过渡结束：把起点收敛到终点，hasPendingForegroundTween() 才会归 false
+            fgFrom = to
+            return to
+        }
         return lerpArgb(from, to, t)
     }
 
