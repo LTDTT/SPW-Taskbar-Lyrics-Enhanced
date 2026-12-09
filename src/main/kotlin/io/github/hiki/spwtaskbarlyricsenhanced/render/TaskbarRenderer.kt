@@ -1264,18 +1264,28 @@ private class TaskbarPane(
         if (!LyricsStore.playingEffective) return null
         val layout = LyricsLayout.scale(dpiScale, s)
         val rects = ArrayList<HitRect>(2)
+        val padX = maxOf(10, (14.0 * layout).toInt())
         val textDynamic = s.wordScanning || s.romajiMode != RomajiMode.OFF
         if (textDynamic) {
-            painter.lastTextRect()?.let { rects += it }
+            painter.lastTextRect()?.let {
+                // 竖向直接用整列画布高度：字形上缘、阴影模糊、长音强调的抬升/放大
+                // 都可能超出歌词框；只按框裁剪会在顶部切掉一小条、并留下残影。
+                rects += HitRect(
+                    // 左边少留一点，避免和封面区域相交（否则每帧都要重画封面）
+                    it.left - 4, 0, it.right + padX, canvas.height
+                )
+            }
         }
         if (s.vizEnabled) {
-            painter.lastVizRect()?.let { rects += it }
+            painter.lastVizRect()?.let {
+                rects += HitRect(
+                    it.left - 6, 0, it.right + 6, canvas.height
+                )
+            }
         }
         if (rects.isEmpty()) return null
-        // 长音强调放大 1.09、阴影模糊、省略号光晕都会略微超出文字框
-        val pad = maxOf(6, (12.0 * layout).toInt(), (s.fontSize * layout * 0.3).toInt())
-        var r = rects[0].pad(pad)
-        for (i in 1 until rects.size) r = r.union(rects[i].pad(pad))
+        var r = rects[0]
+        for (i in 1 until rects.size) r = r.union(rects[i])
         return HitRect(
             r.left.coerceAtLeast(0),
             r.top.coerceAtLeast(0),

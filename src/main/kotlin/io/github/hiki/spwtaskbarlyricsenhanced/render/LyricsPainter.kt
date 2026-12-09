@@ -971,7 +971,18 @@ class LyricsPainter {
                 val clamped = clampEllipsisVisibleFraction(scanClampState[key], raw)
                 if (scanClampState.size > 8) scanClampState.clear()
                 scanClampState[key] = clamped
-                easedScanFraction(key, clamped, System.nanoTime())
+                // 进入长音单元后，强调层开始亮起；此时扫描填充必须已经追上目标位置，
+                // 否则上一个字的扫描（70ms 平滑追赶）还在动，和长音强调叠在一起很割裂。
+                val inLongNote = frame.cells.any {
+                    frame.positionMs >= it.startMs && frame.positionMs < it.endMs &&
+                        it.endMs - it.startMs >= LONG_NOTE_MS
+                }
+                if (inLongNote) {
+                    scanEaseState.clear()
+                    clamped
+                } else {
+                    easedScanFraction(key, clamped, System.nanoTime())
+                }
             }
         } else {
             scanFraction
@@ -2030,7 +2041,12 @@ class LyricsPainter {
             if (span <= 0) return 1.0
             return ((positionMs - lineStartMs).toDouble() / span).coerceIn(0.0, 1.0)
         }
-        smoother.retarget(raw, nowNanos)
+        // 当前播放位置是否落在长音单元里（强调层会同时亮起）
+        val longStart = cells.firstOrNull {
+            positionMs >= it.startMs && positionMs < it.endMs &&
+                it.endMs - it.startMs >= LONG_NOTE_MS
+        }?.startMs
+        smoother.retarget(raw, nowNanos, longStart)
         return smoother.level(nowNanos)
     }
 

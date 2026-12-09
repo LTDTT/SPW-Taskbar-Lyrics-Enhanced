@@ -137,6 +137,9 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
     private var from = 0.0
     private var startNanos = 0L
 
+    /** 最近一次「进入长音单元」的单元起始时间；变化时直接硬切。 */
+    private var lastLongStartMs = Long.MIN_VALUE
+
     /** 当前应当画出来的进度。 */
     fun level(nowNanos: Long = System.nanoTime()): Double {
         if (from == target) {
@@ -152,7 +155,23 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
      *
      * @param nowNanos 当前时刻；渲染循环里一帧只取一次，避免同一帧内算出两个进度
      */
-    fun retarget(to: Double, nowNanos: Long = System.nanoTime()) {
+    fun retarget(
+        to: Double,
+        nowNanos: Long = System.nanoTime(),
+        longNoteStartMs: Long? = null
+    ) {
+        // 进入长音单元：强调层开始发光，此时扫描必须已经在单元边界上。
+        // 若继续 90ms 追赶，上一个字的填充会和长音强调叠在一起，看起来"前一个字还在动"。
+        if (longNoteStartMs != null && longNoteStartMs != lastLongStartMs) {
+            lastLongStartMs = longNoteStartMs
+            from = to
+            target = to
+            startNanos = nowNanos
+            return
+        }
+        if (longNoteStartMs == null) {
+            lastLongStartMs = Long.MIN_VALUE
+        }
         val previous = target
         if (previous >= 0 && kotlin.math.abs(to - previous) < 1e-9) {
             return
@@ -172,5 +191,6 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
         target = -1.0
         from = 0.0
         startNanos = System.nanoTime()
+        lastLongStartMs = Long.MIN_VALUE
     }
 }
