@@ -5,8 +5,11 @@ internal sealed interface PointerEvent {
     /** 原地点击（区域为按下时命中的区域）。 */
     data class Click(val region: HitRegion) : PointerEvent
 
-    /** 滑动：[direction] +1 = 向右，-1 = 向左。 */
+    /** 水平滑动：[direction] +1 = 向右，-1 = 向左。 */
     data class Swipe(val direction: Int) : PointerEvent
+
+    /** 垂直滑动：[direction] +1 = 向下，-1 = 向上。 */
+    data class VerticalSwipe(val direction: Int) : PointerEvent
 }
 
 /**
@@ -92,14 +95,20 @@ internal class PointerGesture(
         if (kotlin.math.abs(dx) > swipeThresholdPx || kotlin.math.abs(dy) > swipeThresholdPx) {
             movedTooFar = true
         }
-        if (allowSwipe && !swiped &&
-            downRegion != null &&
-            kotlin.math.abs(dx) >= swipeThresholdPx &&
-            kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5 &&
+        if (allowSwipe && !swiped && downRegion != null &&
             nowMs - downAtMs <= maxSwipeMs
         ) {
-            swiped = true
-            return PointerEvent.Swipe(if (dx > 0) 1 else -1)
+            val adx = kotlin.math.abs(dx)
+            val ady = kotlin.math.abs(dy)
+            if (adx >= swipeThresholdPx && adx > ady * 1.5) {
+                swiped = true
+                return PointerEvent.Swipe(if (dx > 0) 1 else -1)
+            }
+            if (ady >= swipeThresholdPx && ady > adx * 1.5) {
+                // 垂直拖动：向上滑 = 下一首（上推），向下滑 = 上一首
+                swiped = true
+                return PointerEvent.VerticalSwipe(if (dy > 0) 1 else -1)
+            }
         }
         return null
     }

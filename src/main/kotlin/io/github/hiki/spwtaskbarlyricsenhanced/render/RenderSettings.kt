@@ -309,7 +309,13 @@ data class RenderSettings(
     /** 向左滑执行的动作（默认下一首：内容跟着手指往左滑出）。 */
     val swipeLeft: ClickAction = ClickAction.NEXT,
 
-    /** 切歌手势的过渡动画样式。 */
+    /** 向上滑执行的动作（默认下一首）。垂直拖动只在这些动作里生效。 */
+    val swipeUp: ClickAction = ClickAction.NEXT,
+
+    /** 向下滑执行的动作（默认上一首）。 */
+    val swipeDown: ClickAction = ClickAction.PREVIOUS,
+
+    /** 左右滑动切歌的过渡动画样式（垂直拖动固定用上推）。 */
     val swipeAnimation: SwipeAnimation = SwipeAnimation.SLIDE,
 
     /** 点击封面时执行的动作（none = 不响应，窗口保持点击穿透）。 */

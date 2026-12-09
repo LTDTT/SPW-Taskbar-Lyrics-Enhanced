@@ -68,6 +68,13 @@ private class TaskbarPane(
     @Volatile
     private var pendingPushOldKey: String? = null
 
+    /** 本次手势指定的动画样式（垂直拖动固定上推）；null = 用设置里的样式。 */
+    @Volatile
+    private var pendingPushStyle: SwipeAnimation? = null
+
+    /** 当前这段推屏实际使用的样式。 */
+    private var activePushStyle: SwipeAnimation = SwipeAnimation.SLIDE
+
     private var pushPhase = PushPhase.IDLE
     private var pushDir = 0
     private var pushStartedNanos = 0L
@@ -420,6 +427,7 @@ private class TaskbarPane(
                     window = created
                     pushPhase = PushPhase.IDLE
                     pendingPushDir = 0
+                    pendingPushStyle = null
                     pushNewFrame = null
                     startClickWatcher(created, painter, gen)
                     image = null
@@ -587,6 +595,8 @@ private class TaskbarPane(
                         pushDir = dir
                         pushOldSongKey = oldKey
                         pushStartedNanos = nowNanos
+                        activePushStyle = pendingPushStyle ?: current.swipeAnimation
+                        pendingPushStyle = null
                         snapshotForPush(canvas)
                         if (restart) {
                             // 排队重推（上一次推屏刚结束）：跳过甩动，直接接上推屏，
@@ -604,6 +614,7 @@ private class TaskbarPane(
                         pushPhase = PushPhase.IDLE
                         pushNewFrame = null
                         pendingPushOldKey = null
+                        pendingPushStyle = null
                     }
                     if (pushPhase == PushPhase.NUDGE) {
                         val oldKey = pushOldSongKey
@@ -633,6 +644,7 @@ private class TaskbarPane(
                             pushTemp = null
                             pushNewFrame = null
                             pendingPushOldKey = null
+                            pendingPushStyle = null
                         }
                     }
 
@@ -1385,13 +1397,13 @@ private class TaskbarPane(
         val t = ((nowNanos - pushStartedNanos) / 1_000_000.0).coerceIn(0.0, NUDGE_MS)
         val k = kotlin.math.sin(Math.PI * t / NUDGE_MS)
         if (k <= 0.0) return
-        val amp = when (s.swipeAnimation) {
+        val amp = when (activePushStyle) {
             SwipeAnimation.SLIDE -> canvas.width * 0.05
             SwipeAnimation.SLIDE_UP -> canvas.height * 0.06
             else -> 0.0
         }
-        val (dx, dy) = swipeFeedbackOffset(s.swipeAnimation, pushDir, amp, k)
-        applyNudgeTransform(canvas, dx, dy, swipeFeedbackScale(s.swipeAnimation, k))
+        val (dx, dy) = swipeFeedbackOffset(activePushStyle, pushDir, amp, k)
+        applyNudgeTransform(canvas, dx, dy, swipeFeedbackScale(activePushStyle, k))
     }
 
     /** 把画布内容按 (dx,dy) 平移 + 绕中心缩放；用于甩动反馈。 */
@@ -1500,8 +1512,8 @@ private class TaskbarPane(
             }
 
             val (oldOffset, newOffset) =
-                swipeLayerOffsets(s.swipeAnimation, pushDir, ease, w, h)
-            when (s.swipeAnimation) {
+                swipeLayerOffsets(activePushStyle, pushDir, ease, w, h)
+            when (activePushStyle) {
                 SwipeAnimation.SLIDE, SwipeAnimation.SLIDE_UP -> {
                     if (old != null && old.width == canvas.width) {
                         drawLayer(old, 1f, 1.0, oldOffset.first, oldOffset.second)
@@ -1648,6 +1660,24 @@ private class TaskbarPane(
                             "swipe",
                             (if (event.direction > 0) "right:" else "left:") + action.name
                         )
+                        pendingPushStyle = null
+                        val dir = slideDirectionFor(action)
+                        if (dir != 0) {
+                            pendingPushOldKey = LyricsStore.song?.key
+                            pendingPushDir = dir
+                        }
+                        ClickActions.dispatch(action)
+                    }
+                    is PointerEvent.VerticalSwipe -> {
+                        val up = event.direction < 0
+                        val action = if (up) s.swipeUp else s.swipeDown
+                        Diag.mark(
+                            "swipe",
+                            (if (up) "up:" else "down:") + action.name
+                        )
+                        // 垂直拖动固定用上推动画：向上滑 = 下一首（内容上推），
+                        // 向下滑 = 上一首（内容下推）
+                        pendingPushStyle = SwipeAnimation.SLIDE_UP
                         val dir = slideDirectionFor(action)
                         if (dir != 0) {
                             pendingPushOldKey = LyricsStore.song?.key

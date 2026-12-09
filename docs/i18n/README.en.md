@@ -150,7 +150,7 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 | `cover.size` | Cover size (percent of box height) | 80 |
 | `viz.bars` | Spectrum bar count (1–9) | 4 |
 
-> **59 settings** across 13 groups (98 controls) live in the Settings UI; the built-in **settings search** finds any of them by keyword.
+> **61 settings** across 13 groups (100 controls) live in the Settings UI; the built-in **settings search** finds any of them by keyword.
 
 ---
 
@@ -232,7 +232,7 @@ VizBars (gradient body + peak caps + optional glow)
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **438 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
+- **442 tests**: lyric parsing (LRC / YRC / bilingual pairing / BOM & lenient decoding), container parsing (mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav), layout & measuring,
   cache tri-state, tone mapping, spectrum aggregation, config round-trips plus a **config contract test**, secondary persistence, and **renderer structural invariants**
 - GitHub Actions builds and packages on every push / PR
 

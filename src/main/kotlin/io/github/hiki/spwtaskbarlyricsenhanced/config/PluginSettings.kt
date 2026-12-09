@@ -308,6 +308,12 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         swipeLeft = enumOf(
             general.get(KEY_SWIPE_LEFT, "next").replace('-', '_'), ClickAction.NEXT
         ),
+        swipeUp = enumOf(
+            general.get(KEY_SWIPE_UP, "next").replace('-', '_'), ClickAction.NEXT
+        ),
+        swipeDown = enumOf(
+            general.get(KEY_SWIPE_DOWN, "previous").replace('-', '_'), ClickAction.PREVIOUS
+        ),
         swipeAnimation = enumOf(
             general.get(KEY_SWIPE_ANIMATION, "slide").replace('-', '_'),
             SwipeAnimation.SLIDE
@@ -878,7 +884,9 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             KEY_VIZ_ENABLED to d.vizEnabled,
             KEY_VIZ_LIVE to d.vizLive,
             KEY_VIZ_BARS to d.vizBars,
-            KEY_SWIPE_ANIMATION to "slide",
+            KEY_SWIPE_UP to "next",
+        KEY_SWIPE_DOWN to "previous",
+        KEY_SWIPE_ANIMATION to "slide",
         KEY_VIZ_STYLE to "bars",
             KEY_VIZ_BAR_WIDTH to 100,
             KEY_VIZ_PEAK to d.vizPeakCaps,
@@ -1048,6 +1056,10 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_VIZ_ENABLED = "viz.enabled"
         private const val KEY_VIZ_LIVE = "viz.live"
         private const val KEY_VIZ_BARS = "viz.bars"
+        private const val KEY_SWIPE_UP = "general.swipeUp"
+
+        private const val KEY_SWIPE_DOWN = "general.swipeDown"
+
         private const val KEY_SWIPE_ANIMATION = "general.swipeAnimation"
 
         private const val KEY_VIZ_STYLE = "viz.style"

@@ -155,6 +155,44 @@
         },
         {
           "type": "list",
+          "key": "general.swipeUp",
+          "title": "向上滑",
+          "summary": "向上拖动执行什么操作（默认下一首；垂直拖动固定用上推动画）",
+          "default_value": "next",
+          "entries": [
+            "不响应",
+            "下一首",
+            "上一首",
+            "暂停 / 继续"
+          ],
+          "entry_values": [
+            "none",
+            "next",
+            "previous",
+            "play-pause"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.swipeDown",
+          "title": "向下滑",
+          "summary": "向下拖动执行什么操作（默认上一首；垂直拖动固定用上推动画）",
+          "default_value": "previous",
+          "entries": [
+            "不响应",
+            "下一首",
+            "上一首",
+            "暂停 / 继续"
+          ],
+          "entry_values": [
+            "none",
+            "next",
+            "previous",
+            "play-pause"
+          ]
+        },
+        {
+          "type": "list",
           "key": "general.swipeAnimation",
           "title": "切歌动画样式",
           "summary": "手势切歌时的过渡动画：推屏（水平滑动）/ 淡入淡出 / 缩放 / 上推",

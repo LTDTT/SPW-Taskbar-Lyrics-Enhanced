@@ -3,6 +3,7 @@ package io.github.hiki.spwtaskbarlyricsenhanced.render
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * 点击 / 滑动互斥与滑动判定。
@@ -57,10 +58,11 @@ class PointerGestureTest {
     }
 
     @Test
-    fun `mostly vertical drag is not a swipe`() {
+    fun `mostly vertical drag is a vertical swipe`() {
         val g = g(threshold = 60)
         assertNull(g.onPoll(1_000, true, 100, 20, HitRegion.TEXT, true, true))
-        assertNull(g.onPoll(1_040, true, 130, 140, HitRegion.TEXT, true, true))
+        val event = g.onPoll(1_040, true, 130, 140, HitRegion.TEXT, true, true)
+        assertTrue(event is PointerEvent.VerticalSwipe)
         // 位移太大，也不该当成点击
         assertNull(g.onPoll(1_300, false, 130, 140, HitRegion.TEXT, true, true))
     }
