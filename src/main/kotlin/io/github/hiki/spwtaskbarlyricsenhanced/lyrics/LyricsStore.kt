@@ -588,11 +588,22 @@ object LyricsStore {
     fun onPositionUpdated(position: Long) {
         // 插件启动时可能错过 onIsPlayingChanged(true)。位置在推进，说明确实在播放。
         // 暂停时宿主即使继续回调，位置也是同一个值，不会误判。
+        //
+        // ⚠️ 但"位置变了"不一定是播放：暂停状态下拖进度条、点宿主歌词跳句，
+        // 宿主会连续回调**不同**的位置。这时必须听宿主的权威 isPlaying，否则会被
+        // 当成播放证据：逐字动画跑起来，几秒后播放证据过期，位置又弹回暂停处。
+        val hostPlaying = io.github.hiki.spwtaskbarlyricsenhanced.HostCapabilities.hostIsPlaying()
         val advanced = lastPositionMs >= 0 && position != lastPositionMs
         lastPositionMs = position
         seenPositionCallback = true
-        Diag.count(if (advanced) "pos.advance" else "pos.same")
-        if (advanced) {
+        Diag.count(
+            when {
+                !advanced -> "pos.same"
+                hostPlaying == false -> "pos.seek"
+                else -> "pos.advance"
+            }
+        )
+        if (advanced && hostPlaying != false) {
             if (!playingValue) {
                 playingValue = true
             }
@@ -613,7 +624,8 @@ object LyricsStore {
         } else {
             positionMsValue
         }
-        positionAdvancing = advanced
+        // 暂停中跳到别处：不要把显示时钟往前推，否则逐字高亮会"演"一遍再弹回
+        positionAdvancing = advanced && hostPlaying != false
         if (advanced) {
             rateEstimator.onAdvance(position, nowNs)
         } else {
@@ -650,8 +662,9 @@ object LyricsStore {
         lastShownPositionMs = Long.MIN_VALUE
         onPositionUpdated(position)
         // seek 后到下一次「推进」证据之间也允许外推，否则拖动进度条后
-        // 歌词会停一秒多才开始动。
-        positionAdvancing = true
+        // 歌词会停一秒多才开始动。但暂停时不能外推：停在用户选定的位置。
+        val hostPlaying = io.github.hiki.spwtaskbarlyricsenhanced.HostCapabilities.hostIsPlaying()
+        positionAdvancing = if (hostPlaying != null) hostPlaying else true
     }
 
     /**

@@ -14,8 +14,17 @@ object HostCapabilities {
     @Volatile
     private var playStateSupported: Boolean? = null
 
+    /** 测试注入：非 null 时直接返回，不碰真实宿主。 */
+    @Volatile
+    internal var probeOverride: (() -> Boolean?)? = null
+
+    internal fun setProbeForTest(probe: (() -> Boolean?)?) {
+        probeOverride = probe
+    }
+
     /** 宿主当前是否在播放；旧宿主或调用失败返回 null。 */
     fun hostIsPlaying(): Boolean? {
+        probeOverride?.let { return it() }
         if (playStateSupported == false) {
             return null
         }
