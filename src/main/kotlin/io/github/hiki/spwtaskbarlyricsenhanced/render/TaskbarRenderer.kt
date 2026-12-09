@@ -64,6 +64,10 @@ private class TaskbarPane(
     @Volatile
     private var pendingPushDir = 0
 
+    /** 手势触发时播放的歌曲 key（推屏起点）；点击线程写、渲染线程读。 */
+    @Volatile
+    private var pendingPushOldKey: String? = null
+
     private var pushPhase = PushPhase.IDLE
     private var pushDir = 0
     private var pushStartedNanos = 0L
@@ -568,10 +572,11 @@ private class TaskbarPane(
                     if (pendingPushDir != 0 && pushPhase == PushPhase.IDLE &&
                         frame != null && windowAlpha > 0
                     ) {
-                        val queuedOldKey = nextPushOldKey
+                        val queuedOldKey = pendingPushOldKey ?: nextPushOldKey
                         if (queuedOldKey != null && frame.coverKey == queuedOldKey) {
                             // 排队的动作实际没换歌（例如列表到头了）：不要空推一段
                             pendingPushDir = 0
+                            pendingPushOldKey = null
                             nextPushOldKey = null
                         } else {
                             pushPhase = PushPhase.NUDGE
@@ -584,10 +589,11 @@ private class TaskbarPane(
                             snapshotForPush(canvas)
                         }
                     }
-                    if (pushPhase == PushPhase.NUDGE && frame == null) {
-                        // 等新歌阶段画面没了：推屏没有意义，直接收掉
+                    if (pushPhase == PushPhase.NUDGE && windowAlpha == 0) {
+                        // 画面整体已淡出：推屏没有意义，直接收掉
                         pushPhase = PushPhase.IDLE
                         pushNewFrame = null
+                        pendingPushOldKey = null
                     }
                     if (pushPhase == PushPhase.NUDGE) {
                         val oldKey = pushOldSongKey
@@ -616,6 +622,7 @@ private class TaskbarPane(
                             pushPhase = PushPhase.IDLE
                             pushTemp = null
                             pushNewFrame = null
+                            pendingPushOldKey = null
                         }
                     }
 
@@ -722,6 +729,16 @@ private class TaskbarPane(
                             lastPaintedCover = paintFrame.cover
                             // 过渡进行中：下一帧继续整帧画；过渡刚结束：再整帧画一次
                             forceFullNext = active != null
+                        } else if (pushPhase == PushPhase.NUDGE) {
+                            // 换曲瞬间短暂没有新帧：继续显示旧歌快照 + 甩动，
+                            // 不要把动画收掉（否则就只剩普通换句动画了）
+                            paintSnapshot(canvas)
+                            val t = ((nowNanos - pushStartedNanos) / 1_000_000.0)
+                                .coerceIn(0.0, NUDGE_MS)
+                            val offset = (pushDir * NUDGE_RATIO * canvas.width *
+                                kotlin.math.sin(Math.PI * t / NUDGE_MS)).roundToInt()
+                            applyNudge(canvas, offset)
+                            canvasFull = true
                         } else {
                             // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
                             val tail = lastContent
@@ -1552,6 +1569,7 @@ private class TaskbarPane(
                         )
                         val dir = slideDirectionFor(action)
                         if (dir != 0) {
+                            pendingPushOldKey = LyricsStore.song?.key
                             pendingPushDir = dir
                         }
                         ClickActions.dispatch(action)
