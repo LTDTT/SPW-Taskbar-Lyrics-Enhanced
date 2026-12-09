@@ -99,7 +99,9 @@ private class Row(
         /** 长音强调：当前长音单元的 x 区间与呼吸强度（无强调时 amp=0）。 */
         val emphasisX0: Float = -1f,
         val emphasisX1: Float = -1f,
-        val emphasisAmp: Float = 0f
+        val emphasisAmp: Float = 0f,
+        /** 离场行（换句滚动时向上移出的旧行）：用严格视口裁剪，按原设计裁掉。 */
+        val leaving: Boolean = false
 )
 
 /**
@@ -628,18 +630,32 @@ class LyricsPainter {
             // 阴影必须在文字之前画，让它只加深背景，不改动文字本身的亮度。
             // 两者都裁在歌词视口里：滚动时旧行是从视口上边缘被裁掉的。
             val oldClip = g.clip
-            // 留出字形上缘/下缘与长音强调抬升的余量，避免"上浮"那一下被裁掉顶部
-            setClip(
-                g,
-                LyricsLayout.viewportRectForDrawing(
-                    w, h, layout, s.bgHeightPercent, s.fontSize * layout
-                )
+            // 静态/入场行用带余量的视口（避免长音上浮被裁顶）；
+            // 离场行用严格视口，按原设计在视口上缘被裁掉——否则滚动结束那一帧
+            // 旧行底部还露着一小条，然后突然消失。
+            val strictVp = LyricsLayout.viewportRectScaled(w, h, layout, s.bgHeightPercent)
+            val drawVp = LyricsLayout.viewportRectForDrawing(
+                w, h, layout, s.bgHeightPercent, s.fontSize * layout
             )
+            val leavingRows = if (rows.any { it.leaving }) rows.filter { it.leaving } else null
+            val normalRows = if (leavingRows == null) rows else rows.filter { !it.leaving }
             try {
                 if (s.showTextShadow) {
-                    drawShadows(g, layout, rows, fg, gamma, lightOnDark, offsetY)
+                    if (leavingRows != null) {
+                        setClip(g, strictVp)
+                        drawShadows(g, layout, leavingRows, fg, gamma, lightOnDark, offsetY)
+                    }
+                    setClip(g, drawVp)
+                    drawShadows(g, layout, normalRows, fg, gamma, lightOnDark, offsetY)
                 }
-                for (row in rows) {
+                if (leavingRows != null) {
+                    setClip(g, strictVp)
+                    for (row in leavingRows) {
+                        drawRow(g, w, h, row, fg, gamma, lightOnDark, layout, offsetY)
+                    }
+                }
+                setClip(g, drawVp)
+                for (row in normalRows) {
                     drawRow(g, w, h, row, fg, gamma, lightOnDark, layout, offsetY)
                 }
             } finally {
@@ -738,7 +754,7 @@ class LyricsPainter {
                     val geo = rowGeo(g, prev.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
                     rows += mainRow(
                         g, prev, s, layout, mainFont, geo, LINE_ELEMENT_OPACITY, dy(dyOut), 1.0,
-                        leavingFraction(s, prev)
+                        leavingFraction(s, prev), leaving = true
                     )
                 }
                 if (prevSecond != null) {
@@ -765,7 +781,7 @@ class LyricsPainter {
                     g, prev, s, layout, mainFont, geo, opacity,
                     transform(scale, originX, mainRestY, -pitch * st.move),
                     opacity / LINE_ELEMENT_OPACITY,
-                    leavingFraction(s, prev)
+                    leavingFraction(s, prev), leaving = true
                 )
             }
             val promotedGeo =
@@ -945,7 +961,8 @@ class LyricsPainter {
         elementOpacity: Double,
         transform: AffineTransform?,
         shadowScale: Double,
-        scanFraction: Double?
+        scanFraction: Double?,
+        leaving: Boolean = false
     ): Row {
         // 已唱/未唱对比：扫描行把未唱压得更暗（0.44 而非 0.60），
         // 配合提亮的叠加层，扫过/未扫的亮度差从 0.29 拉大到 ~0.51
@@ -1015,7 +1032,8 @@ class LyricsPainter {
         return Row(
             drawnText, font, geo.left, geo.baseline, drawnWidth,
             unsung, overlay, sungPx, feather, transform, shadowScale,
-            emph?.get(0) ?: -1f, emph?.get(1) ?: -1f, emph?.get(2) ?: 0f
+            emph?.get(0) ?: -1f, emph?.get(1) ?: -1f, emph?.get(2) ?: 0f,
+            leaving = leaving
         )
     }
 
@@ -1937,7 +1955,7 @@ class LyricsPainter {
             g.clip = shape
             return
         }
-        val area = java.awt.geom.Area(g.clip)
+        val area = java.awt.geom.Area(dc)
         area.intersect(java.awt.geom.Area(shape))
         g.clip = area
     }
