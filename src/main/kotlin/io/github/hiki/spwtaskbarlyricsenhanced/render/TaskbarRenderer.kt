@@ -565,7 +565,9 @@ private class TaskbarPane(
                     val layoutScale = LyricsLayout.scale(dpiScale, current)
                     val fadeDy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
 
-                    val active = advance(update, current)
+                    // 推屏期间冻结内容：不要再推进换句状态机，否则动画中途会插入
+                    // 一条普通换句过渡，推屏结束后内容再跳一次
+                    val active = if (pushPhase == PushPhase.PUSH) null else advance(update, current)
                     // ── 手势推屏：状态推进 ────────────────────────────────
                     // 推屏忙时不清 pending：等当前动画走完再接着推下一段，
                     // 否则连续快速切歌会丢掉推屏、直接硬切。
@@ -1438,20 +1440,62 @@ private class TaskbarPane(
                 java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR
             )
             val w = canvas.width.toDouble()
+            val h = canvas.height.toDouble()
             val old = pushOldImage
-            if (old != null && old.width == canvas.width) {
-                // 亚像素位移：整像素会让 1900px 的推屏每帧跳一大格
-                g.drawImage(
-                    old,
-                    java.awt.geom.AffineTransform.getTranslateInstance(pushDir * ease * w, 0.0),
-                    null
-                )
+            val cx = w / 2.0
+            val cy = h / 2.0
+
+            fun drawLayer(
+                image: java.awt.image.BufferedImage,
+                alpha: Float,
+                scale: Double,
+                dx: Double,
+                dy: Double
+            ) {
+                if (alpha <= 0.002f) return
+                val at = java.awt.geom.AffineTransform()
+                if (scale != 1.0) {
+                    at.translate(cx, cy)
+                    at.scale(scale, scale)
+                    at.translate(-cx, -cy)
+                }
+                at.translate(dx, dy)
+                val previous = g.composite
+                g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha)
+                g.drawImage(image, at, null)
+                g.composite = previous
             }
-            g.drawImage(
-                scratch,
-                java.awt.geom.AffineTransform.getTranslateInstance(-pushDir * (1.0 - ease) * w, 0.0),
-                null
-            )
+
+            when (s.swipeAnimation) {
+                SwipeAnimation.SLIDE -> {
+                    if (old != null && old.width == canvas.width) {
+                        // 亚像素位移：整像素会让 1900px 的推屏每帧跳一大格
+                        drawLayer(old, 1f, 1.0, pushDir * ease * w, 0.0)
+                    }
+                    drawLayer(scratch, 1f, 1.0, -pushDir * (1.0 - ease) * w, 0.0)
+                }
+
+                SwipeAnimation.SLIDE_UP -> {
+                    if (old != null && old.width == canvas.width) {
+                        drawLayer(old, 1f, 1.0, 0.0, -ease * h)
+                    }
+                    drawLayer(scratch, 1f, 1.0, 0.0, (1.0 - ease) * h)
+                }
+
+                SwipeAnimation.FADE -> {
+                    if (old != null && old.width == canvas.width) {
+                        drawLayer(old, (1.0 - ease).toFloat(), 1.0, 0.0, 0.0)
+                    }
+                    drawLayer(scratch, ease.toFloat(), 1.0, 0.0, 0.0)
+                }
+
+                SwipeAnimation.ZOOM -> {
+                    if (old != null && old.width == canvas.width) {
+                        drawLayer(old, (1.0 - ease).toFloat(), 1.0 + 0.06 * ease, 0.0, 0.0)
+                    }
+                    drawLayer(scratch, ease.toFloat(), 0.94 + 0.06 * ease, 0.0, 0.0)
+                }
+            }
         } finally {
             g.dispose()
         }

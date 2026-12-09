@@ -12,6 +12,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.render.AnimationFrameRate
 import io.github.hiki.spwtaskbarlyricsenhanced.render.CoverSide
 import io.github.hiki.spwtaskbarlyricsenhanced.render.ForegroundMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.RenderSettings
+import io.github.hiki.spwtaskbarlyricsenhanced.render.SwipeAnimation
 import io.github.hiki.spwtaskbarlyricsenhanced.render.ClickAction
 import io.github.hiki.spwtaskbarlyricsenhanced.render.RomajiMode
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SecondaryAnchorMode
@@ -306,6 +307,10 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         ),
         swipeLeft = enumOf(
             general.get(KEY_SWIPE_LEFT, "next").replace('-', '_'), ClickAction.NEXT
+        ),
+        swipeAnimation = enumOf(
+            general.get(KEY_SWIPE_ANIMATION, "slide").replace('-', '_'),
+            SwipeAnimation.SLIDE
         ),
         clickCover = enumOf(general.get(KEY_CLICK_COVER, "none").replace('-', '_'), ClickAction.NONE),
         clickText = enumOf(general.get(KEY_CLICK_TEXT, "none").replace('-', '_'), ClickAction.NONE),
@@ -873,7 +878,8 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             KEY_VIZ_ENABLED to d.vizEnabled,
             KEY_VIZ_LIVE to d.vizLive,
             KEY_VIZ_BARS to d.vizBars,
-            KEY_VIZ_STYLE to "bars",
+            KEY_SWIPE_ANIMATION to "slide",
+        KEY_VIZ_STYLE to "bars",
             KEY_VIZ_BAR_WIDTH to 100,
             KEY_VIZ_PEAK to d.vizPeakCaps,
             KEY_VIZ_GLOW to d.vizGlow,
@@ -1042,6 +1048,8 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_VIZ_ENABLED = "viz.enabled"
         private const val KEY_VIZ_LIVE = "viz.live"
         private const val KEY_VIZ_BARS = "viz.bars"
+        private const val KEY_SWIPE_ANIMATION = "general.swipeAnimation"
+
         private const val KEY_VIZ_STYLE = "viz.style"
         private const val KEY_VIZ_BAR_WIDTH = "viz.barWidthPercent"
         private const val KEY_VIZ_PEAK = "viz.peakCaps"

@@ -155,6 +155,25 @@
         },
         {
           "type": "list",
+          "key": "general.swipeAnimation",
+          "title": "切歌动画样式",
+          "summary": "手势切歌时的过渡动画：推屏（水平滑动）/ 淡入淡出 / 缩放 / 上推",
+          "default_value": "slide",
+          "entries": [
+            "推屏",
+            "淡入淡出",
+            "缩放",
+            "上推"
+          ],
+          "entry_values": [
+            "slide",
+            "fade",
+            "zoom",
+            "slide-up"
+          ]
+        },
+        {
+          "type": "list",
           "key": "general.clickCover",
           "title": "点击封面",
           "summary": "点一下专辑封面执行什么操作；不响应时窗口保持点击穿透",
@@ -773,13 +792,17 @@
             "经典柱状",
             "胶囊",
             "圆点",
-            "波形"
+            "波形",
+            "方块",
+            "尖峰"
           ],
           "entry_values": [
             "bars",
             "pills",
             "dots",
-            "wave"
+            "wave",
+            "blocks",
+            "spike"
           ]
         },
         {

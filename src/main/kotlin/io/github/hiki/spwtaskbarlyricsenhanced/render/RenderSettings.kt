@@ -309,6 +309,9 @@ data class RenderSettings(
     /** 向左滑执行的动作（默认下一首：内容跟着手指往左滑出）。 */
     val swipeLeft: ClickAction = ClickAction.NEXT,
 
+    /** 切歌手势的过渡动画样式。 */
+    val swipeAnimation: SwipeAnimation = SwipeAnimation.SLIDE,
+
     /** 点击封面时执行的动作（none = 不响应，窗口保持点击穿透）。 */
     val clickCover: ClickAction = ClickAction.NONE,
 
@@ -584,7 +587,28 @@ enum class VizStyle {
     SPLIT,
 
     /** 波形：把各柱电平连成一条平滑折线，下方带淡填充。 */
-    WAVE
+    WAVE,
+
+    /** 方块：一列向上堆叠的小方块，随音量点亮更多层。 */
+    BLOCKS,
+
+    /** 尖峰：上下对称的菱形尖峰，中间最亮。 */
+    SPIKE
+}
+
+/** 切歌手势的过渡样式。 */
+enum class SwipeAnimation {
+    /** 水平推屏（默认，旧行为）。 */
+    SLIDE,
+
+    /** 交叉淡化。 */
+    FADE,
+
+    /** 缩放淡入。 */
+    ZOOM,
+
+    /** 上推（旧内容向上移出，新内容从下方推入）。 */
+    SLIDE_UP
 }
 
 enum class VizColorMode { THEME, GRADIENT, COVER, MONET, MONET_GRADIENT, CUSTOM }
