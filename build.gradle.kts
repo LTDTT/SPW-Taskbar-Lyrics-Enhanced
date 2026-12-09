@@ -14,7 +14,7 @@ plugins {
 group = "io.github.hiki"
 version = "1.15.0"
 
-val jnaVersion = "5.15.0"
+val jnaVersion = "5.19.1"
 
 // 构建目标：官方 dev22 / JDK 25（SPW 1.19.x API）。
 // 宿主运行时是 Java 25；插件使用 1.19 的 onLyricsLinesUpdated / getCurrentMediaItem，
