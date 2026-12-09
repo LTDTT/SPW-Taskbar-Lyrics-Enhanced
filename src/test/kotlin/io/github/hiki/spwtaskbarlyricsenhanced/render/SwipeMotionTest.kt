@@ -36,9 +36,9 @@ class SwipeMotionTest {
 
     @Test
     fun `vertical push is reserved for vertical gestures`() {
-        assertEquals(SwipeAnimation.SLIDE, horizontalSwipeStyle(SwipeAnimation.SLIDE_UP))
-        assertEquals(SwipeAnimation.FADE, horizontalSwipeStyle(SwipeAnimation.FADE))
-        assertEquals(SwipeAnimation.ZOOM, horizontalSwipeStyle(SwipeAnimation.ZOOM))
+        assertEquals(SwipeAnimation.SLIDE, PushPolicy.horizontalStyle(SwipeAnimation.SLIDE_UP))
+        assertEquals(SwipeAnimation.FADE, PushPolicy.horizontalStyle(SwipeAnimation.FADE))
+        assertEquals(SwipeAnimation.ZOOM, PushPolicy.horizontalStyle(SwipeAnimation.ZOOM))
     }
 
     @Test

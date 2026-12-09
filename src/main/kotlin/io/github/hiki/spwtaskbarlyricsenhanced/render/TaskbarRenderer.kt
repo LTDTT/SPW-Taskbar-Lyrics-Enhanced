@@ -580,8 +580,10 @@ private class TaskbarPane(
                     // ── 手势推屏：状态推进 ────────────────────────────────
                     // 推屏忙时不清 pending：等当前动画走完再接着推下一段，
                     // 否则连续快速切歌会丢掉推屏、直接硬切。
-                    if (pendingPushDir != 0 && pushPhase == PushPhase.IDLE &&
-                        frame != null && windowAlpha > 0
+                    if (PushPolicy.canStartPush(
+                            pendingPushDir, pushPhase == PushPhase.IDLE,
+                            frame != null, windowAlpha
+                        )
                     ) {
                         val dir = pendingPushDir
                         pendingPushDir = 0
@@ -591,13 +593,13 @@ private class TaskbarPane(
                         // 这时绝不能取消——以前就是因为"frame.coverKey == 手势时 key"
                         // 把请求当成没换歌直接取消了，表现为没有推屏。
                         val restart = freshOldKey == null
-                        val oldKey = freshOldKey ?: nextPushOldKey ?: frame.coverKey
+                        val oldKey = freshOldKey ?: nextPushOldKey ?: frame!!.coverKey
                         nextPushOldKey = null
                         pushDir = dir
                         pushOldSongKey = oldKey
                         pushStartedNanos = nowNanos
                         activePushStyle = pendingPushStyle
-                            ?: horizontalSwipeStyle(current.swipeAnimation)
+                            ?: PushPolicy.horizontalStyle(current.swipeAnimation)
                         pendingPushStyle = null
                         snapshotForPush(canvas)
                         if (restart) {
@@ -622,32 +624,29 @@ private class TaskbarPane(
                         val oldKey = pushOldSongKey
                         val newKey = frame?.coverKey
                         val elapsedMs = (nowNanos - pushStartedNanos) / 1_000_000.0
-                        if (oldKey != null && newKey != null && newKey != oldKey) {
-                            // 新歌内容到了：等甩动回弹到接近 0 再切推屏——
-                            // 否则画面会从「带偏移」瞬间回到「无偏移」，看起来一顿。
-                            if (elapsedMs >= NUDGE_MS - 20.0) {
+                        when (PushPolicy.nudgeStep(
+                            oldKey, newKey, elapsedMs, NUDGE_MS, PUSH_WAIT_TIMEOUT_MS,
+                            windowAlpha
+                        )) {
+                            PushPolicy.NudgeStep.START_PUSH -> {
                                 pushPhase = PushPhase.PUSH
                                 pushStartedNanos = nowNanos
-                                // 冻结新歌内容：推屏期间不再更新歌词，避免动画中途换句抽搐
                                 pushNewFrame = frame
                                 transition = null
-                                // 推屏自己做换歌过渡：清掉封面对比淡化、取色过渡、
-                                // 背景收缩平滑，否则两套"换歌"动画会叠在一起
                                 painter.clearSongChangeAnimations()
-                                // 甩动用的临时图不再需要，及时释放
                                 pushTemp = null
                             }
-                        } else if (elapsedMs > PUSH_WAIT_TIMEOUT_MS ||
-                            (elapsedMs > NUDGE_MS + 900.0 && newKey == oldKey)
-                        ) {
-                            // 超时，或排队等待后发现歌曲没变（快速来回切又切回来）：
-                            // 直接收掉，避免空等与内容错位
-                            pushPhase = PushPhase.IDLE
-                            pushTemp = null
-                            pushNewFrame = null
-                            pendingPushOldKey = null
-                            pendingPushStyle = null
-                                        }
+
+                            PushPolicy.NudgeStep.ABORT -> {
+                                pushPhase = PushPhase.IDLE
+                                pushTemp = null
+                                pushNewFrame = null
+                                pendingPushOldKey = null
+                                pendingPushStyle = null
+                            }
+
+                            PushPolicy.NudgeStep.WAIT -> Unit
+                        }
                     }
 
                     // 推屏的「甩动」只在前 NUDGE_MS 有位移；之后等新歌的阶段
@@ -1294,12 +1293,6 @@ private class TaskbarPane(
         }
 
     /** 动作 → 推屏方向（-1 内容左移 = 下一首；+1 内容右移 = 上一首；0 不动画）。 */
-    private fun slideDirectionFor(action: ClickAction): Int = when (action) {
-        ClickAction.NEXT -> -1
-        ClickAction.PREVIOUS -> 1
-        else -> 0
-    }
-
     /** 按目标尺寸复用离屏图，避免每次推屏都新建。 */
     private fun reuseImage(reference: BufferedImage, current: BufferedImage?): BufferedImage =
         if (current != null && current.width == reference.width && current.height == reference.height) {
@@ -1470,9 +1463,7 @@ private class TaskbarPane(
         val frozen = pushNewFrame ?: frame
         // vblank 对齐由外层帧循环统一负责（见 useVblank），这里直接用本帧时刻。
         val alignedNow = nowNanos
-        val progress =
-            (((alignedNow - pushStartedNanos) / 1_000_000.0) / PUSH_DURATION_MS)
-                .coerceIn(0.0, 1.0)
+        val progress = PushPolicy.progress(alignedNow, pushStartedNanos, PUSH_DURATION_MS)
         // ease-in-out cubic：起步与收尾都慢，中段快，比纯缓出更「顺」
         val ease = if (progress < 0.5) {
             4.0 * progress * progress * progress
@@ -1567,154 +1558,24 @@ private class TaskbarPane(
         painter: LyricsPainter,
         gen: Int
     ) {
-        val thread = Thread {
-            var threshold = effective(settingsProvider()).gestureThresholdPx
-            var gesture = PointerGesture(
-                swipeThresholdPx = threshold,
-                verticalThresholdPx = verticalThresholdFor(threshold)
-            )
-            // 线程启动时按键若已经按下，这次不算（按下可能发生在窗口之前）
-            gesture.prime(Win32.leftButtonDown())
-            var s = effective(settingsProvider())
-            var tick = 0
-            // 全屏遮挡检测缓存（光标不动时复用，见循环内说明）
-            var fullscreenCovers = false
-            var fullscreenX = Int.MIN_VALUE
-            var fullscreenY = Int.MIN_VALUE
-            var fullscreenCheckedAt = 0L
-            while (active(gen) && win.isAlive()) {
-                // 设置快照每 ~80ms 刷一次就够；副屏窗格的 effective() 会拷贝对象，
-                // 125Hz 地拷没必要。
-                if (tick % 8 == 0) {
-                    s = effective(settingsProvider())
-                }
-                tick++
-                // 点击与手势并存：短按触发点击，拖动触发手势（由 PointerGesture 区分）。
-                // 手势开启时「点歌词暂停」独立于点击总开关，不会被它关掉。
-                val effectiveTextClick = s.effectiveClickText()
-                val effectiveCoverClick = s.effectiveClickCover()
-                val effectiveVizClick = s.effectiveClickViz()
-                val clickActive = effectiveTextClick != ClickAction.NONE ||
-                    effectiveCoverClick != ClickAction.NONE ||
-                    effectiveVizClick != ClickAction.NONE
-                val gestureActive = s.gestureEnabled &&
-                    (s.swipeRight != ClickAction.NONE || s.swipeLeft != ClickAction.NONE)
-                val on = (clickActive || gestureActive) && win.lastWindowAlpha() > 8
-                if (!on) {
-                    gesture.reset()
-                    Thread.sleep(120L)
-                    continue
-                }
-                if (s.gestureThresholdPx != threshold) {
-                    threshold = s.gestureThresholdPx
-                    gesture = PointerGesture(
-                        swipeThresholdPx = threshold,
-                        verticalThresholdPx = verticalThresholdFor(threshold)
-                    )
-                }
-                // 点击/手势只在「歌词窗口真的显示在屏幕上、且光标就在窗口内」时处理：
-                // · 任务栏自动缩回 / 被全屏窗口盖住时，窗口坐标是旧的或根本不可点；
-                // · 以前只比对旧的 screenX/screenY，全屏时点屏幕边缘会误触发。
-                val down = Win32.leftButtonDown()
-                val cursor = Win32.cursorPos()
-                val live = runCatching { Win32.rectOf(win.handle()) }.getOrNull()
-                val overWindow = cursor != null && live != null && Win32.pointIn(live, cursor.x, cursor.y)
-                // 全屏检测要枚举前台窗口 + 显示器信息（4 个系统调用）：光标不动时
-                // 250ms 内直接复用结果，别在空闲时白跑。
-                val nowMs = System.currentTimeMillis()
-                if (cursor != null &&
-                    (nowMs - fullscreenCheckedAt >= 250L ||
-                        kotlin.math.abs(cursor.x - fullscreenX) > 16 ||
-                        kotlin.math.abs(cursor.y - fullscreenY) > 16)
-                ) {
-                    fullscreenCovers = Win32.coveredByFullscreenForeground(cursor.x, cursor.y)
-                    fullscreenX = cursor.x
-                    fullscreenY = cursor.y
-                    fullscreenCheckedAt = nowMs
-                }
-                val blockedByFullscreen = cursor != null && fullscreenCovers
-                // 窗口隐藏/被全屏盖住：任何手势都不该继续
-                if (!win.isShown() || blockedByFullscreen) {
-                    if (blockedByFullscreen) Diag.count("pointer.blocked.fullscreen")
-                    else Diag.count("pointer.blocked.hidden")
-                    gesture.reset()
-                    Thread.sleep(100L)
-                    continue
-                }
-                if (!overWindow) {
-                    // 垂直拖动时指针很快离开矮窗口：只要手势是从歌词区域按下的，
-                    // 就继续跟踪（局部坐标可以是窗口外的负数/大数）。
-                    if (!gesture.tracking()) {
-                        Diag.count("pointer.blocked.outside")
-                        gesture.reset()
-                        Thread.sleep(100L)
-                        continue
-                    }
-                }
-                // 用**实时**窗口矩形换算局部坐标：任务栏移动/缩放后旧坐标会偏
-                val localX = cursor!!.x - live!!.left
-                val localY = cursor.y - live.top
-                val regionNow = painter.lastHitRegions()?.regionAt(localX, localY)
-                val event = if (localX != null && localY != null) {
-                    gesture.onPoll(
-                        nowMs, down,
-                        localX, localY, regionNow, clickActive, gestureActive
-                    )
+        ClickWatcher(
+            win = win,
+            painter = painter,
+            settingsProvider = { effective(settingsProvider()) },
+            isActive = { active(gen) },
+            isSecondaryPane = isSecondaryPane,
+            requestPush = { dir, oldKey, style ->
+                if (dir != 0) {
+                    // 先写 key、再写样式、最后写方向：volatile 顺序保证渲染线程读得到
+                    pendingPushOldKey = oldKey
+                    pendingPushStyle = style
+                    pendingPushDir = dir
                 } else {
-                    null
+                    pendingPushStyle = null
                 }
-                when (event) {
-                    is PointerEvent.Click -> {
-                        Diag.mark("click", event.region.name)
-                        ClickActions.dispatch(
-                            when (event.region) {
-                                HitRegion.COVER -> effectiveCoverClick
-                                HitRegion.VIZ -> effectiveVizClick
-                                HitRegion.TEXT -> effectiveTextClick
-                            }
-                        )
-                    }
-                    is PointerEvent.Swipe -> {
-                        val action = if (event.direction > 0) s.swipeRight else s.swipeLeft
-                        Diag.mark(
-                            "swipe",
-                            (if (event.direction > 0) "right:" else "left:") + action.name
-                        )
-                        pendingPushStyle = null
-                        val dir = slideDirectionFor(action)
-                        if (dir != 0) {
-                            pendingPushOldKey = LyricsStore.song?.key
-                            pendingPushDir = dir
-                        }
-                        ClickActions.dispatch(action)
-                    }
-                    is PointerEvent.VerticalSwipe -> {
-                        val up = event.direction < 0
-                        val action = if (up) s.swipeUp else s.swipeDown
-                        Diag.mark(
-                            "swipe",
-                            (if (up) "up:" else "down:") + action.name
-                        )
-                        // 垂直拖动固定用上推动画：向上滑 = 下一首（内容上推），
-                        // 向下滑 = 上一首（内容下推）
-                        pendingPushStyle = SwipeAnimation.SLIDE_UP
-                        val dir = slideDirectionFor(action)
-                        if (dir != 0) {
-                            pendingPushOldKey = LyricsStore.song?.key
-                            pendingPushDir = dir
-                        }
-                        ClickActions.dispatch(action)
-                    }
-                    null -> Unit
-                }
-                // 按键没按下时降一半轮询频率：点击仍然够灵敏（一次点击通常 80ms+），
-                // 但空闲时少一半系统调用；按下期间保持 10ms 以保证手势跟手。
-                Thread.sleep(if (down) 10L else 20L)
-            }
-        }
-        thread.isDaemon = true
-        thread.name = if (isSecondaryPane) "spw-click-watch-2" else "spw-click-watch"
-        thread.start()
+            },
+            verticalThresholdFor = ::verticalThresholdFor
+        ).start()
     }
 
     private fun paneLabel(): String =

@@ -184,7 +184,7 @@
 | `cover.size` | 封面大小（背景高度的百分比） | 80 |
 | `viz.bars` | 频谱条数量（1–9） | 4 |
 
-> 完整 **61 项设置**（13 组 / 100 个控件）见「设置」界面；用**设置搜索**可关键词直达。
+> 完整 **66 项设置**（13 组 / 102 个控件）见「设置」界面；用**设置搜索**可关键词直达。
 
 ---
 
@@ -269,7 +269,7 @@ VizBars（渐变柱身 + 峰值帽 + 可选辉光）
 build\libs\plugin-io.github.hiki.spw-taskbar-lyrics-enhanced-x.y.z.spmod
 ```
 
-- **446 项测试**：歌词解析（LRC / YRC / 双语配对 / BOM 与容错编码）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、布局与度量、缓存三态、
+- **454 项测试**：歌词解析（LRC / YRC / 双语配对 / BOM 与容错编码）、容器解析（mp3·flac·m4a·ogg·opus·ape·wv·aiff·dsf·wav）、布局与度量、缓存三态、
   色调映射、频谱聚合、配置往返与**契约测试**、副屏持久化、**渲染结构不变量**等
 - GitHub Actions 每次 push / PR 自动构建打包
 
