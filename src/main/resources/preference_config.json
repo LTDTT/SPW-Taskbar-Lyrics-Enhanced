@@ -1,7 +1,7 @@
 {
   "configs": [
     {
-      "title": "通用（启动与位置）",
+      "title": "通用与位置",
       "config": "general.json",
       "preferences": [
         {
@@ -89,222 +89,6 @@
       ]
     },
     {
-      "title": "点击与手势",
-      "config": "general.json",
-      "preferences": [
-        {
-          "type": "switch",
-          "key": "general.clickEnabled",
-          "title": "启用点击切换",
-          "summary": "关闭后封面 / 频谱的点击动作不再执行，为歌词单独配置的动作也停用；手势模式下的「点歌词暂停 / 继续」仍保留",
-          "default_value": true
-        },
-        {
-          "type": "switch",
-          "key": "general.gestureEnabled",
-          "title": "启用手势切换",
-          "summary": "在歌词区域按住左键左右拖动：向右滑上一首、向左滑下一首（方向可改），带推屏动画；开启后短按歌词默认为暂停 / 继续（不受点击开关影响）",
-          "default_value": false
-        },
-        {
-          "type": "seekbar",
-          "key": "general.gestureThreshold",
-          "title": "手势触发距离",
-          "summary": "水平拖动超过这个像素才认成手势；太小容易误触，太大拖不动",
-          "default_value": 60,
-          "min": 20,
-          "max": 200
-        },
-        {
-          "type": "list",
-          "key": "general.swipeRight",
-          "title": "向右滑",
-          "summary": "向右拖动执行什么操作（默认上一首）",
-          "default_value": "previous",
-          "entries": [
-            "不响应",
-            "下一首",
-            "上一首",
-            "暂停 / 继续"
-          ],
-          "entry_values": [
-            "none",
-            "next",
-            "previous",
-            "play-pause"
-          ]
-        },
-        {
-          "type": "list",
-          "key": "general.swipeLeft",
-          "title": "向左滑",
-          "summary": "向左拖动执行什么操作（默认下一首）",
-          "default_value": "next",
-          "entries": [
-            "不响应",
-            "下一首",
-            "上一首",
-            "暂停 / 继续"
-          ],
-          "entry_values": [
-            "none",
-            "next",
-            "previous",
-            "play-pause"
-          ]
-        },
-        {
-          "type": "list",
-          "key": "general.swipeUp",
-          "title": "向上滑",
-          "summary": "向上拖动执行什么操作（默认下一首；垂直拖动固定用上推动画）",
-          "default_value": "next",
-          "entries": [
-            "不响应",
-            "下一首",
-            "上一首",
-            "暂停 / 继续"
-          ],
-          "entry_values": [
-            "none",
-            "next",
-            "previous",
-            "play-pause"
-          ]
-        },
-        {
-          "type": "list",
-          "key": "general.swipeDown",
-          "title": "向下滑",
-          "summary": "向下拖动执行什么操作（默认上一首；垂直拖动固定用上推动画）",
-          "default_value": "previous",
-          "entries": [
-            "不响应",
-            "下一首",
-            "上一首",
-            "暂停 / 继续"
-          ],
-          "entry_values": [
-            "none",
-            "next",
-            "previous",
-            "play-pause"
-          ]
-        },
-        {
-          "type": "list",
-          "key": "general.swipeAnimation",
-          "title": "切歌动画样式",
-          "summary": "手势切歌时的过渡动画：推屏（水平滑动）/ 淡入淡出 / 缩放 / 上推",
-          "default_value": "slide",
-          "entries": [
-            "推屏",
-            "淡入淡出",
-            "缩放"
-          ],
-          "entry_values": [
-            "slide",
-            "fade",
-            "zoom"
-          ]
-        },
-        {
-          "type": "list",
-          "key": "general.clickCover",
-          "title": "点击封面",
-          "summary": "点一下专辑封面执行什么操作；不响应时窗口保持点击穿透",
-          "default_value": "none",
-          "entries": [
-            "不响应",
-            "暂停 / 继续",
-            "上一首",
-            "下一首"
-          ],
-          "entry_values": [
-            "none",
-            "play-pause",
-            "previous",
-            "next"
-          ]
-        },
-        {
-          "type": "list",
-          "key": "general.clickText",
-          "title": "点击歌词区域",
-          "summary": "点一下歌词文字执行什么操作",
-          "default_value": "none",
-          "entries": [
-            "不响应",
-            "暂停 / 继续",
-            "上一首",
-            "下一首"
-          ],
-          "entry_values": [
-            "none",
-            "play-pause",
-            "previous",
-            "next"
-          ]
-        },
-        {
-          "type": "list",
-          "key": "general.clickViz",
-          "title": "点击音频区域",
-          "summary": "点一下频谱条执行什么操作（频谱未显示时这段区域按歌词处理）",
-          "default_value": "none",
-          "entries": [
-            "不响应",
-            "暂停 / 继续",
-            "上一首",
-            "下一首"
-          ],
-          "entry_values": [
-            "none",
-            "play-pause",
-            "previous",
-            "next"
-          ]
-        }
-      ]
-    },
-    {
-      "title": "歌词来源（内嵌 / lrc / 手动文件）",
-      "config": "general.json",
-      "preferences": [
-        {
-          "type": "list",
-          "key": "general.lyricSource",
-          "title": "歌词来源优先级",
-          "summary": "先读内嵌标签还是先读同目录 .lrc；内嵌歌词不准时切成「同名 .lrc 优先」",
-          "default_value": "auto",
-          "entries": [
-            "自动（内嵌优先）",
-            "同名 .lrc 优先",
-            "只用内嵌"
-          ],
-          "entry_values": [
-            "auto",
-            "sidecar-first",
-            "embedded-only"
-          ]
-        },
-        {
-          "type": "button",
-          "title": "给当前歌曲选择歌词文件",
-          "summary": "优先级最高，压过内嵌标签与同名 .lrc；内嵌歌词时间轴写错时用这个补救",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.chooseLyricFile"
-        },
-        {
-          "type": "button",
-          "title": "清除本曲手动歌词",
-          "summary": "删掉这首歌的手动歌词文件记录，回到内嵌 / 同名 .lrc",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearLyricFile"
-        }
-      ]
-    },
-    {
       "title": "窗口与布局",
       "config": "display.json",
       "preferences": [
@@ -378,39 +162,7 @@
       ]
     },
     {
-      "title": "动画与性能",
-      "config": "display.json",
-      "preferences": [
-        {
-          "type": "list",
-          "key": "display.frameRate",
-          "title": "动画帧率",
-          "summary": "换句滚动、逐字扫描、频谱动画的帧率上限；「低性能模式」会把上限压到 30fps",
-          "default_value": "auto",
-          "entries": [
-            "自动（跟随屏幕）",
-            "30 fps",
-            "60 fps",
-            "120 fps"
-          ],
-          "entry_values": [
-            "auto",
-            "30",
-            "60",
-            "120"
-          ]
-        },
-        {
-          "type": "switch",
-          "key": "display.lowPerformance",
-          "title": "低性能模式",
-          "summary": "一键降低动效开销：帧率封顶 30fps、背景收缩与封面取色不做平滑、封面换图不淡化、省略号光晕与频谱辉光不画；文字与排版不变",
-          "default_value": false
-        }
-      ]
-    },
-    {
-      "title": "字体",
+      "title": "字体与文字",
       "config": "typography.json",
       "preferences": [
         {
@@ -479,95 +231,7 @@
       ]
     },
     {
-      "title": "字幕与时间（逐字 / 罗马音 / 偏移）",
-      "config": "typography.json",
-      "preferences": [
-        {
-          "type": "switch",
-          "key": "typography.wordScanning",
-          "title": "逐字扫描",
-          "summary": "已唱到的字用亮色。内嵌歌词没有字级时间时按字数均分估算",
-          "default_value": true
-        },
-        {
-          "type": "switch",
-          "key": "typography.adaptiveWordTiming",
-          "title": "逐字节奏自适应",
-          "summary": "按节奏自动校准逐字推进；开启时「歌词偏移」不生效，单曲专属偏移仍可用",
-          "default_value": true
-        },
-        {
-          "type": "seekbar",
-          "key": "typography.lyricOffsetMs",
-          "title": "歌词偏移（毫秒）",
-          "default_value": 0,
-          "min": -5000,
-          "max": 5000,
-          "summary": "整体提前/延后；「逐字节奏自适应」开启时不生效。单曲可用「把当前偏移记到这首歌」覆盖"
-        },
-        {
-          "type": "edittext",
-          "key": "typography.lyricOffsetMs",
-          "title": "歌词偏移（毫秒）：手动输入数值",
-          "summary": "整体提前/延后；单曲专属偏移优先于它",
-          "default_value": "0"
-        },
-        {
-          "type": "list",
-          "key": "typography.romaji",
-          "title": "风味日语罗马音",
-          "summary": "开启后固定三排：左边「罗马音 / 原文」上下双排，右边译文单独一排；只标注假名（汉字读音插件拿不到）",
-          "default_value": "off",
-          "entries": [
-            "关闭",
-            "开启"
-          ],
-          "entry_values": [
-            "off",
-            "on"
-          ]
-        },
-        {
-          "type": "seekbar",
-          "key": "typography.translationGap",
-          "title": "译文间距（% 字号）",
-          "summary": "仅当「风味日语罗马音」开启且本句有译文时生效：译文与原文块之间的距离；0 = 贴着",
-          "default_value": 40,
-          "min": 0,
-          "max": 300
-        },
-        {
-          "type": "edittext",
-          "key": "typography.translationGap",
-          "title": "译文间距（% 字号，手动输入数值）",
-          "summary": "仅当「风味日语罗马音」开启且本句有译文时生效：译文与原文块之间的距离；0 = 贴着",
-          "default_value": "40"
-        },
-        {
-          "type": "button",
-          "title": "把当前偏移记到这首歌",
-          "summary": "以后再由这首歌切回来会自动套用这个偏移；本曲有记录时以记录为准，不再叠加全局偏移",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.rememberSongOffset"
-        },
-        {
-          "type": "button",
-          "title": "清除全部专属偏移",
-          "summary": "删掉所有歌曲记住的偏移（不影响全局「歌词偏移」）",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearAllSongOffsets"
-        },
-        {
-          "type": "button",
-          "title": "清除这首歌的专属偏移",
-          "summary": "删掉当前这首歌记住的偏移，回到跟随全局设置",
-          "arrow_type": "none",
-          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearSongOffset"
-        }
-      ]
-    },
-    {
-      "title": "背景",
+      "title": "背景与颜色",
       "config": "appearance.json",
       "preferences": [
         {
@@ -784,7 +448,7 @@
       ]
     },
     {
-      "title": "可视化（频谱）",
+      "title": "可视化与频谱",
       "config": "viz.json",
       "preferences": [
         {
@@ -949,7 +613,343 @@
       ]
     },
     {
-      "title": "副屏（外接显示器）",
+      "title": "歌词来源",
+      "config": "general.json",
+      "preferences": [
+        {
+          "type": "list",
+          "key": "general.lyricSource",
+          "title": "歌词来源优先级",
+          "summary": "先读内嵌标签还是先读同目录 .lrc；内嵌歌词不准时切成「同名 .lrc 优先」",
+          "default_value": "auto",
+          "entries": [
+            "自动（内嵌优先）",
+            "同名 .lrc 优先",
+            "只用内嵌"
+          ],
+          "entry_values": [
+            "auto",
+            "sidecar-first",
+            "embedded-only"
+          ]
+        },
+        {
+          "type": "button",
+          "title": "给当前歌曲选择歌词文件",
+          "summary": "优先级最高，压过内嵌标签与同名 .lrc；内嵌歌词时间轴写错时用这个补救",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.chooseLyricFile"
+        },
+        {
+          "type": "button",
+          "title": "清除本曲手动歌词",
+          "summary": "删掉这首歌的手动歌词文件记录，回到内嵌 / 同名 .lrc",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearLyricFile"
+        }
+      ]
+    },
+    {
+      "title": "字幕与时间",
+      "config": "typography.json",
+      "preferences": [
+        {
+          "type": "switch",
+          "key": "typography.wordScanning",
+          "title": "逐字扫描",
+          "summary": "已唱到的字用亮色。内嵌歌词没有字级时间时按字数均分估算",
+          "default_value": true
+        },
+        {
+          "type": "switch",
+          "key": "typography.adaptiveWordTiming",
+          "title": "逐字节奏自适应",
+          "summary": "按节奏自动校准逐字推进；开启时「歌词偏移」不生效，单曲专属偏移仍可用",
+          "default_value": true
+        },
+        {
+          "type": "seekbar",
+          "key": "typography.lyricOffsetMs",
+          "title": "歌词偏移（毫秒）",
+          "default_value": 0,
+          "min": -5000,
+          "max": 5000,
+          "summary": "整体提前/延后；「逐字节奏自适应」开启时不生效。单曲可用「把当前偏移记到这首歌」覆盖"
+        },
+        {
+          "type": "edittext",
+          "key": "typography.lyricOffsetMs",
+          "title": "歌词偏移（毫秒）：手动输入数值",
+          "summary": "整体提前/延后；单曲专属偏移优先于它",
+          "default_value": "0"
+        },
+        {
+          "type": "list",
+          "key": "typography.romaji",
+          "title": "风味日语罗马音",
+          "summary": "开启后固定三排：左边「罗马音 / 原文」上下双排，右边译文单独一排；只标注假名（汉字读音插件拿不到）",
+          "default_value": "off",
+          "entries": [
+            "关闭",
+            "开启"
+          ],
+          "entry_values": [
+            "off",
+            "on"
+          ]
+        },
+        {
+          "type": "seekbar",
+          "key": "typography.translationGap",
+          "title": "译文间距（% 字号）",
+          "summary": "仅当「风味日语罗马音」开启且本句有译文时生效：译文与原文块之间的距离；0 = 贴着",
+          "default_value": 40,
+          "min": 0,
+          "max": 300
+        },
+        {
+          "type": "edittext",
+          "key": "typography.translationGap",
+          "title": "译文间距（% 字号，手动输入数值）",
+          "summary": "仅当「风味日语罗马音」开启且本句有译文时生效：译文与原文块之间的距离；0 = 贴着",
+          "default_value": "40"
+        },
+        {
+          "type": "button",
+          "title": "把当前偏移记到这首歌",
+          "summary": "以后再由这首歌切回来会自动套用这个偏移；本曲有记录时以记录为准，不再叠加全局偏移",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.rememberSongOffset"
+        },
+        {
+          "type": "button",
+          "title": "清除全部专属偏移",
+          "summary": "删掉所有歌曲记住的偏移（不影响全局「歌词偏移」）",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearAllSongOffsets"
+        },
+        {
+          "type": "button",
+          "title": "清除这首歌的专属偏移",
+          "summary": "删掉当前这首歌记住的偏移，回到跟随全局设置",
+          "arrow_type": "none",
+          "on_click": "io.github.hiki.spwtaskbarlyricsenhanced.actions.PluginActions.clearSongOffset"
+        }
+      ]
+    },
+    {
+      "title": "动画与性能",
+      "config": "display.json",
+      "preferences": [
+        {
+          "type": "list",
+          "key": "display.frameRate",
+          "title": "动画帧率",
+          "summary": "换句滚动、逐字扫描、频谱动画的帧率上限；「低性能模式」会把上限压到 30fps",
+          "default_value": "auto",
+          "entries": [
+            "自动（跟随屏幕）",
+            "30 fps",
+            "60 fps",
+            "120 fps"
+          ],
+          "entry_values": [
+            "auto",
+            "30",
+            "60",
+            "120"
+          ]
+        },
+        {
+          "type": "switch",
+          "key": "display.lowPerformance",
+          "title": "低性能模式",
+          "summary": "一键降低动效开销：帧率封顶 30fps、背景收缩与封面取色不做平滑、封面换图不淡化、省略号光晕与频谱辉光不画；文字与排版不变",
+          "default_value": false
+        }
+      ]
+    },
+    {
+      "title": "点击与手势",
+      "config": "general.json",
+      "preferences": [
+        {
+          "type": "switch",
+          "key": "general.clickEnabled",
+          "title": "启用点击切换",
+          "summary": "关闭后封面 / 频谱的点击动作不再执行，为歌词单独配置的动作也停用；手势模式下的「点歌词暂停 / 继续」仍保留",
+          "default_value": true
+        },
+        {
+          "type": "switch",
+          "key": "general.gestureEnabled",
+          "title": "启用手势切换",
+          "summary": "在歌词区域按住左键左右拖动：向右滑上一首、向左滑下一首（方向可改），带推屏动画；开启后短按歌词默认为暂停 / 继续（不受点击开关影响）",
+          "default_value": false
+        },
+        {
+          "type": "seekbar",
+          "key": "general.gestureThreshold",
+          "title": "手势触发距离",
+          "summary": "水平拖动超过这个像素才认成左右滑手势；垂直手势自动使用约 45% 的距离",
+          "default_value": 60,
+          "min": 20,
+          "max": 200
+        },
+        {
+          "type": "list",
+          "key": "general.swipeRight",
+          "title": "向右滑",
+          "summary": "向右拖动执行什么操作（默认上一首）",
+          "default_value": "previous",
+          "entries": [
+            "不响应",
+            "下一首",
+            "上一首",
+            "暂停 / 继续"
+          ],
+          "entry_values": [
+            "none",
+            "next",
+            "previous",
+            "play-pause"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.swipeLeft",
+          "title": "向左滑",
+          "summary": "向左拖动执行什么操作（默认下一首）",
+          "default_value": "next",
+          "entries": [
+            "不响应",
+            "下一首",
+            "上一首",
+            "暂停 / 继续"
+          ],
+          "entry_values": [
+            "none",
+            "next",
+            "previous",
+            "play-pause"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.swipeUp",
+          "title": "向上滑",
+          "summary": "向上拖动执行什么操作（默认下一首；垂直拖动固定用上推动画）",
+          "default_value": "next",
+          "entries": [
+            "不响应",
+            "下一首",
+            "上一首",
+            "暂停 / 继续"
+          ],
+          "entry_values": [
+            "none",
+            "next",
+            "previous",
+            "play-pause"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.swipeDown",
+          "title": "向下滑",
+          "summary": "向下拖动执行什么操作（默认上一首；垂直拖动固定用上推动画）",
+          "default_value": "previous",
+          "entries": [
+            "不响应",
+            "下一首",
+            "上一首",
+            "暂停 / 继续"
+          ],
+          "entry_values": [
+            "none",
+            "next",
+            "previous",
+            "play-pause"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.swipeAnimation",
+          "title": "切歌动画样式",
+          "summary": "左右滑动切歌时的过渡动画：推屏 / 淡入淡出 / 缩放；上下滑动固定使用上推动画",
+          "default_value": "slide",
+          "entries": [
+            "推屏",
+            "淡入淡出",
+            "缩放"
+          ],
+          "entry_values": [
+            "slide",
+            "fade",
+            "zoom"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.clickCover",
+          "title": "点击封面",
+          "summary": "点一下专辑封面执行什么操作；不响应时窗口保持点击穿透",
+          "default_value": "none",
+          "entries": [
+            "不响应",
+            "暂停 / 继续",
+            "上一首",
+            "下一首"
+          ],
+          "entry_values": [
+            "none",
+            "play-pause",
+            "previous",
+            "next"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.clickText",
+          "title": "点击歌词区域",
+          "summary": "点一下歌词文字执行什么操作",
+          "default_value": "none",
+          "entries": [
+            "不响应",
+            "暂停 / 继续",
+            "上一首",
+            "下一首"
+          ],
+          "entry_values": [
+            "none",
+            "play-pause",
+            "previous",
+            "next"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "general.clickViz",
+          "title": "点击音频区域",
+          "summary": "点一下频谱条执行什么操作（频谱未显示时这段区域按歌词处理）",
+          "default_value": "none",
+          "entries": [
+            "不响应",
+            "暂停 / 继续",
+            "上一首",
+            "下一首"
+          ],
+          "entry_values": [
+            "none",
+            "play-pause",
+            "previous",
+            "next"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "副屏任务栏",
       "config": "secondary.json",
       "preferences": [
         {

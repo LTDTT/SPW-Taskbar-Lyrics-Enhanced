@@ -23,8 +23,9 @@ Salt Player's lyrics on your Windows taskbar: word-by-word highlighting, a live 
 [*] Falls back to a simulated rhythm when capture is unavailable
 [/list]
 
-[b]Look and font[/b]
+[b]Look, font and switch animation[/b]
 [list]
+[*] Left/right swipe can use push, crossfade or zoom, each with matching feedback
 [*] Built-in MiSans VF (variable font) is the default, tuned for it; system fonts can still be used
 [*] Colors are derived from the album cover (Monet-style), with smooth transitions between tracks
 [*] The background pill follows the line length; corner radius, border and opacity are adjustable
@@ -33,7 +34,8 @@ Salt Player's lyrics on your Windows taskbar: word-by-word highlighting, a live 
 [b]Clicks and gestures[/b]
 [list]
 [*] Click the cover / lyrics / visualizer to pause, go back or skip
-[*] Swipe left or right on the lyrics to change track (right = previous, left = next), with a push animation
+[*] Swipe left or right on the lyrics to change track (right = previous, left = next)
+[*] Swipe up for next and down for previous (vertical swipes always use the vertical push animation)
 [*] A tap on the lyrics pauses / resumes by default; empty areas never block taskbar clicks
 [/list]
 
@@ -76,11 +78,14 @@ No. There are no network requests; lyrics, covers and spectrum are processed loc
 
 [hr][/hr]
 
-[b]Recent changes (1.14.2)[/b]
+[b]Recent changes (1.20.0)[/b]
 [list]
-[*] Fixed taps on the taskbar area pausing or skipping tracks while a fullscreen game or video is open
-[*] Idle click polling reduced to 20 ms and fullscreen detection cached for 250 ms, lowering background cost
-[*] Since 1.14.1: fixed gesture push overlapping the normal song-switch animation; built-in MiSans VF default font
+[*] New vertical swipe gestures: swipe up for next, swipe down for previous, with the vertical push animation and a lower trigger distance
+[*] New track-switch animations: push / crossfade / zoom, each with matching feedback
+[*] Theme presets with import/export: save and share layout, font, background, cover and spectrum settings
+[*] Host API upgraded to dev25, supporting Salt Player 1.20.x
+[*] Fixed fullscreen misfires, push-animation stutter/loss, pause rollback, line-change remnants
+[*] The push animation now paints its frozen content once, saving CPU per transition
 [/list]
 
 [hr][/hr]

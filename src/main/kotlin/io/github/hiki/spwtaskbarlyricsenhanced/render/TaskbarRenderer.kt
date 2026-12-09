@@ -85,6 +85,9 @@ private class TaskbarPane(
 
     /** 上一次推屏结束后画布上停留的歌曲 key：连续快速切歌时作为下一次推屏的起点。 */
     private var nextPushOldKey: String? = null
+
+    /** 推屏期间冻结内容画好的离屏图：只画一次，动画各帧复用。 */
+    private var pushFrozenImage: java.awt.image.BufferedImage? = null
     private var pushOldImage: BufferedImage? = null
     private var pushScratch: BufferedImage? = null
     private var pushTemp: BufferedImage? = null
@@ -429,6 +432,7 @@ private class TaskbarPane(
                     pendingPushDir = 0
                     pendingPushStyle = null
                     pushNewFrame = null
+                    pushFrozenImage = null
                     startClickWatcher(created, painter, gen)
                     image = null
                     // 新窗口从「完全隐藏」起步：内容一出现，第一帧就从 0 开始用同一条
@@ -598,12 +602,15 @@ private class TaskbarPane(
                         activePushStyle = pendingPushStyle
                             ?: horizontalSwipeStyle(current.swipeAnimation)
                         pendingPushStyle = null
+                        // 冻结图在"真正拿到新歌帧"时再画（fresh 手势此刻 frame 可能还是旧歌）
+                        pushFrozenImage = null
                         snapshotForPush(canvas)
                         if (restart) {
                             // 排队重推（上一次推屏刚结束）：跳过甩动，直接接上推屏，
                             // 连续快速切歌才能跟得上 600ms 左右的节奏
                             pushPhase = PushPhase.PUSH
                             pushNewFrame = frame
+                            preparePushFrozen(canvas, frame, current, dpiScale, painter)
                             transition = null
                             painter.clearSongChangeAnimations()
                         } else {
@@ -616,6 +623,7 @@ private class TaskbarPane(
                         pushNewFrame = null
                         pendingPushOldKey = null
                         pendingPushStyle = null
+                        pushFrozenImage = null
                     }
                     if (pushPhase == PushPhase.NUDGE) {
                         val oldKey = pushOldSongKey
@@ -629,6 +637,7 @@ private class TaskbarPane(
                                 pushStartedNanos = nowNanos
                                 // 冻结新歌内容：推屏期间不再更新歌词，避免动画中途换句抽搐
                                 pushNewFrame = frame
+                                preparePushFrozen(canvas, frame, current, dpiScale, painter)
                                 transition = null
                                 // 推屏自己做换歌过渡：清掉封面对比淡化、取色过渡、
                                 // 背景收缩平滑，否则两套"换歌"动画会叠在一起
@@ -646,6 +655,7 @@ private class TaskbarPane(
                             pushNewFrame = null
                             pendingPushOldKey = null
                             pendingPushStyle = null
+                            pushFrozenImage = null
                         }
                     }
 
@@ -1320,6 +1330,20 @@ private class TaskbarPane(
         }
     }
 
+    /** 把推屏的新歌内容画到离屏图上（推屏期间各帧复用，不再逐帧排版/贴图）。 */
+    private fun preparePushFrozen(
+        canvas: BufferedImage,
+        frame: io.github.hiki.spwtaskbarlyricsenhanced.render.LyricsFrame,
+        s: RenderSettings,
+        dpiScale: Double,
+        painter: LyricsPainter
+    ) {
+        val frozen = reuseImage(canvas, pushScratch)
+        pushScratch = frozen
+        painter.paint(frozen, frame, s, dpiScale, null, 0.0)
+        pushFrozenImage = frozen
+    }
+
     /** 垂直手势触发距离：水平阈值的 ~45%，夹在 16..48px（窗口只有几十像素高）。 */
     private fun verticalThresholdFor(horizontal: Int): Int =
         (horizontal * 0.45).roundToInt().coerceIn(16, 48)
@@ -1478,9 +1502,13 @@ private class TaskbarPane(
         } else {
             1.0 - Math.pow(-2.0 * progress + 2.0, 3.0) / 2.0
         }
-        val scratch = reuseImage(canvas, pushScratch)
-        pushScratch = scratch
-        painter.paint(scratch, frozen, s, dpiScale, null, 0.0)
+        val scratch = pushFrozenImage ?: run {
+            val created = reuseImage(canvas, pushScratch)
+            pushScratch = created
+            painter.paint(created, frozen, s, dpiScale, null, 0.0)
+            pushFrozenImage = created
+            created
+        }
         clearFrame(canvas)
         val g = canvas.createGraphics()
         try {
@@ -1549,6 +1577,7 @@ private class TaskbarPane(
             pushOldImage = null
             pushTemp = null
             pushNewFrame = null
+            pushFrozenImage = null
         }
         return progress >= 1.0
     }
