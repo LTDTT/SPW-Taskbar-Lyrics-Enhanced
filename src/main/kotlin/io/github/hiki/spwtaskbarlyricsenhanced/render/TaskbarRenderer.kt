@@ -457,6 +457,9 @@ private class TaskbarPane(
                 // 换句过渡结束后的第一帧必须整帧重画：最后一帧转场画布里还留着
                 // 离场行的一小截，如果这一帧被静止帧跳过，残留会一直挂到下次重绘。
                 var forceFullNext = false
+                // 上一帧真正画过的封面对象：封面是异步解码的，到位那一帧 key 不变
+                // （歌词没换句），若走脏区重绘会漏画封面——必须靠它触发整帧重绘。
+                var lastPaintedCover: java.awt.image.BufferedImage? = null
                 // 上一帧是否用 DWM vblank 做节拍：是的话这一帧开始先等下一拍再取时间/绘制
                 var vblankPaced = false
 
@@ -660,6 +663,7 @@ private class TaskbarPane(
                                         canvasFull && !settingsChanged && active == null &&
                                         pushPhase == PushPhase.IDLE && fadeDy == 0.0 &&
                                         update.key == lastPushedKey && frame != null &&
+                                        frame.cover === lastPaintedCover &&
                                         !painter.hasPendingAnimation() &&
                                         !painter.hasPendingForegroundTween()
                                     ) {
@@ -685,6 +689,7 @@ private class TaskbarPane(
                                 }
                             }
                             if (pushPhase == PushPhase.NUDGE) canvasFull = true
+                            lastPaintedCover = frame.cover
                             // 过渡进行中：下一帧继续整帧画；过渡刚结束：再整帧画一次
                             forceFullNext = active != null
                         } else {
@@ -1277,9 +1282,11 @@ private class TaskbarPane(
             painter.lastTextRect()?.let {
                 // 竖向直接用整列画布高度：字形上缘、阴影模糊、长音强调的抬升/放大
                 // 都可能超出歌词框；只按框裁剪会在顶部切掉一小条、并留下残影。
+                // 有封面时左边少留（避免和封面相交导致每帧重画封面）；
+                // 没封面时留够余量，覆盖长音强调放大后可能超出行首的字形。
+                val leftPad = if (painter.lastCoverRect() != null) 4 else padX
                 rects += HitRect(
-                    // 左边少留一点，避免和封面区域相交（否则每帧都要重画封面）
-                    it.left - 4, 0, it.right + padX, canvas.height
+                    it.left - leftPad, 0, it.right + padX, canvas.height
                 )
             }
         }

@@ -60,6 +60,7 @@ object PluginRuntime {
     private var snapWorkerRunning: Boolean = false
 
     fun attach(settings: PluginSettings, pluginVersion: String) {
+        resetIdlePolling()
         this.settings = settings
         this.pluginVersion = pluginVersion
     }
@@ -329,6 +330,11 @@ object PluginRuntime {
 
     fun setIdlePolling(idle: Boolean) {
         idlePolling = idle
+    }
+
+    /** 插件重新启用时复位：别把上一次停用前的"空闲"状态带进新会话。 */
+    fun resetIdlePolling() {
+        idlePolling = false
     }
 
     private const val CACHE_TTL_MS = 250L
