@@ -86,9 +86,8 @@ private class TaskbarPane(
     /** 上一次推屏结束后画布上停留的歌曲 key：连续快速切歌时作为下一次推屏的起点。 */
     private var nextPushOldKey: String? = null
 
-    private var pushOldImage: BufferedImage? = null
-    private var pushScratch: BufferedImage? = null
-    private var pushTemp: BufferedImage? = null
+    /** 推屏绘制组件（快照/甩动/合成），与状态机解耦。 */
+    private val pushRenderer = PushRenderer()
 
     @Volatile
     private var running = false
@@ -430,6 +429,7 @@ private class TaskbarPane(
                     pendingPushDir = 0
                     pendingPushStyle = null
                     pushNewFrame = null
+                    pushRenderer.reset()
                             startClickWatcher(created, painter, gen)
                     image = null
                     // 新窗口从「完全隐藏」起步：内容一出现，第一帧就从 0 开始用同一条
@@ -601,7 +601,7 @@ private class TaskbarPane(
                         activePushStyle = pendingPushStyle
                             ?: PushPolicy.horizontalStyle(current.swipeAnimation)
                         pendingPushStyle = null
-                        snapshotForPush(canvas)
+                        pushRenderer.snapshot(canvas)
                         if (restart) {
                             // 排队重推（上一次推屏刚结束）：跳过甩动，直接接上推屏，
                             // 连续快速切歌才能跟得上 600ms 左右的节奏
@@ -634,12 +634,12 @@ private class TaskbarPane(
                                 pushNewFrame = frame
                                 transition = null
                                 painter.clearSongChangeAnimations()
-                                pushTemp = null
+                                pushRenderer.release()
                             }
 
                             PushPolicy.NudgeStep.ABORT -> {
                                 pushPhase = PushPhase.IDLE
-                                pushTemp = null
+                                pushRenderer.release()
                                 pushNewFrame = null
                                 pendingPushOldKey = null
                                 pendingPushStyle = null
@@ -690,13 +690,15 @@ private class TaskbarPane(
                             lastContent = paintFrame
                             if (pushPhase == PushPhase.PUSH) {
                                 val frozenKey = pushNewFrame?.coverKey
-                                val pushDone = paintPushFrame(
-                                    canvas, paintFrame, current, dpiScale, nowNanos, painter
+                                val pushDone = pushRenderer.paint(
+                                    canvas, pushNewFrame ?: paintFrame,
+                                    current, dpiScale, nowNanos, painter,
+                                    activePushStyle, pushDir, pushStartedNanos
                                 )
                                 canvasFull = true
                                 if (pushDone) {
                                     pushPhase = PushPhase.IDLE
-                                    // 画布上现在停的是冻结的新歌；下一次排队推屏从这里出发
+                                    pushNewFrame = null
                                     nextPushOldKey = frozenKey
                                 }
                             } else {
@@ -710,9 +712,9 @@ private class TaskbarPane(
                                             canvas, paintFrame, current, dpiScale, active, fadeDy
                                         )
                                     } else {
-                                        paintSnapshot(canvas)
+                                        pushRenderer.paintSnapshot(canvas)
                                     }
-                                    applySwipeFeedback(canvas, current, nowNanos)
+                                    pushRenderer.feedback(canvas, activePushStyle, pushDir, pushStartedNanos, nowNanos)
                                 } else {
                                     val dirty = if (
                                         !forceFullNext &&
@@ -751,8 +753,8 @@ private class TaskbarPane(
                         } else if (pushPhase == PushPhase.NUDGE) {
                             // 换曲瞬间短暂没有新帧：继续显示旧歌快照 + 甩动，
                             // 不要把动画收掉（否则就只剩普通换句动画了）
-                            paintSnapshot(canvas)
-                            applySwipeFeedback(canvas, current, nowNanos)
+                            pushRenderer.paintSnapshot(canvas)
+                            pushRenderer.feedback(canvas, activePushStyle, pushDir, pushStartedNanos, nowNanos)
                             canvasFull = true
                         } else {
                             // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
@@ -1301,19 +1303,6 @@ private class TaskbarPane(
             BufferedImage(reference.width, reference.height, BufferedImage.TYPE_INT_ARGB_PRE)
         }
 
-    /** 手势触发瞬间把当前屏幕内容留一张快照，作为推屏的「旧页面」。 */
-    private fun snapshotForPush(canvas: BufferedImage) {
-        val snapshot = reuseImage(canvas, pushOldImage)
-        pushOldImage = snapshot
-        val g = snapshot.createGraphics()
-        try {
-            g.composite = AlphaComposite.Src
-            g.drawImage(canvas, 0, 0, null)
-        } finally {
-            g.dispose()
-        }
-    }
-
     /** 垂直手势触发距离：水平阈值的 ~45%，夹在 16..48px（窗口只有几十像素高）。 */
     private fun verticalThresholdFor(horizontal: Int): Int =
         (horizontal * 0.45).roundToInt().coerceIn(16, 48)
@@ -1340,21 +1329,14 @@ private class TaskbarPane(
         val textDynamic = s.wordScanning || s.romajiMode != RomajiMode.OFF
         if (textDynamic) {
             painter.lastTextRect()?.let {
-                // 竖向直接用整列画布高度：字形上缘、阴影模糊、长音强调的抬升/放大
-                // 都可能超出歌词框；只按框裁剪会在顶部切掉一小条、并留下残影。
-                // 有封面时左边少留（避免和封面相交导致每帧重画封面）；
-                // 没封面时留够余量，覆盖长音强调放大后可能超出行首的字形。
+                // 竖向用整列画布高度：字形上缘、阴影、强调抬升都可能超出歌词框
                 val leftPad = if (painter.lastCoverRect() != null) 4 else padX
-                rects += HitRect(
-                    it.left - leftPad, 0, it.right + padX, canvas.height
-                )
+                rects += HitRect(it.left - leftPad, 0, it.right + padX, canvas.height)
             }
         }
         if (s.vizEnabled) {
             painter.lastVizRect()?.let {
-                rects += HitRect(
-                    it.left - 6, 0, it.right + 6, canvas.height
-                )
+                rects += HitRect(it.left - 6, 0, it.right + 6, canvas.height)
             }
         }
         if (rects.isEmpty()) return null
@@ -1368,191 +1350,6 @@ private class TaskbarPane(
         )
     }
 
-    /** 把捏好的旧画面快照画回画布（甩动阶段保持旧歌，不提前露新歌）。 */
-    private fun paintSnapshot(canvas: BufferedImage) {
-        clearFrame(canvas)
-        val old = pushOldImage ?: return
-        if (old.width != canvas.width || old.height != canvas.height) return
-        val g = canvas.createGraphics()
-        try {
-            g.composite = AlphaComposite.Src
-            g.drawImage(old, 0, 0, null)
-        } finally {
-            g.dispose()
-        }
-    }
-
-    /**
-     * 甩动反馈：给「手势已收到」的即时反馈。
-     *
-     * 不同切歌动画用不同反馈：推屏水平轻移，上推垂直轻移，缩放用极轻的缩放脉冲，
-     * 淡入淡出不做位移（否则会和"内容没动"的预期打架，显得割裂）。
-     */
-    private fun applySwipeFeedback(
-        canvas: BufferedImage,
-        s: RenderSettings,
-        nowNanos: Long
-    ) {
-        val t = ((nowNanos - pushStartedNanos) / 1_000_000.0).coerceIn(0.0, NUDGE_MS)
-        val k = kotlin.math.sin(Math.PI * t / NUDGE_MS)
-        if (k <= 0.0) return
-        val amp = when (activePushStyle) {
-            SwipeAnimation.SLIDE -> canvas.width * 0.05
-            SwipeAnimation.SLIDE_UP -> canvas.height * 0.06
-            else -> 0.0
-        }
-        val (dx, dy) = swipeFeedbackOffset(activePushStyle, pushDir, amp, k)
-        applyNudgeTransform(canvas, dx, dy, swipeFeedbackScale(activePushStyle, k))
-    }
-
-    /** 把画布内容按 (dx,dy) 平移 + 绕中心缩放；用于甩动反馈。 */
-    private fun applyNudgeTransform(
-        canvas: BufferedImage,
-        dx: Double,
-        dy: Double,
-        scale: Double
-    ) {
-        if (kotlin.math.abs(dx) < 0.5 && kotlin.math.abs(dy) < 0.5 && scale == 1.0) return
-        val temp = reuseImage(canvas, pushTemp)
-        pushTemp = temp
-        val copy = temp.createGraphics()
-        try {
-            copy.composite = AlphaComposite.Src
-            copy.drawImage(canvas, 0, 0, null)
-        } finally {
-            copy.dispose()
-        }
-        clearFrame(canvas)
-        val g = canvas.createGraphics()
-        try {
-            g.composite = AlphaComposite.SrcOver
-            g.setRenderingHint(
-                java.awt.RenderingHints.KEY_INTERPOLATION,
-                java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR
-            )
-            val w = canvas.width.toDouble()
-            val h = canvas.height.toDouble()
-            val at = java.awt.geom.AffineTransform()
-            if (scale != 1.0) {
-                at.translate(w / 2.0, h / 2.0)
-                at.scale(scale, scale)
-                at.translate(-w / 2.0, -h / 2.0)
-            }
-            at.translate(dx, dy)
-            g.drawImage(temp, at, null)
-        } finally {
-            g.dispose()
-        }
-    }
-
-    /**
-     * 推屏的一帧：旧内容滑出、新内容从反方向滑入。
-     *
-     * 新内容画在离屏图上，再和旧快照按水平偏移合成——直接改画布像素做不到
-     * 「两块内容同时移动」。返回 true 表示动画已结束。
-     */
-    private fun paintPushFrame(
-        canvas: BufferedImage,
-        frame: io.github.hiki.spwtaskbarlyricsenhanced.render.LyricsFrame,
-        s: RenderSettings,
-        dpiScale: Double,
-        nowNanos: Long,
-        painter: LyricsPainter
-    ): Boolean {
-        // 优先用推屏开始时冻结的新歌帧：动画期间内容不再变化
-        val frozen = pushNewFrame ?: frame
-        // vblank 对齐由外层帧循环统一负责（见 useVblank），这里直接用本帧时刻。
-        val alignedNow = nowNanos
-        val progress = PushPolicy.progress(alignedNow, pushStartedNanos, PUSH_DURATION_MS)
-        // ease-in-out cubic：起步与收尾都慢，中段快，比纯缓出更「顺」
-        val ease = if (progress < 0.5) {
-            4.0 * progress * progress * progress
-        } else {
-            1.0 - Math.pow(-2.0 * progress + 2.0, 3.0) / 2.0
-        }
-        val scratch = reuseImage(canvas, pushScratch)
-        pushScratch = scratch
-        painter.paint(scratch, frozen, s, dpiScale, null, 0.0)
-        clearFrame(canvas)
-        val g = canvas.createGraphics()
-        try {
-            g.composite = AlphaComposite.SrcOver
-            g.setRenderingHint(
-                java.awt.RenderingHints.KEY_INTERPOLATION,
-                java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR
-            )
-            val w = canvas.width.toDouble()
-            val h = canvas.height.toDouble()
-            val old = pushOldImage
-            val cx = w / 2.0
-            val cy = h / 2.0
-
-            fun drawLayer(
-                image: java.awt.image.BufferedImage,
-                alpha: Float,
-                scale: Double,
-                dx: Double,
-                dy: Double
-            ) {
-                if (alpha <= 0.002f) return
-                val at = java.awt.geom.AffineTransform()
-                if (scale != 1.0) {
-                    at.translate(cx, cy)
-                    at.scale(scale, scale)
-                    at.translate(-cx, -cy)
-                }
-                at.translate(dx, dy)
-                val previous = g.composite
-                g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha)
-                g.drawImage(image, at, null)
-                g.composite = previous
-            }
-
-            val (oldOffset, newOffset) =
-                swipeLayerOffsets(activePushStyle, pushDir, ease, w, h)
-            when (activePushStyle) {
-                SwipeAnimation.SLIDE, SwipeAnimation.SLIDE_UP -> {
-                    if (old != null && old.width == canvas.width) {
-                        drawLayer(old, 1f, 1.0, oldOffset.first, oldOffset.second)
-                    }
-                    drawLayer(scratch, 1f, 1.0, newOffset.first, newOffset.second)
-                }
-
-                SwipeAnimation.FADE -> {
-                    if (old != null && old.width == canvas.width) {
-                        drawLayer(old, (1.0 - ease).toFloat(), 1.0, 0.0, 0.0)
-                    }
-                    drawLayer(scratch, ease.toFloat(), 1.0, 0.0, 0.0)
-                }
-
-                SwipeAnimation.ZOOM -> {
-                    // 缩放幅度做大（0.80 → 1.0，旧层放大到 1.15 淡出），
-                    // 与"纯淡入淡出"在开背景收缩时也能明显区分
-                    if (old != null && old.width == canvas.width) {
-                        drawLayer(old, (1.0 - ease).toFloat(), 1.0 + 0.15 * ease, 0.0, 0.0)
-                    }
-                    drawLayer(scratch, ease.toFloat(), 0.80 + 0.20 * ease, 0.0, 0.0)
-                }
-            }
-        } finally {
-            g.dispose()
-        }
-        if (progress >= 1.0) {
-            pushOldImage = null
-            pushTemp = null
-            pushNewFrame = null
-        }
-        return progress >= 1.0
-    }
-
-    /**
-     * 点击监听线程。
-     *
-     * 分层窗口的鼠标命中测试在不同 Windows 版本/合成器上表现不一致（实测收不到
-     * WM_LBUTTONUP），所以不依赖窗口消息：独立线程以 10ms 间隔轮询左键状态与光标位置，
-     * 按下与松开都落在同一命中区域、且按住不超过 1.2 秒才算一次点击。
-     * 窗口保持点击穿透，不挡任务栏。
-     */
     private fun startClickWatcher(
         win: TaskbarLayerWindow,
         painter: LyricsPainter,
