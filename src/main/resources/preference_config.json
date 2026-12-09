@@ -565,7 +565,7 @@
           "type": "seekbar",
           "key": "appearance.bgHeightPercent",
           "title": "背景高度（%）",
-          "summary": "背景胶囊高度（相对任务栏），同时决定文字上下留白与封面/频谱的可用高度",
+          "summary": "背景胶囊高度（相对任务栏）；行距不够时字号会自动缩小，避免两行重叠",
           "default_value": 100,
           "min": 40,
           "max": 150
@@ -574,7 +574,7 @@
           "type": "edittext",
           "key": "appearance.bgHeightPercent",
           "title": "背景高度（%）：手动输入数值",
-          "summary": "背景胶囊高度（相对任务栏），同时决定文字上下留白与封面/频谱的可用高度",
+          "summary": "背景胶囊高度（相对任务栏）；行距不够时字号会自动缩小，避免两行重叠",
           "default_value": "100"
         },
         {

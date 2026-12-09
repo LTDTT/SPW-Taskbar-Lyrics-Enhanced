@@ -30,6 +30,21 @@ object LyricsLayout {
     fun boxHeightPx(windowHeight: Int, layout: Double, bgHeightPercent: Int): Double =
         boxHeight(windowHeight, layout) * bgHeightPercent / 100.0
 
+    /**
+     * 字号缩放系数：保证两行行距至少是字号的 [TEXT_PITCH_RATIO] 倍。
+     *
+     * 背景高度百分比会压小行中心之间的距离；字号若不跟着缩，低值下两行会叠成一行。
+     * 但也不该无条件等比缩小（89% 这种只是轻微下调的高度不该改变字号），
+     * 所以按"实际行距 / 期望行距"取系数：只有行距真的不够时才缩字号。
+     *
+     * @param rowPitch 当前行距（两个行中心的距离，已按背景高度缩放）
+     * @param fontPx 未缩放的主行字号（物理像素）
+     */
+    fun contentScaleForPitch(rowPitch: Double, fontPx: Double): Double {
+        if (fontPx <= 0.0) return 1.0
+        return (rowPitch / (fontPx * TEXT_PITCH_RATIO)).coerceIn(0.4, 1.0)
+    }
+
     /** 有效盒顶：缩放后在原盒带里垂直居中。 */
     fun boxTopPx(windowHeight: Int, layout: Double, bgHeightPercent: Int): Double {
         val full = boxHeight(windowHeight, layout)
@@ -128,6 +143,9 @@ object LyricsLayout {
 
     /** 歌词面板的左内边距。 */
     const val PANE_LEFT_PADDING = 2.0
+
+    /** 两行行距至少是字号的多少倍（低于此值就缩字号） */
+    private const val TEXT_PITCH_RATIO = 0.9
 
     private const val HOST_VERTICAL_PADDING = 3.0
     private const val PANE_TOP_PADDING = 3.0

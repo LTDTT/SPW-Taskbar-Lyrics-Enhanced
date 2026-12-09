@@ -616,8 +616,17 @@ class LyricsPainter {
             hitRegions = HitRegions(cover = coverRect, viz = vizRect, text = textRect)
 
             val fg = resolveForeground(s, nowNanos)
-            val mainFont = font(s.fontFamily, s.fontSize * layout, s.bold)
-            val secondFont = font(s.fontFamily, s.fontSize * layout * SECOND_FONT_RATIO, s.bold)
+            // 字号按实际行距自适应：背景高度调低后行距不够才缩字号，避免两行叠成一行；
+            // 89% 这类轻微调整仍保持原字号。
+            val rowPitchForScale =
+                LyricsLayout.rowCentersScaled(h, layout, s.bgHeightPercent).let { it.second - it.first }
+            val contentScale = LyricsLayout.contentScaleForPitch(
+                rowPitchForScale, s.fontSize * layout
+            )
+            val mainFont = font(s.fontFamily, s.fontSize * layout * contentScale, s.bold)
+            val secondFont = font(
+                s.fontFamily, s.fontSize * layout * contentScale * SECOND_FONT_RATIO, s.bold
+            )
             val gamma = (s.textGammaPercent / 100.0).coerceIn(0.5, 3.0)
             val lightOnDark = luma(fg) > 128
 
@@ -635,7 +644,7 @@ class LyricsPainter {
             // 旧行底部还露着一小条，然后突然消失。
             val strictVp = LyricsLayout.viewportRectScaled(w, h, layout, s.bgHeightPercent)
             val drawVp = LyricsLayout.viewportRectForDrawing(
-                w, h, layout, s.bgHeightPercent, s.fontSize * layout
+                w, h, layout, s.bgHeightPercent, s.fontSize * layout * contentScale
             )
             val leavingRows = if (rows.any { it.leaving }) rows.filter { it.leaving } else null
             val normalRows = if (leavingRows == null) rows else rows.filter { !it.leaving }
