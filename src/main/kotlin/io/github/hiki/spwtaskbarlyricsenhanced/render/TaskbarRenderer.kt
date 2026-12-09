@@ -454,6 +454,9 @@ private class TaskbarPane(
                 var nextFrameAt = 0L
                 // 画布上是否有完整的一帧内容（脏矩形重绘的前提）
                 var canvasFull = false
+                // 换句过渡结束后的第一帧必须整帧重画：最后一帧转场画布里还留着
+                // 离场行的一小截，如果这一帧被静止帧跳过，残留会一直挂到下次重绘。
+                var forceFullNext = false
                 // 上一帧是否用 DWM vblank 做节拍：是的话这一帧开始先等下一拍再取时间/绘制
                 var vblankPaced = false
 
@@ -613,7 +616,8 @@ private class TaskbarPane(
                     // 暂停、或画面内容没变且没有任何动画时，重画一整块画布再推帧
                     // 完全是浪费（两层 235KB 拷贝 + 一次 UpdateLayeredWindow）。
                     // 只在「内容标识、整体透明度、淡出位移」都没变且不在动画中时跳过。
-                    val canSkip = !settingsChanged && !animating && !surfaceAnimating &&
+                    val canSkip = !forceFullNext && !settingsChanged && !animating &&
+                        !surfaceAnimating &&
                         !fullyHidden &&
                         update.key != null && update.key == lastPushedKey &&
                         windowAlpha == lastPushedAlpha &&
@@ -652,6 +656,7 @@ private class TaskbarPane(
                                     applyNudge(canvas, offset)
                                 } else {
                                     val dirty = if (
+                                        !forceFullNext &&
                                         canvasFull && !settingsChanged && active == null &&
                                         pushPhase == PushPhase.IDLE && fadeDy == 0.0 &&
                                         update.key == lastPushedKey && frame != null &&
@@ -680,6 +685,8 @@ private class TaskbarPane(
                                 }
                             }
                             if (pushPhase == PushPhase.NUDGE) canvasFull = true
+                            // 过渡进行中：下一帧继续整帧画；过渡刚结束：再整帧画一次
+                            forceFullNext = active != null
                         } else {
                             // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
                             val tail = lastContent

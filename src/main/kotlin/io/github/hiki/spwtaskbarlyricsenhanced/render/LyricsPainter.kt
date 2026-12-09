@@ -757,7 +757,8 @@ class LyricsPainter {
             val prevSecond = prev.secondText?.takeIf { it.isNotBlank() }
             val pitch = rowSecond - mainRestY
             if (transition.mode == TransitionMode.TRANSLATION_PAIR) {
-                val dyOut = -2.0 * pitch * st.move
+                // 多走 0.55em，保证过渡结束时旧组完全离开视口（含阴影）
+                val dyOut = -(2.0 * pitch + mainFont.size * 0.55) * st.move
                 val dyIn = 2.0 * pitch * (1.0 - st.move)
                 if (prev.mainText.isNotBlank()) {
                     val geo = rowGeo(g, prev.mainText, mainFont, textLeft, textRight, s.textAlign, mainRestY)
@@ -786,9 +787,12 @@ class LyricsPainter {
                 val opacity = LINE_ELEMENT_OPACITY +
                     (LEAVING_END_OPACITY - LINE_ELEMENT_OPACITY) * st.fadeOut
                 val scale = 1.0 + (LEAVING_END_SCALE - 1.0) * st.move
+                // 多走 0.55em：滚动结束那一帧旧行的字形/阴影必须完全越过视口上缘，
+                // 否则会在顶部留一小条，然后随过渡结束突然消失。
+                val extraLift = mainFont.size * 0.55 * st.move
                 rows += mainRow(
                     g, prev, s, layout, mainFont, geo, opacity,
-                    transform(scale, originX, mainRestY, -pitch * st.move),
+                    transform(scale, originX, mainRestY, -pitch * st.move - extraLift),
                     opacity / LINE_ELEMENT_OPACITY,
                     leavingFraction(s, prev), leaving = true
                 )
