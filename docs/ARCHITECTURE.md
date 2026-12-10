@@ -65,6 +65,7 @@ PUSH ──(进度到 1.0)──► IDLE（记录 nextPushOldKey，供排队推�
 | 推屏开始/结束时机 | `PushPolicy`（补时序测试） |
 | 动画样式与合成 | `PushRenderer`（保持快照生命周期：`releaseTemp` vs `release`） |
 | 窗口生命周期/几何/任务栏认领 | `WindowHost`（`scan`/`reopen`/`relayout`/`dismiss`，方案见 [refactor/windowhost.md](refactor/windowhost.md)） |
+| 帧循环/动画时间线 | `FrameLoop`（`TaskbarRenderer.kt` 只剩门面 + `HiResTimer`） |
 | 歌词排版/掩膜/强调 | `LyricsPainter` + `RendererInvariantTest` |
 | 配置项 | `preference_config.json` + `PluginSettings.defaultSettingValues()`（两者必须一致，设置数量测试会校验） |
 
