@@ -2248,7 +2248,13 @@ class LyricsPainter {
             frame.secondText?.let { append(it) }
             frame.romajiText?.let { append(it) }
         }
-        return if (EmbeddedFont.canDisplay(sample)) s.fontFamily else Font.SANS_SERIF
+        return if (EmbeddedFont.canDisplay(sample)) {
+            s.fontFamily
+        } else {
+            // 显式找能显示该脚本的物理字体（逻辑字体 SansSerif 在部分系统不会回退，
+            // 会画成小方框）
+            EmbeddedFont.fallbackFamilyFor(sample) ?: Font.SANS_SERIF
+        }
     }
 
     private fun resolveForeground(s: RenderSettings, nowNanos: Long): Int =

@@ -73,6 +73,47 @@ object EmbeddedFont {
         return f.canDisplayUpTo(text) == -1
     }
 
+    /** 能显示指定文本的系统字体（找不到返回 null）。结果按脚本缓存，避免每帧扫描字体列表。 */
+    private val fallbackCache = HashMap<String, String?>()
+
+    fun fallbackFamilyFor(text: String): String? {
+        if (text.isEmpty()) return null
+        val key = scriptKey(text)
+        synchronized(fallbackCache) {
+            if (fallbackCache.containsKey(key)) return fallbackCache[key]
+        }
+        // 先试常见多文种字体，再扫描系统字体列表
+        val candidates = listOf(
+            "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR",
+            "Microsoft YaHei", "Segoe UI", "Arial"
+        )
+        var found: String? = null
+        for (name in candidates) {
+            val f = runCatching { javax.swing.UIManager.getFont("Label.font") }.getOrNull()
+            val test = runCatching { java.awt.Font(name, java.awt.Font.PLAIN, 16) }.getOrNull() ?: continue
+            if (test.canDisplayUpTo(text) == -1) { found = name; break }
+        }
+        if (found == null) {
+            val env = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+            for (name in env.availableFontFamilyNames) {
+                val test = runCatching { java.awt.Font(name, java.awt.Font.PLAIN, 16) }.getOrNull()
+                    ?: continue
+                if (test.canDisplayUpTo(text) == -1) { found = name; break }
+            }
+        }
+        synchronized(fallbackCache) { fallbackCache[key] = found }
+        return found
+    }
+
+    /** 采样文本所属脚本块（用于缓存回退字体）。 */
+    private fun scriptKey(text: String): String = when {
+        text.any { it.code in 0xAC00..0xD7A3 || it.code in 0x1100..0x11FF } -> "hangul"
+        text.any { it.code in 0x0400..0x04FF } -> "cyrillic"
+        text.any { it.code in 0x0E00..0x0E7F } -> "thai"
+        text.any { it.code in 0x0900..0x0DFF } -> "indic"
+        else -> "other"
+    }
+
     /** 供测试/诊断：字体是否成功加载。 */
     val loaded: Boolean
         get() = load() != null
