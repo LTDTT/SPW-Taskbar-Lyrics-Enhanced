@@ -635,12 +635,19 @@ private class TaskbarPane(
                     // 暂停、或画面内容没变且没有任何动画时，重画一整块画布再推帧
                     // 完全是浪费（两层 235KB 拷贝 + 一次 UpdateLayeredWindow）。
                     // 只在「内容标识、整体透明度、淡出位移」都没变且不在动画中时跳过。
-                    val canSkip = !forceFullNext && !settingsChanged && !animating &&
-                        !surfaceAnimating &&
-                        !fullyHidden &&
-                        update.key != null && update.key == lastPushedKey &&
-                        windowAlpha == lastPushedAlpha &&
-                        kotlin.math.abs(fadeDy - lastPushedDy) < 0.01
+                    val canSkip = RepaintPolicy.canSkipFrame(
+                        forceFullNext = forceFullNext,
+                        settingsChanged = settingsChanged,
+                        animating = animating,
+                        surfaceAnimating = surfaceAnimating,
+                        fullyHidden = fullyHidden,
+                        updateKey = update.key,
+                        lastPushedKey = lastPushedKey,
+                        windowAlpha = windowAlpha,
+                        lastPushedAlpha = lastPushedAlpha,
+                        fadeDy = fadeDy,
+                        lastPushedDy = lastPushedDy
+                    )
                     if (canSkip) {
                         frameStats.recordSkip()
                     } else if (!(fullyHidden && hiddenPushed)) {
