@@ -73,45 +73,69 @@ object EmbeddedFont {
         return f.canDisplayUpTo(text) == -1
     }
 
-    /** 能显示指定文本的系统字体（找不到返回 null）。结果按脚本缓存，避免每帧扫描字体列表。 */
-    private val fallbackCache = HashMap<String, String?>()
+    /** 文本片段 → 系统字体族名（含负结果），LRU 缓存避免每帧扫描字体。 */
+    private val fallbackCache = object : LinkedHashMap<String, String?>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>) =
+            size > 256
+    }
+    private val systemFaces by lazy {
+        runCatching {
+            java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().allFonts.toList()
+        }.getOrDefault(emptyList())
+    }
+    private val fileFaces = HashMap<java.nio.file.Path, List<java.awt.Font>>()
+    private val fileScanDone = HashSet<String>()
 
+    /** 能显示指定文本的物理字体族名（找不到返回 null）。 */
     fun fallbackFamilyFor(text: String): String? {
         if (text.isEmpty()) return null
-        val key = scriptKey(text)
         synchronized(fallbackCache) {
-            if (fallbackCache.containsKey(key)) return fallbackCache[key]
+            if (fallbackCache.containsKey(text)) return fallbackCache[text]
         }
-        // 先试常见多文种字体，再扫描系统字体列表
-        val candidates = listOf(
-            "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR",
-            "Microsoft YaHei", "Segoe UI", "Arial"
-        )
-        var found: String? = null
-        for (name in candidates) {
-            val f = runCatching { javax.swing.UIManager.getFont("Label.font") }.getOrNull()
-            val test = runCatching { java.awt.Font(name, java.awt.Font.PLAIN, 16) }.getOrNull() ?: continue
-            if (test.canDisplayUpTo(text) == -1) { found = name; break }
+        // 1) AWT 已注册字体（多数系统字体）
+        var family = systemFaces.firstOrNull { it.canDisplayUpTo(text) == -1 }?.family
+        // 2) AWT 看不到的字体文件（GDI 家族/字体子集）：扫描字体目录
+        if (family == null) {
+            family = scanFontFiles(text)
         }
-        if (found == null) {
-            val env = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
-            for (name in env.availableFontFamilyNames) {
-                val test = runCatching { java.awt.Font(name, java.awt.Font.PLAIN, 16) }.getOrNull()
-                    ?: continue
-                if (test.canDisplayUpTo(text) == -1) { found = name; break }
-            }
-        }
-        synchronized(fallbackCache) { fallbackCache[key] = found }
-        return found
+        synchronized(fallbackCache) { fallbackCache[text] = family }
+        return family
     }
 
-    /** 采样文本所属脚本块（用于缓存回退字体）。 */
-    private fun scriptKey(text: String): String = when {
-        text.any { it.code in 0xAC00..0xD7A3 || it.code in 0x1100..0x11FF } -> "hangul"
-        text.any { it.code in 0x0400..0x04FF } -> "cyrillic"
-        text.any { it.code in 0x0E00..0x0E7F } -> "thai"
-        text.any { it.code in 0x0900..0x0DFF } -> "indic"
-        else -> "other"
+    private fun scanFontFiles(text: String): String? {
+        val dirs = listOfNotNull(
+            runCatching { java.nio.file.Path.of(System.getenv("WINDIR") ?: "C:\\Windows", "Fonts") }
+                .getOrNull(),
+            System.getenv("LOCALAPPDATA")?.let {
+                runCatching {
+                    java.nio.file.Path.of(it, "Microsoft", "Windows", "Fonts")
+                }.getOrNull()
+            }
+        )
+        val hints = listOf("malgun", "gulim", "batang", "noto", "unifont", "arial", "segoe")
+        for (dir in dirs) {
+            val files = runCatching {
+                java.nio.file.Files.list(dir).use { s ->
+                    s.filter { p ->
+                        val n = p.fileName.toString().lowercase()
+                        n.endsWith(".ttf") || n.endsWith(".ttc") || n.endsWith(".otf")
+                    }.toList()
+                }
+            }.getOrDefault(emptyList())
+            val ordered = files.sortedBy { f ->
+                val n = f.fileName.toString().lowercase()
+                hints.indexOfFirst { n.startsWith(it) }.let { if (it < 0) hints.size else it }
+            }.take(80)
+            for (f in ordered) {
+                val faces = fileFaces.getOrPut(f) {
+                    runCatching {
+                        java.awt.Font.createFonts(f.toFile()).toList()
+                    }.getOrDefault(emptyList())
+                }
+                faces.firstOrNull { it.canDisplayUpTo(text) == -1 }?.let { return it.family }
+            }
+        }
+        return null
     }
 
     /** 供测试/诊断：字体是否成功加载。 */
