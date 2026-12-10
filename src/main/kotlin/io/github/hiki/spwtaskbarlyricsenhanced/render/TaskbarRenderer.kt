@@ -634,7 +634,8 @@ private class TaskbarPane(
                                 pushNewFrame = frame
                                 transition = null
                                 painter.clearSongChangeAnimations()
-                                pushRenderer.release()
+                                // 只丢甩动临时图；旧快照要留给推屏做旧页面
+                                pushRenderer.releaseTemp()
                             }
 
                             PushPolicy.NudgeStep.ABORT -> {

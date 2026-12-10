@@ -206,6 +206,11 @@ internal class PushRenderer {
         return progress >= 1.0
     }
 
+    /** 甩动阶段结束、开始推屏前：只丢临时图，**旧快照还要用于推屏合成**。 */
+    fun releaseTemp() {
+        temp = null
+    }
+
     /** 推屏结束/中止：释放旧快照与临时图（scratch 保留复用）。 */
     fun release() {
         oldImage = null
