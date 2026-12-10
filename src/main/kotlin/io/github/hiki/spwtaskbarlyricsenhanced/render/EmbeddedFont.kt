@@ -66,11 +66,22 @@ object EmbeddedFont {
         }
     }
 
+    /** 内置字体缺字判断缓存：同一行文本每帧都会问一次，避免反复扫描字形表。 */
+    private val canDisplayCache = object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>) =
+            size > 256
+    }
+
     /** 内置字体是否能显示整段文本（false = 需要系统字体兜底，例如韩文）。 */
     fun canDisplay(text: String): Boolean {
         if (text.isEmpty()) return true
+        synchronized(canDisplayCache) {
+            canDisplayCache[text]?.let { return it }
+        }
         val f = load() ?: return false
-        return f.canDisplayUpTo(text) == -1
+        val ok = f.canDisplayUpTo(text) == -1
+        synchronized(canDisplayCache) { canDisplayCache[text] = ok }
+        return ok
     }
 
     /** 文本片段 → 系统字体族名（含负结果），LRU 缓存避免每帧扫描字体。 */
@@ -84,7 +95,11 @@ object EmbeddedFont {
         }.getOrDefault(emptyList())
     }
     private val fileFaces = HashMap<java.nio.file.Path, List<java.awt.Font>>()
+    /** 已扫描过字体目录、且没有可用字体的脚本：避免每行都重新扫盘。 */
     private val fileScanDone = HashSet<String>()
+
+    /** 按脚本块缓存回退字体：歌词每行文本都不同，逐行扫描字体表太浪费。 */
+    private val scriptFallback = HashMap<String, String?>()
 
     /** 能显示指定文本的物理字体族名（找不到返回 null）。 */
     fun fallbackFamilyFor(text: String): String? {
@@ -92,17 +107,28 @@ object EmbeddedFont {
         synchronized(fallbackCache) {
             if (fallbackCache.containsKey(text)) return fallbackCache[text]
         }
+        val script = scriptKey(text)
+        synchronized(scriptFallback) {
+            if (scriptFallback.containsKey(script)) {
+                return scriptFallback[script].also { synchronized(fallbackCache) { fallbackCache[text] = it } }
+            }
+        }
         // 1) AWT 已注册字体（多数系统字体）
         var family = systemFaces.firstOrNull { it.canDisplayUpTo(text) == -1 }?.family
         // 2) AWT 看不到的字体文件（GDI 家族/字体子集）：扫描字体目录
         if (family == null) {
-            family = scanFontFiles(text)
+            family = scanFontFiles(text, script)
         }
+        synchronized(scriptFallback) { scriptFallback[script] = family }
         synchronized(fallbackCache) { fallbackCache[text] = family }
         return family
     }
 
-    private fun scanFontFiles(text: String): String? {
+    private fun scanFontFiles(text: String, script: String): String? {
+        synchronized(fileScanDone) {
+            // 同一脚本已经扫过且没找到：不再重复扫盘
+            if (script in fileScanDone) return null
+        }
         val dirs = listOfNotNull(
             runCatching { java.nio.file.Path.of(System.getenv("WINDIR") ?: "C:\\Windows", "Fonts") }
                 .getOrNull(),
@@ -135,6 +161,7 @@ object EmbeddedFont {
                 faces.firstOrNull { it.canDisplayUpTo(text) == -1 }?.let { return it.family }
             }
         }
+        synchronized(fileScanDone) { fileScanDone.add(script) }
         return null
     }
 
