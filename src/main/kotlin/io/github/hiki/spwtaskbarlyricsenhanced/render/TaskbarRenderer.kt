@@ -1360,19 +1360,11 @@ private class TaskbarPane(
         ).start()
     }
 
-    private fun paneLabel(): String =
-        if (slotIndex == 0) I18n.t(Str.PANE_PRIMARY) else I18n.t(Str.PANE_SECONDARY, slotIndex)
+    private fun paneLabel(): String = PaneText.paneLabel(slotIndex)
 
     private fun describeState(
         taskbar: Win32.Taskbar, g: Geometry, s: RenderSettings
-    ): String {
-        val mode = if (s.embed) I18n.t(Str.MODE_EMBED) else I18n.t(Str.MODE_FLOATING)
-        val origin = LyricsStore.lyricsOrigin.name.lowercase()
-        return I18n.t(
-            Str.STATE_FMT, mode, g.slot.start, g.slot.width, g.width, g.height,
-            taskbar.dpi, origin
-        )
-    }
+    ): String = PaneText.describeState(taskbar, g, s)
 
     /**
      * 等到 [targetNanos]；返回 true 表示是被 [wake] 提前叫醒的。
