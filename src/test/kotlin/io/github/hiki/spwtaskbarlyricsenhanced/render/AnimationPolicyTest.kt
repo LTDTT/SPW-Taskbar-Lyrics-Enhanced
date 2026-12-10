@@ -41,12 +41,12 @@ class AnimationPolicyTest {
     @Test
     fun `frame budget follows pacing and fps`() {
         // vblank 节拍：不额外等定时器
-        assertEquals(0L, FramePacing.frameBudgetNanos(true, true, 60, false))
+        assertEquals(0L, frameBudgetNanos(true, true, 60, false))
         // 动画中按帧率档位
-        assertEquals(1_000_000_000L / 60, FramePacing.frameBudgetNanos(false, true, 60, false))
-        assertEquals(1_000_000_000L / 30, FramePacing.frameBudgetNanos(false, true, 30, false))
+        assertEquals(1_000_000_000L / 60, frameBudgetNanos(false, true, 60, false))
+        assertEquals(1_000_000_000L / 30, frameBudgetNanos(false, true, 30, false))
         // 完全隐藏时用长间隔；其余静止帧用空闲间隔
-        assertTrue(FramePacing.frameBudgetNanos(false, false, 60, true) > 1_000_000_000L / 60)
-        assertTrue(FramePacing.frameBudgetNanos(false, false, 60, false) > 0L)
+        assertTrue(frameBudgetNanos(false, false, 60, true) > 1_000_000_000L / 60)
+        assertTrue(frameBudgetNanos(false, false, 60, false) > 0L)
     }
 }
