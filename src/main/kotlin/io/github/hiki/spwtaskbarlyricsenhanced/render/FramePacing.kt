@@ -12,3 +12,26 @@ internal fun usesVblankPacing(
     lowPerformance: Boolean,
     dwmAvailable: Boolean
 ): Boolean = animating && !lowPerformance && dwmAvailable
+
+/** 完全隐藏时的休眠间隔（10Hz 足够发现恢复播放）。 */
+internal const val HIDDEN_FRAME_NANOS = 1_000_000_000L / 10
+
+/** 静止但可见时的空闲间隔（30Hz 足够及时响应设置/歌词变化）。 */
+internal const val IDLE_FRAME_NANOS = 1_000_000_000L / 30
+
+/**
+ * 这一帧到下一帧的等待预算。
+ *
+ * vblank 节拍下不额外等定时器；动画中按帧率档位；隐藏/静止用长间隔。
+ */
+internal fun frameBudgetNanos(
+    useVblank: Boolean,
+    animating: Boolean,
+    frameRate: Int,
+    hidden: Boolean
+): Long = when {
+    useVblank -> 0L
+    animating -> 1_000_000_000L / frameRate.coerceAtLeast(1)
+    hidden -> HIDDEN_FRAME_NANOS
+    else -> IDLE_FRAME_NANOS
+}

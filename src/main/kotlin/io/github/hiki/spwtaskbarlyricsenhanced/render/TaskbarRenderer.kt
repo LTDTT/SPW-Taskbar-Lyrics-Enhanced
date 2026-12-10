@@ -616,14 +616,16 @@ private class TaskbarPane(
                         (pushPhase == PushPhase.NUDGE &&
                             nowNanos - pushStartedNanos < (NUDGE_MS * 1_000_000.0).toLong())
                     // 有东西在动：换句过渡、显隐过渡、逐字扫描、频谱跳动
-                    val animating = active != null || surfaceAnimating ||
-                        pushMoving ||
-                        (current.wordScanning && LyricsStore.playingEffective) ||
-                        (current.vizEnabled && LyricsStore.playingEffective) ||
-                        // 罗马音省略号的「卡拉 OK 点」是按播放位置走的，即使没开逐字扫描也在动
-                        (current.romajiMode != RomajiMode.OFF && LyricsStore.playingEffective) ||
-                        // 背景收缩平滑 / 取色过渡 / 封面交叉淡化：都在 painter 里按时间收敛
-                        painter.hasPendingAnimation()
+                    val animating = AnimationPolicy.isAnimating(
+                        transitionActive = active != null,
+                        surfaceAnimating = surfaceAnimating,
+                        pushMoving = pushMoving,
+                        wordScanning = current.wordScanning,
+                        vizEnabled = current.vizEnabled,
+                        romajiOn = current.romajiMode != RomajiMode.OFF,
+                        playing = LyricsStore.playingEffective,
+                        painterPending = painter.hasPendingAnimation()
+                    )
                     // 已经完全不可见（透明度 0）且上一帧已经推过全透明时，
                     // 这一拍既不必重画也不必再调 UpdateLayeredWindow。
                     // 暂停 / 播放结束之后这是常态：以前每 33ms 仍会把整块画布重画一遍
@@ -776,14 +778,12 @@ private class TaskbarPane(
                         lastStatsAtMs = statsNow
                         Diag.mark("frame.perf", frameStats.summary())
                     }
-                    val budget = when {
-                        // vblank 节拍：这一帧由 DwmFlush 控速，定时器不再额外等待
-                        useVblank -> 0L
-                        // 帧率档位由设置决定；低性能模式在 effectiveFrameRate 里再封顶 30fps
-                        animating -> 1_000_000_000L / current.effectiveFrameRate(refreshHz)
-                        surfaceFade.hidden(nowNanos) -> HIDDEN_FRAME_NANOS
-                        else -> IDLE_FRAME_NANOS
-                    }
+                    val budget = frameBudgetNanos(
+                        useVblank = useVblank,
+                        animating = animating,
+                        frameRate = current.effectiveFrameRate(refreshHz),
+                        hidden = surfaceFade.hidden(nowNanos)
+                    )
                     // 低性能模式不做帧尾自旋（那点精度只对高刷有意义）
                     val woken = waitUntil(
                         nextFrameAt, gen,
@@ -1208,8 +1208,7 @@ private class TaskbarPane(
          * 30fps 下每帧走 3px，看不出台阶），没必要跟着刷新率烧 CPU——
          * 每帧都要 `UpdateLayeredWindow`，是会让 DWM 一直忙的。
          */
-        const val IDLE_FRAME_NANOS = 1_000_000_000L / 30
-
+    
         /**
          * 完全隐藏之后（淡出已走完）的节拍：10fps。
          *
@@ -1217,8 +1216,7 @@ private class TaskbarPane(
          * 消息泵还要跑，而且恢复播放时要在下一拍就发现。
          * 歌词事件会直接 [wake] 渲染线程，所以恢复不会因此慢半拍。
          */
-        const val HIDDEN_FRAME_NANOS = 1_000_000_000L / 10
-
+    
         /** 帧末尾的自旋窗口，1ms。见 [waitUntil]。 */
         const val SPIN_WINDOW_NANOS = 1_000_000L
 
