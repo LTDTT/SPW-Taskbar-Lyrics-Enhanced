@@ -1323,30 +1323,15 @@ private class TaskbarPane(
         canvas: BufferedImage
     ): HitRect? {
         if (!LyricsStore.playingEffective) return null
-        val layout = LyricsLayout.scale(dpiScale, s)
-        val rects = ArrayList<HitRect>(2)
-        val padX = maxOf(10, (14.0 * layout).toInt())
-        val textDynamic = s.wordScanning || s.romajiMode != RomajiMode.OFF
-        if (textDynamic) {
-            painter.lastTextRect()?.let {
-                // 竖向用整列画布高度：字形上缘、阴影、强调抬升都可能超出歌词框
-                val leftPad = if (painter.lastCoverRect() != null) 4 else padX
-                rects += HitRect(it.left - leftPad, 0, it.right + padX, canvas.height)
-            }
-        }
-        if (s.vizEnabled) {
-            painter.lastVizRect()?.let {
-                rects += HitRect(it.left - 6, 0, it.right + 6, canvas.height)
-            }
-        }
-        if (rects.isEmpty()) return null
-        var r = rects[0]
-        for (i in 1 until rects.size) r = r.union(rects[i])
-        return HitRect(
-            r.left.coerceAtLeast(0),
-            r.top.coerceAtLeast(0),
-            r.right.coerceAtMost(canvas.width),
-            r.bottom.coerceAtMost(canvas.height)
+        return DirtyRegion.compute(
+            textRect = painter.lastTextRect(),
+            coverRect = painter.lastCoverRect(),
+            vizRect = painter.lastVizRect(),
+            textDynamic = s.wordScanning || s.romajiMode != RomajiMode.OFF,
+            vizDynamic = s.vizEnabled,
+            canvasWidth = canvas.width,
+            canvasHeight = canvas.height,
+            layout = LyricsLayout.scale(dpiScale, s)
         )
     }
 
