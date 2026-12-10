@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
  * - **内容与时间线**（`TaskbarPane`）：这一帧画什么、alpha 多少、推屏/过渡。
  *
  * 所有方法都必须在**创建窗口的渲染线程**上调用（Win32 的要求）。
- * 本类不建线程、不管帧节拍，只记一个 `gen` 快照——它比 `ClickWatcher` 的
+ * 本类不建线程、不管帧节拍，只记一个 `gen` 快照——它决定 `ClickWatcher` 的
  * 生存期：代数一变（`stop()`/`restart()`），旧窗口的监听线程自行退出。
  *
  * 方案见 `docs/refactor/windowhost.md`。
@@ -51,7 +51,7 @@ internal class WindowHost(
         private set
 
     /** 离屏画布；尺寸跟着窗口走，没变就复用。 */
-    var image: BufferedImage? = null
+    var canvas: BufferedImage? = null
         private set
 
     /** 本窗格认领的任务栏。 */
@@ -129,8 +129,8 @@ internal class WindowHost(
      */
     fun applyInitial(geometry: Geometry, settings: RenderSettings): BufferedImage? {
         val win = window ?: return null
-        val sized = ensureCanvas(image, geometry.width, geometry.height) ?: return null
-        image = sized
+        val sized = ensureCanvas(canvas, geometry.width, geometry.height) ?: return null
+        canvas = sized
         win.setBounds(geometry.x, geometry.y, geometry.width, geometry.height)
         this.geometry = geometry
         val mine = requireNotNull(taskbar)
@@ -169,9 +169,9 @@ internal class WindowHost(
         }
         val g = Geometry.of(mine, settings, slotChooser)
             ?: return Relayout.NoSlot
-        val resized = ensureCanvas(image, g.width, g.height)
+        val resized = ensureCanvas(canvas, g.width, g.height)
             ?: return Relayout.NoCanvas
-        image = resized
+        canvas = resized
         geometry = g
         window?.setBounds(g.x, g.y, g.width, g.height)
         return Relayout.Resized(g)
@@ -221,7 +221,7 @@ internal class WindowHost(
         onResetContent()
         startWatcher(created)
         // 新窗口从「完全隐藏」起步，画布也要重新来：它还没显示过任何东西
-        image = null
+        canvas = null
         return true
     }
 
@@ -238,7 +238,7 @@ internal class WindowHost(
      * - 透明度仍交给分层窗口的 `sourceConstantAlpha`（见 [TaskbarLayerWindow.pushFrame]）。
      * - 有硬上限 [EXIT_FADE_MAX_NANOS]：宿主可能在关窗流程里，没资格拖住它。
      *
-     * 结束后清空 [window]/[image]/[geometryKey]；内容层的 `lastContent` 由调用方清。
+     * 结束后清空 [window]/[canvas]/[geometryKey]；内容层的 `lastContent` 由调用方清。
      *
      * @param animate false 时直接拆（画面本来就不存在的场合）
      */
@@ -249,13 +249,13 @@ internal class WindowHost(
         fade: SurfaceFade
     ) {
         val win = window ?: return
-        val canvas = image
-        if (!animate || canvas == null || content == null || !settings.animateAutoHide) {
+        val buf = canvas
+        if (!animate || buf == null || content == null || !settings.animateAutoHide) {
             // 没有画面可以在上面淡的内容（从来没显示过、或用户关了动画），
             // 谈淡出没有意义
             win.destroy()
             window = null
-            image = null
+            canvas = null
             geometryKey = ""
             return
         }
@@ -271,19 +271,19 @@ internal class WindowHost(
             val level = fade.level(System.nanoTime())
             val alpha = (level * 255.0).roundToInt().coerceIn(0, 255)
             val dy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
-            painter.paint(canvas, content, settings, dpiScale, null, dy)
-            win.pushFrame(pixelsOf(canvas), alpha)
+            painter.paint(buf, content, settings, dpiScale, null, dy)
+            win.pushFrame(pixelsOf(buf), alpha)
             // 拆除期间也把消息泵着：系统随时可能发 WM_DESTROY 之类的过来
             win.pumpMessages()
             park(stepNanos)
         }
         // 落到 0 之后再补一帧，保证屏幕上的实际状态是"完全没了"，
         // 而不是停在一个肉眼看不出但也不彻底的中间值上
-        clearCanvas(canvas)
-        win.pushFrame(pixelsOf(canvas), 0)
+        clearCanvas(buf)
+        win.pushFrame(pixelsOf(buf), 0)
         win.destroy()
         window = null
-        image = null
+        canvas = null
         geometryKey = ""
         // 内容已经彻底消失，整机定时器粒度还回去
         setHiRes(false)
@@ -338,13 +338,13 @@ internal class WindowHost(
 
     /** 画布尺寸跟着窗口走；没变就复用，不要在每一帧新建。 */
     private fun ensureCanvas(
-        image: BufferedImage?, width: Int, height: Int
+        current: BufferedImage?, width: Int, height: Int
     ): BufferedImage? {
-        if (image != null && image.width == width && image.height == height) {
-            return image
+        if (current != null && current.width == width && current.height == height) {
+            return current
         }
         if (width <= 0 || height <= 0) {
-            return image
+            return current
         }
         return BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE)
     }

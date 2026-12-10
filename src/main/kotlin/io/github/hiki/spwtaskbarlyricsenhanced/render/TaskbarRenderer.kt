@@ -9,12 +9,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsState
 import io.github.hiki.spwtaskbarlyricsenhanced.actions.ClickActions
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.SongOffsets
-import com.sun.jna.Pointer
-import java.awt.AlphaComposite
-import java.awt.Color
-import java.awt.Graphics2D
 import java.awt.image.BufferedImage
-import java.awt.image.DataBufferInt
 import java.util.concurrent.locks.Condition
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -29,16 +24,19 @@ private data class FrameUpdate(val frame: LyricsFrame?, val key: String?)
  * 结构：
  * ```
  * 渲染线程（唯一线程，所有 Win32 调用都在它上面）
- *   ├─ 找任务栏 → 算子窗口求空闲横条 → 决定窗口几何
- *   ├─ 创建分层窗口（嵌进任务栏 / 独立置顶）
- *   └─ 循环：处理消息 → 取一帧歌词 → Java2D 绘制 → 推送到窗口
+ *   ├─ WindowHost：找任务栏 → 求空闲横条 → 建/拆分层窗口、Move/Resize、推帧
+ *   └─ TaskbarPane（本类）：循环：取一帧歌词 → Java2D 绘制 → 交给 host 推上去
  * ```
+ *
+ * 窗口、画布、任务栏与几何全部由 [WindowHost] 持有（见 docs/refactor/windowhost.md）；
+ * 本类只负责**帧内容与时间线**：换句过渡、推屏状态机、显隐淡出、帧节拍。
  *
  * Win32 要求窗口的消息循环必须在创建它的线程上跑，所以这里用一个专用线程，
  * 也顺带把绘制与宿主线程隔开，避免拖慢播放器。
  *
- * 几何相关的设置一旦变化（锚点、宽度、缩放、偏移、任务栏换了）就重建窗口；
- * 只改颜色字号这类不影响窗口大小的设置，下一帧就会自然生效。
+ * 几何相关的设置一旦变化（锚点、宽度、缩放、偏移、任务栏换了）就 Move/Resize；
+ * 只有父子关系（嵌入 ↔ 浮动条）变化才真正重建窗口。只改颜色字号这类不影响
+ * 窗口大小的设置，下一帧就会自然生效。
  */
 private class TaskbarPane(
     private val settingsProvider: () -> RenderSettings,
@@ -507,7 +505,7 @@ private class TaskbarPane(
                         }
 
                         is WindowHost.Relayout.Resized -> {
-                            canvas = requireNotNull(host.image)
+                            canvas = requireNotNull(host.canvas)
                             canvasFull = false
                             // 尺寸变了 DIB 是新的，里面是空白：下一帧必须推上去
                             hiddenPushed = false
@@ -524,7 +522,7 @@ private class TaskbarPane(
                     // 恢复播放时从当前程度原路淡回来——关键是**内容要先还在画布上**，
                     // 否则淡出的第一帧就已经是全透明，等于没有过渡。
                     val nowNanos = System.nanoTime()
-                    val update = buildFrame(current, dpiScale, taskbarHeight)
+                    val update = buildFrame(current, host.dpiScale, host.taskbarHeight)
                     val frame = update.frame
                     surfaceFade.retarget(frame != null, nowNanos)
                     if (!current.animateAutoHide) {
@@ -533,7 +531,7 @@ private class TaskbarPane(
                     val level = surfaceFade.level(nowNanos)
                     val surfaceAnimating = surfaceFade.animating(nowNanos)
                     val windowAlpha = (level * 255.0).roundToInt().coerceIn(0, 255)
-                    val layoutScale = LyricsLayout.scale(dpiScale, current)
+                    val layoutScale = LyricsLayout.scale(host.dpiScale, current)
                     val fadeDy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
 
                     // 推屏期间冻结内容：不要再推进换句状态机，否则动画中途会插入
@@ -655,7 +653,7 @@ private class TaskbarPane(
                                 val frozenKey = pushNewFrame?.coverKey
                                 val pushDone = pushRenderer.paint(
                                     canvas, pushNewFrame ?: paintFrame,
-                                    current, dpiScale, nowNanos, painter,
+                                    current, host.dpiScale, nowNanos, painter,
                                     activePushStyle, pushDir, pushStartedNanos
                                 )
                                 canvasFull = true
@@ -672,7 +670,7 @@ private class TaskbarPane(
                                         paintFrame.coverKey == pushOldSongKey
                                     if (sameSong) {
                                         painter.paint(
-                                            canvas, paintFrame, current, dpiScale, active, fadeDy
+                                            canvas, paintFrame, current, host.dpiScale, active, fadeDy
                                         )
                                     } else {
                                         pushRenderer.paintSnapshot(canvas)
@@ -688,7 +686,7 @@ private class TaskbarPane(
                                         !painter.hasPendingAnimation() &&
                                         !painter.hasPendingForegroundTween()
                                     ) {
-                                        partialDirtyRect(current, painter, dpiScale, canvas)
+                                        partialDirtyRect(current, painter, host.dpiScale, canvas)
                                     } else {
                                         null
                                     }
@@ -696,13 +694,13 @@ private class TaskbarPane(
                                         // 脏矩形重绘：背景/封面保留上一帧像素，只重画
                                         // 逐字扫描/频谱所在的局部区域
                                         painter.paintDirty(
-                                            canvas, paintFrame, current, dpiScale,
+                                            canvas, paintFrame, current, host.dpiScale,
                                             null, 0.0, nowNanos, dirty
                                         )
                                         Diag.count("frame.partial")
                                     } else {
                                         painter.paint(
-                                            canvas, paintFrame, current, dpiScale, active, fadeDy
+                                            canvas, paintFrame, current, host.dpiScale, active, fadeDy
                                         )
                                         canvasFull = true
                                         Diag.count("frame.full")
@@ -723,9 +721,9 @@ private class TaskbarPane(
                             // 淡出期间继续画最后一帧；淡出走完就没什么可画的了
                             val tail = lastContent
                             if (tail != null) {
-                                painter.paint(canvas, tail, current, dpiScale, null, fadeDy)
+                                painter.paint(canvas, tail, current, host.dpiScale, null, fadeDy)
                             } else {
-                                clearFrame(canvas)
+                                clearCanvas(canvas)
                                 canvasFull = false
                             }
                         }
@@ -736,7 +734,7 @@ private class TaskbarPane(
 
                         // 整体透明度交给分层窗口自己的 SourceConstantAlpha：由 DWM 合成，
                         // 不必为了淡出去重画任何像素
-                        win.pushFrame(pixelsOf(canvas), windowAlpha)
+                        host.pushFrame(canvas, windowAlpha)
                         frameStats.record(System.nanoTime() - paintStartedAt)
                         hiddenPushed = fullyHidden
                         lastPushedKey = update.key
@@ -800,21 +798,19 @@ private class TaskbarPane(
                 }
 
 
-                val stale: TaskbarLayerWindow? = window
-                if (stale != null) {
+                if (host.window != null) {
                     // 退出内环只有四种理由，其中两种画面本来就看不见了，
                     // 淡出毫无意义（还会白等 300ms）：
                     //   · 任务栏句柄失效（Explorer 重启）——窗口的宿主都没了
                     //   · 窗口被外力销毁——已经不是我们的窗了
                     // 剩下两种（插件停用 / 换父子关系）看得见，就得淡。
-                    val stillVisible = Win32.isAlive(taskbar.hwnd) && stale.isAlive()
-                    dismissWindow(
-                        stale, image, painter, dpiScale, effective(settingsProvider()), refreshHz,
-                        animate = stillVisible
+                    val stillVisible = host.taskbarAlive() && host.windowAlive()
+                    host.dismiss(
+                        lastContent, effective(settingsProvider()), animate = stillVisible,
+                        fade = surfaceFade
                     )
+                    lastContent = null
                 }
-                window = null
-                geometryKey = ""
                 if (active(gen)) {
                     // 走到这里都是真正需要重建的场合：任务栏句柄失效、窗口被外力销毁、
                     // 或父子关系要换。给一点缓冲，别贴着 Explorer 的脸重建。
@@ -826,7 +822,7 @@ private class TaskbarPane(
             statusText = I18n.t(Str.STATUS_THREAD_ERROR) + t.message
             println("[TaskbarLyrics] 渲染线程异常：${t.stackTraceToString()}")
         } finally {
-            window?.destroy()
+            host.window?.destroy()
             // 兜底归还：整机定时器粒度不能因为异常退出留在 1ms
             setHiResTimer(false)
             // 线程退出必须把 running 复位，否则这个窗格永远起不来了：
@@ -1094,177 +1090,6 @@ private class TaskbarPane(
         return active
     }
 
-    /**
-     * 收窗口：**先把 [SurfaceFade] 跑到 0，再拆**。
-     *
-     * 这是「软件关闭时窗口直接消失」的根因所在。以前调用方一到 `destroy()`
-     * 就当场把窗口拆了，中间根本不存在"过渡"这回事——暂停隐藏那套淡出
-     * 只管「内容」，管不到「窗口本身」。所以这里把窗口的生命终点也接到
-     * 同一条曲线上，启动、停用、退出 SPW 走的都是它。
-     *
-     * 要点：
-     * - **阻塞式**。调用方就是渲染线程自己，等待用 [park] 而不是 [waitUntil]——
-     *   [waitUntil] 的循环条件里带着 running 与 generation，退出时两者都已失效，
-     *   它会立刻返回，等于一帧也不等。
-     * - **帧的内容和透明度一起变**。只降 alpha 不上移，看着就是"原地变淡"，
-     *   和原版 `.lyrics-layer` 的 `opacity + translateY` 组合不一样。
-     * - **有硬上限** [EXIT_FADE_MAX_NANOS]。宿主可能在关窗流程里，
-     *   插件没有资格把它拖住。
-     *
-     * @param animate false 时直接拆（画面本来就不存在的场合）
-     */
-    private fun dismissWindow(
-        win: TaskbarLayerWindow,
-        canvas: BufferedImage?,
-        painter: LyricsPainter,
-        dpiScale: Double,
-        s: RenderSettings,
-        refreshHz: Int,
-        animate: Boolean
-    ) {
-        val content = lastContent
-        if (!animate || canvas == null || content == null || !s.animateAutoHide) {
-            // 没有画面可以在上面淡的内容（从来没显示过、或用户关了动画），
-            // 谈淡出没有意义
-            win.destroy()
-            lastContent = null
-            return
-        }
-
-        surfaceFade.retarget(false, System.nanoTime())
-        val layoutScale = LyricsLayout.scale(dpiScale, s)
-        val stepNanos = 1_000_000_000L / s.effectiveFrameRate(refreshHz)
-        val deadline = System.nanoTime() + EXIT_FADE_MAX_NANOS
-        // 淡出也是逐帧动画：粒度不压到 1ms 的话，16ms 的步长会被取整成 31ms，
-        // 看着是"顿"的。这段只有几百毫秒，用完立刻还回去。
-        setHiResTimer(true)
-        while (!surfaceFade.hidden() && System.nanoTime() < deadline) {
-            val level = surfaceFade.level(System.nanoTime())
-            val alpha = (level * 255.0).roundToInt().coerceIn(0, 255)
-            val dy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
-            painter.paint(canvas, content, s, dpiScale, null, dy)
-            win.pushFrame(pixelsOf(canvas), alpha)
-            // 拆除期间也把消息泵着：系统随时可能发 WM_DESTROY 之类的过来
-            win.pumpMessages()
-            park(stepNanos)
-        }
-        // 落到 0 之后再补一帧，保证屏幕上的实际状态是"完全没了"，
-        // 而不是停在一个肉眼看不出但也不彻底的中间值上
-        clearFrame(canvas)
-        win.pushFrame(pixelsOf(canvas), 0)
-        win.destroy()
-        lastContent = null
-        // 内容已经彻底消失，整机定时器粒度还回去
-        setHiResTimer(false)
-    }
-
-    /**
-     * 纯等待，不看 running / generation。
-     *
-     * 退出淡出期间这两者都已失效，[waitUntil] 会瞬间返回——
-     * 那样整个淡出会在一个循环里把所有帧挤完，屏幕上一帧都看不到。
-     */
-    private fun park(delayNanos: Long) {
-        if (delayNanos <= 0) {
-            return
-        }
-        val millis = delayNanos / 1_000_000L
-        val extra = (delayNanos % 1_000_000L).toInt()
-        try {
-            Thread.sleep(millis, extra)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
-    }
-
-    private fun clearFrame(image: BufferedImage) {
-        val g: Graphics2D = image.createGraphics()
-        try {
-            g.composite = AlphaComposite.Src
-            g.color = Color(0, 0, 0, 0)
-            g.fillRect(0, 0, image.width, image.height)
-        } finally {
-            g.dispose()
-        }
-    }
-
-    private fun pixelsOf(image: BufferedImage): IntArray =
-        (image.raster.dataBuffer as DataBufferInt).data
-
-    /** 空闲区选择器，带迟滞；见 [SlotChooser]。 */
-    private val slotChooser = SlotChooser(MIN_SLOT_WIDTH)
-
-    /**
-     * 窗口在这一帧该待的位置（屏幕坐标 + 物理像素）。
-     *
-     * 抽成一个量是因为它**每帧都可能变**：任务栏上的图标增减、用户拖偏移量、
-     * 改宽度占比都会让它变。以前的做法是变了就把窗口拆了重建，代价是几百毫秒黑屏。
-     */
-    private data class Geometry(
-        val x: Int,
-        val y: Int,
-        val width: Int,
-        val height: Int,
-        val slot: Win32.Slot
-    ) {
-        companion object {
-            fun of(
-                taskbar: Win32.Taskbar, s: RenderSettings, chooser: SlotChooser
-            ): Geometry? {
-                val slots = Win32.freeSlots(taskbar)
-                val slot = chooser.choose(slots, s.anchor, taskbar) ?: return null
-                val scale = taskbar.scale()
-                // 宽度：固定逻辑像素优先（对齐原版的 WindowWidth，允许超出空闲区、
-                // 最多铺满整条任务栏），否则按空闲区百分比。见 LyricsLayout.windowWidthPx
-                val width = LyricsLayout.windowWidthPx(s, scale, slot.width, taskbar.width())
-                val height = taskbar.height()
-                // 显示位置 = 窗口在空闲区里的贴靠方向。只有一块空闲区时
-                // 「选槽」没有区分度，必须靠贴靠方向区分左/中/右（修：三档无效）
-                // 显示位置语义：左/右贴空闲区两端；**居中 = 整条任务栏水平居中**
-                // （空闲区通常偏居中一侧，按空闲区居中会和右侧几乎重合——修）
-                val x = when (s.anchor) {
-                    TaskbarAnchor.LEFT -> slot.start
-                    TaskbarAnchor.RIGHT -> slot.start + slot.width - width
-                    TaskbarAnchor.CENTER -> taskbar.left + (taskbar.width() - width) / 2
-                } + (s.xOffset * scale).toInt()
-                val y = taskbar.top + (s.yOffset * scale).toInt()
-                return Geometry(x, y, width, height, slot)
-            }
-        }
-    }
-
-    /** 画布尺寸跟着窗口走；没变就复用，不要在每一帧新建。 */
-    private fun ensureCanvas(
-        image: BufferedImage?, width: Int, height: Int
-    ): BufferedImage? {
-        if (image != null && image.width == width && image.height == height) {
-            return image
-        }
-        if (width <= 0 || height <= 0) {
-            return image
-        }
-        return BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE)
-    }
-
-    /**
-     * 认领本窗格负责的任务栏：0 号管主屏，1..3 号按枚举顺序认领副屏。
-     * 副屏窗格在没接副屏时返回 null，安静等待热插拔回来。
-     */
-    private fun pickMyTaskbar(taskbars: List<Win32.Taskbar>): Win32.Taskbar? =
-        if (slotIndex == 0) {
-            taskbars.firstOrNull { !it.secondary }
-        } else {
-            taskbars.filter { it.secondary }.getOrNull(slotIndex - 1)
-        }
-
-    /** 按目标尺寸复用离屏图，避免每次推屏都新建。 */
-    private fun reuseImage(reference: BufferedImage, current: BufferedImage?): BufferedImage =
-        if (current != null && current.width == reference.width && current.height == reference.height) {
-            current
-        } else {
-            BufferedImage(reference.width, reference.height, BufferedImage.TYPE_INT_ARGB_PRE)
-        }
-
     /** 垂直手势触发距离：水平阈值的 ~45%，夹在 16..48px（窗口只有几十像素高）。 */
     private fun verticalThresholdFor(horizontal: Int): Int =
         (horizontal * 0.45).roundToInt().coerceIn(16, 48)
@@ -1295,31 +1120,6 @@ private class TaskbarPane(
             canvasHeight = canvas.height,
             layout = LyricsLayout.scale(dpiScale, s)
         )
-    }
-
-    private fun startClickWatcher(
-        win: TaskbarLayerWindow,
-        painter: LyricsPainter,
-        gen: Int
-    ) {
-        ClickWatcher(
-            win = win,
-            painter = painter,
-            settingsProvider = { effective(settingsProvider()) },
-            isActive = { active(gen) },
-            isSecondaryPane = isSecondaryPane,
-            requestPush = { dir, oldKey, style ->
-                if (dir != 0) {
-                    // 先写 key、再写样式、最后写方向：volatile 顺序保证渲染线程读得到
-                    pendingPushOldKey = oldKey
-                    pendingPushStyle = style
-                    pendingPushDir = dir
-                } else {
-                    pendingPushStyle = null
-                }
-            },
-            verticalThresholdFor = ::verticalThresholdFor
-        ).start()
     }
 
     private fun paneLabel(): String = PaneText.paneLabel(slotIndex)
@@ -1429,33 +1229,13 @@ private class TaskbarPane(
         /**
          * `stop()` 等待渲染线程收摊的上限。
          *
-         * 必须容得下「最长的一次外环等待 500ms」+「退出淡出 [EXIT_FADE_MAX_NANOS]」，
-         * 否则淡出会被从中间掐断，画面就又变回一刀切了。
+         * 必须容得下「最长的一次外环等待 500ms」+「退出淡出（见
+         * [WindowHost.dismiss] 的 700ms 硬上限）」，否则淡出会被从中间掐断，
+         * 画面就又变回一刀切了。
          */
         const val STOP_TIMEOUT_MS = 2500L
 
-        /**
-         * 退出淡出的硬上限。
-         *
-         * 宿主可能在关窗流程里（SPW 正在退出），插件没有资格把它拖住：
-         * 正常淡出是 300ms + 一两帧余量，这里给到两倍多，够用了。
-         */
-        const val EXIT_FADE_MAX_NANOS = 700_000_000L
-
-
         const val REBUILD_DELAY_MS = 400L
-
-        /**
-         * 重扫任务栏空闲区的间隔。
-         *
-         * 图标增减会让空闲段变化，得看一眼；但 `findTaskbars` + `freeSlots` 要枚举窗口，
-         * 逐帧做太贵，500ms 足够（原版 WPF 也是绑 Rect 变化事件，不是逐帧算）。
-         */
-        const val SCAN_INTERVAL_MS = 500L
-
-        /** 空闲区至少要这么宽才值得放歌词。 */
-        const val MIN_SLOT_WIDTH = 140
-
 
     }
 }
