@@ -78,14 +78,12 @@ No. There are no network requests; lyrics, covers and spectrum are processed loc
 
 [hr][/hr]
 
-[b]Recent changes (1.20.1)[/b]
+[b]Recent changes (1.25.0, final)[/b]
 [list]
-[*] New vertical swipe gestures: swipe up for next, swipe down for previous, with the vertical push animation and a lower trigger distance
-[*] New track-switch animations: push / crossfade / zoom, each with matching feedback
-[*] Theme presets with import/export: save and share layout, font, background, cover and spectrum settings
-[*] Host API upgraded to dev25, supporting Salt Player 1.20.x
-[*] Fixed fullscreen misfires, push-animation stutter/loss, pause rollback, line-change remnants
-[*] 1.20.1 reverts the rendering cache that hurt animation feel; frames are painted per frame again
+[*] Multilingual: Korean / Cyrillic / Thai lyrics fall back to system fonts per line
+[*] Grayscale covers use monochrome Monet instead of keeping the previous song's colors
+[*] Internal refactor and pixel-regression tests; 481 tests passing
+[*] This project is no longer maintained; this is the final release
 [/list]
 
 [hr][/hr]

@@ -40,7 +40,9 @@ a spectrum that dances to real sound, everything configurable, fully local with 
 
 ---
 
-## 🆕 What's new in v1.14.1
+> **Final version / maintenance stopped**: v1.25.0 is the last planned release. The project is considered feature-complete and is no longer maintained; source and historical releases remain available.
+
+## 🆕 What's new in v1.25.0 (final): multilingual lyric fallback (Korean/Cyrillic/Thai), monochrome Monet for grayscale covers, internal refactor, 481 tests.
 
 | Area | Change |
 |---|---|
