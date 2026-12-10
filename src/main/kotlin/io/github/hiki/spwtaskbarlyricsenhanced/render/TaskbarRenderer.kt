@@ -285,42 +285,52 @@ private class TaskbarPane(
             return
         }
 
-        val painter = LyricsPainter()
-
         // 把字体冷启动那几百毫秒（本机实测 636ms）在建窗**之前**付掉。
         // 落在建窗之后的话它正好卡在第一帧与第二帧中间，淡入会被整段吞掉——
         // 见 LyricsPainter.preload。
         synchronized(PRELOAD_LOCK) { LyricsPainter.preload(settingsProvider()) }
         // 预热付完了，恢复正常优先级：后面每一帧都要跟动画的时间线对齐，不能再让路
         Thread.currentThread().priority = Thread.NORM_PRIORITY
-        var window: TaskbarLayerWindow? = null
-        var image: BufferedImage? = null
-        // 几何相关的设置快照。变了才去动窗口；像字号、颜色这类下一帧自然生效。
-        var geometryKey = ""
-        // 上一次扫描任务栏的时刻：任务栏改动不必逐帧去查，但也不能不查
-        var lastScanAt = 0L
-
-        // 上一轮窗口用过的 dpi 缩放。收尾淡出时可能还没拿到新的任务栏信息，
-        // 但旧画布是按旧 dpi 画的，必须用旧值
-        var lastDpiScale = 1.0
-        // 系统时钟粒度不在这里压——它是整机生效的，只在画面上真有东西动时才持有，
-        // 见 setHiResTimer 与帧循环里的调用点。
         // 刷新率只查一次：换显示器/改刷新率要重启插件才生效，不值得每帧去问
         val refreshHz = Win32.displayRefreshHz()
+        // 窗口、画布、任务栏认领与几何全交给 host（见 WindowHost 与
+        // docs/refactor/windowhost.md）；本线程只管帧内容与节拍。
+        // 系统时钟粒度不在这里压——它是整机生效的，只在画面上真有东西动时才持有，
+        // 见 setHiResTimer 与帧循环里的调用点。
+        val host = WindowHost(
+            slotIndex = slotIndex,
+            gen = gen,
+            isSecondaryPane = isSecondaryPane,
+            effectiveSettings = { effective(settingsProvider()) },
+            isThreadActive = ::active,
+            refreshHz = refreshHz,
+            setHiRes = ::setHiResTimer,
+            requestPush = { dir, oldKey, style ->
+                if (dir != 0) {
+                    // 先写 key、再写样式、最后写方向：volatile 顺序保证渲染线程读得到
+                    pendingPushOldKey = oldKey
+                    pendingPushStyle = style
+                    pendingPushDir = dir
+                } else {
+                    pendingPushStyle = null
+                }
+            },
+            verticalThresholdFor = ::verticalThresholdFor
+        )
+        // 每窗格的绘制状态就在 host 里，这里取个别名让帧代码少些前缀（只借用，不拥有）。
+        val painter = host.painter
         try {
             while (active(gen)) {
                 val settings = effective(settingsProvider())
 
                 if (!settings.enabled) {
-                    val stale = window
-                    if (stale != null) {
+                    if (host.window != null) {
                         // 在设置里把插件关掉：画面本来是看得见的，一样要淡出去，
                         // 不能因为它走的是这条分支就差别对待
-                        dismissWindow(
-                            stale, image, painter, lastDpiScale, settings, refreshHz,
-                            animate = stale.isAlive()
+                        host.dismiss(
+                            lastContent, settings, animate = host.windowAlive(), fade = surfaceFade
                         )
-                        window = null
+                        lastContent = null
                     }
                     statusText = I18n.t(Str.STATUS_DISABLED)
                     sleep(500, gen)
@@ -328,137 +338,103 @@ private class TaskbarPane(
                 }
 
                 if (isSecondaryPane && !settings.secondaryEnabled) {
-                    val stale = window
-                    if (stale != null) {
+                    if (host.window != null) {
                         // 刚关掉副屏开关：画面还看得见，同样要淡出收掉，不能硬拆
-                        dismissWindow(
-                            stale, image, painter, lastDpiScale, settings, refreshHz,
-                            animate = stale.isAlive()
+                        host.dismiss(
+                            lastContent, settings, animate = host.windowAlive(), fade = surfaceFade
                         )
-                        window = null
+                        lastContent = null
                     }
                     statusText = ""
                     sleep(500, gen)
                     continue
                 }
 
-                val taskbars = Win32.findTaskbars()
-                if (taskbars.isEmpty()) {
-                    statusText = if (slotIndex == 0) I18n.t(Str.STATUS_NO_TASKBAR) else ""
-                    sleep(1000, gen)
-                    continue
-                }
-                // 每个窗格认领一条任务栏：0 号管主屏，1..3 号按枚举顺序认领副屏。
-                // 没轮到自己的任务栏就安静等待，热插拔后自动各就各位。
-                val taskbar = pickMyTaskbar(taskbars)
-                if (taskbar == null) {
-                    statusText = if (slotIndex == 0) I18n.t(Str.STATUS_NO_TASKBAR) else ""
-                    sleep(if (slotIndex == 0) 1000L else 2000L, gen)
-                    continue
-                }
-                val handle = Pointer.nativeValue(taskbar.hwnd)
-                val taskbarHeight = taskbar.height()
-                val dpiScale = taskbar.dpi / 96.0
-                lastDpiScale = dpiScale
-
-                // 任务栏在屏幕左侧或右侧（纵向）时，整条布局模型不适用：
-                // 宽度沿 x、槽位按图标横排、缩放按高度算——纵向时"高度"是整屏高度，
-                // 以前会建出一个和屏幕一样高、字号放大二十倍的窗口。
-                // 这里直接拦掉并给出明确状态，比画出一屏乱码好。
-                if (!TaskbarGeometry.isSupported(taskbar.width(), taskbar.height())) {
-                    val sideways =
-                        TaskbarGeometry.orientation(taskbar.width(), taskbar.height()) ==
-                            TaskbarOrientation.VERTICAL
-                    statusText = if (sideways) {
-                        I18n.t(Str.STATUS_SIDEWAYS_TASKBAR)
-                    } else {
-                        I18n.t(Str.STATUS_NO_SLOT, MIN_SLOT_WIDTH)
+                // 找任务栏 → 认领本窗格的那条 → 校验方向 → 算初始几何，全在 host 里。
+                // 扫描结果决定状态文本与等待节拍；窗口不动，直到确实需要重建/摆位。
+                val initial = when (val scan = host.scan(settings)) {
+                    WindowHost.Scan.NoTaskbars -> {
+                        statusText = if (slotIndex == 0) I18n.t(Str.STATUS_NO_TASKBAR) else ""
+                        sleep(1000, gen)
+                        continue
                     }
-                    // 用户可能刚把任务栏从底部拖到侧边：把已经建好的窗口收掉。
-                    val stale = window
-                    if (stale != null) {
-                        dismissWindow(
-                            stale, image, painter, dpiScale, settings, refreshHz,
-                            animate = false
-                        )
-                        window = null
-                        image = null
+
+                    // 没轮到自己的任务栏就安静等待，热插拔后自动各就各位
+                    WindowHost.Scan.NotMyTaskbar -> {
+                        statusText = if (slotIndex == 0) I18n.t(Str.STATUS_NO_TASKBAR) else ""
+                        sleep(if (slotIndex == 0) 1000L else 2000L, gen)
+                        continue
                     }
-                    sleep(2000, gen)
-                    continue
-                }
 
-                // 回到外层说明刚换过任务栏（Explorer 重启之类），
-                // 上一轮占住的那块空闲区未必还在，重新评估一次。
-                slotChooser.reset()
+                    is WindowHost.Scan.Unsupported -> {
+                        statusText = if (scan.sideways) {
+                            I18n.t(Str.STATUS_SIDEWAYS_TASKBAR)
+                        } else {
+                            I18n.t(Str.STATUS_NO_SLOT, MIN_SLOT_WIDTH)
+                        }
+                        // 用户可能刚把任务栏从底部拖到侧边：把已经建好的窗口收掉
+                        host.dismiss(lastContent, settings, animate = false, fade = surfaceFade)
+                        lastContent = null
+                        sleep(2000, gen)
+                        continue
+                    }
 
-                val initial = Geometry.of(taskbar, settings, slotChooser)
-                if (initial == null) {
-                    statusText = I18n.t(Str.STATUS_NO_SLOT, MIN_SLOT_WIDTH)
-                    sleep(1000, gen)
-                    continue
+                    WindowHost.Scan.NoSlot -> {
+                        statusText = I18n.t(Str.STATUS_NO_SLOT, MIN_SLOT_WIDTH)
+                        sleep(1000, gen)
+                        continue
+                    }
+
+                    is WindowHost.Scan.Ready -> scan.geometry
                 }
 
                 // 唯一需要真正重建窗口的情况：父窗口变了（嵌入 ↔ 浮动条）。
                 // 父窗口是 CreateWindowEx 时定死的，改不了。
-                val existing = window
-                if (existing == null || existing.embed() != settings.embed) {
-                    if (existing != null) {
-                        dismissWindow(
-                            existing, image, painter, dpiScale, settings, refreshHz,
-                            animate = Win32.isAlive(taskbar.hwnd) && existing.isAlive()
-                        )
-                    }
-                    window = null
-                    val created = try {
-                        TaskbarLayerWindow(
-                            taskbar.hwnd, initial.x, initial.y,
-                            initial.width, initial.height, settings.embed
-                        )
-                    } catch (t: Throwable) {
-                        statusText = I18n.t(Str.STATUS_CREATE_FAILED) + t.message
-                        lastError = t.toString()
-                        null
-                    }
-                    if (created == null) {
+                // 重建统一走 host.reopen()：拆旧（可淡出）→ 建新 → 重置画布与点击监听。
+                val existing = host.window
+                if (existing == null || !host.embedMatches(settings.embed)) {
+                    val opened = host.reopen(
+                        geometry = initial,
+                        embed = settings.embed,
+                        settings = settings,
+                        content = lastContent,
+                        fade = surfaceFade,
+                        animateOld = host.taskbarAlive() && existing?.isAlive() == true,
+                        onResetContent = {
+                            // 新窗口没有推屏、没有过渡，从「完全隐藏」起步
+                            pushPhase = PushPhase.IDLE
+                            pendingPushDir = 0
+                            pendingPushStyle = null
+                            pushNewFrame = null
+                            pushRenderer.reset()
+                            // 内容一出现，第一帧就从 0 开始用同一条 300ms 曲线淡进来。
+                            // 少了这一步，首帧就是满亮度——窗口啪一下弹出来。
+                            surfaceFade.beginHidden()
+                            introPending = true
+                            // 旧画面不能沿用：这是另一个窗口，它自己还没显示过任何东西
+                            lastContent = null
+                        }
+                    )
+                    if (!opened) {
+                        statusText =
+                            I18n.t(Str.STATUS_CREATE_FAILED) + (host.createError?.message ?: "")
+                        lastError = host.createError?.toString()
                         sleep(1500, gen)
                         continue
                     }
-                    window = created
-                    pushPhase = PushPhase.IDLE
-                    pendingPushDir = 0
-                    pendingPushStyle = null
-                    pushNewFrame = null
-                    pushRenderer.reset()
-                            startClickWatcher(created, painter, gen)
-                    image = null
-                    // 新窗口从「完全隐藏」起步：内容一出现，第一帧就从 0 开始用同一条
-                    // 300ms 曲线淡进来。少了这一步，首帧就是满亮度——窗口啪一下弹出来。
-                    surfaceFade.beginHidden()
-                    introPending = true
-                    // 旧画面不能沿用：这是另一个窗口，它自己还没显示过任何东西
-                    lastContent = null
                 }
 
-                // 走到这里窗口一定已经在上面建好了（创建失败会 continue）
-                val win = requireNotNull(window)
-                val sized = ensureCanvas(image, initial.width, initial.height)
-                if (sized == null) {
-                    continue
-                }
-                image = sized
+                // 走到这里窗口一定已经在上面建好了（建窗失败会 continue）
                 // 显式写类型：局部变量后面会被非空的值重新赋值多次
-                var canvas: BufferedImage = sized
-                win.setBounds(initial.x, initial.y, initial.width, initial.height)
+                var canvas: BufferedImage = host.applyInitial(initial, settings) ?: continue
                 // 新建窗口/画布是空白的：必须作废上一窗口的「已推帧」标识，
                 // 否则静止帧跳过会认为画面没变，把空白留在屏上。
                 lastPushedKey = null
                 lastPushedAlpha = -1
                 lastPushedDy = 0.0
 
-                geometryKey = settings.geometryKey(handle, taskbar.dpi, taskbarHeight)
-                lastScanAt = System.currentTimeMillis()
-                statusText = paneLabel() + describeState(taskbar, initial, settings)
+                statusText =
+                    paneLabel() + describeState(requireNotNull(host.taskbar), initial, settings)
 
                 // 上一帧实际使用的设置快照：设置一变就必须重画，不能让
                 // 「静止帧跳过」把改变吞掉（改封面圆角/字号等不改变歌词身份，
@@ -483,7 +459,7 @@ private class TaskbarPane(
                 // 上一帧是否用 DWM vblank 做节拍：是的话这一帧开始先等下一拍再取时间/绘制
                 var vblankPaced = false
 
-                while (active(gen) && win.isAlive() && Win32.isAlive(taskbar.hwnd)) {
+                while (active(gen) && host.windowAlive() && host.taskbarAlive()) {
                     // 动画统一对齐合成器：等 vblank 后再绘制/合成/推帧，
                     // 否则定时器与 60Hz 刷新会拍频，动画看起来一顿一顿。
                     // 失败（老系统/远程桌面没有 dwmapi）就退回定时器节拍。
@@ -511,48 +487,34 @@ private class TaskbarPane(
                         break
                     }
                     // 父子关系变了，只能回去重建
-                    if (current.embed != win.embed()) {
+                    if (!host.embedMatches(current.embed)) {
                         break
                     }
 
-                    win.pumpMessages()
-
+                    host.pumpMessages()
 
                     // 几何：设置一变就立刻重算（这里只是 Move/Resize，画面不中断），
                     // 另外每 SCAN_INTERVAL_MS 重扫一次任务栏——图标增减会改变空闲区。
-                    val nowMs = System.currentTimeMillis()
-                    val due = nowMs - lastScanAt >= SCAN_INTERVAL_MS
-                    val key = current.geometryKey(handle, taskbar.dpi, taskbarHeight)
-                    if (key != geometryKey || due) {
-                        lastScanAt = nowMs
-                        geometryKey = key
-                        // 任务栏被拖到屏幕侧边时，手里这份 Taskbar 的矩形已经过时，
-                        // 再算下去会得到畸形窗口。回外层重新挑任务栏并给出状态。
-                        val fresh = Win32.rectOf(taskbar.hwnd)
-                        if (fresh != null &&
-                            !TaskbarGeometry.isSupported(fresh.width(), fresh.height())
-                        ) {
-                            break
-                        }
-                        val g = Geometry.of(taskbar, current, slotChooser)
-                        if (g == null) {
+                    when (val layout = host.relayout(current)) {
+                        WindowHost.Relayout.Unchanged -> Unit
+                        // 任务栏被拖到屏幕侧边：回外层重新挑任务栏并给出状态
+                        WindowHost.Relayout.TaskbarUnsupported -> break
+                        WindowHost.Relayout.NoCanvas -> break
+                        WindowHost.Relayout.NoSlot -> {
                             // 暂时没有空闲区：画面保持原样，等下次重扫就好，
                             // 绝不能把窗口拆了——那样一有通知弹出来歌词就闪一下
                             statusText = I18n.t(Str.STATUS_NO_SLOT, MIN_SLOT_WIDTH)
-                        } else {
-                            val resized = ensureCanvas(image, g.width, g.height)
-                            if (resized == null) {
-                                break
-                            }
-                            image = resized
-                            canvas = resized
-                        canvasFull = false
-                            win.setBounds(g.x, g.y, g.width, g.height)
+                        }
+
+                        is WindowHost.Relayout.Resized -> {
+                            canvas = requireNotNull(host.image)
+                            canvasFull = false
                             // 尺寸变了 DIB 是新的，里面是空白：下一帧必须推上去
                             hiddenPushed = false
                             lastPushedKey = null
                             lastPushedAlpha = -1
-                            statusText = paneLabel() + describeState(taskbar, g, current)
+                            statusText = paneLabel() +
+                                describeState(requireNotNull(host.taskbar), layout.geometry, current)
                         }
                     }
 
