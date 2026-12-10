@@ -95,6 +95,15 @@ object EmbeddedFont {
         }.getOrDefault(emptyList())
     }
     private val fileFaces = HashMap<java.nio.file.Path, List<java.awt.Font>>()
+    /** 采样文本所属脚本块（用于按脚本缓存回退字体/扫描结果）。 */
+    private fun scriptKey(text: String): String = when {
+        text.any { it.code in 0xAC00..0xD7A3 || it.code in 0x1100..0x11FF } -> "hangul"
+        text.any { it.code in 0x0400..0x04FF } -> "cyrillic"
+        text.any { it.code in 0x0E00..0x0E7F } -> "thai"
+        text.any { it.code in 0x0900..0x0DFF } -> "indic"
+        else -> "other"
+    }
+
     /** 已扫描过字体目录、且没有可用字体的脚本：避免每行都重新扫盘。 */
     private val fileScanDone = HashSet<String>()
 
