@@ -162,8 +162,7 @@ private class TaskbarPane(
      * 换行动画的**起始延迟**全靠它：原来最坏要等 33ms 才检测到新行，
      * 动画看起来就是「先顿一下再动」。
      */
-    private val tickLock = ReentrantLock()
-    private val tick: Condition = tickLock.newCondition()
+    private val clock = FrameClock()
 
     /**
      * 唤醒计数。用计数而不是布尔标志：布尔标志在「画完一帧」到「进入 waitUntil」
@@ -195,7 +194,7 @@ private class TaskbarPane(
         // 旧线程也不会跟着一起复活。
         generation++
         // 叫醒可能正卡在 awaitNanos 上的渲染线程，别让它干等当前这一拍
-        tickLock.withLock { tick.signalAll() }
+        clock.signalAll()
         val t = thread
         thread = null
         if (t != null && t != Thread.currentThread()) {
@@ -246,12 +245,7 @@ private class TaskbarPane(
      * 只提前唤醒，**不**改变帧预算，所以不会把帧率拉上去。
      * 由播放扩展点在 `onLyricsLineUpdated` / `onSeekTo` / 播放状态变化时调用。
      */
-    fun wake() {
-        tickLock.withLock {
-            wakeCounter++
-            tick.signalAll()
-        }
-    }
+    fun wake() = clock.wake()
 
     // ── 渲染线程 ────────────────────────────────────────────────────────
 
@@ -1149,39 +1143,11 @@ private class TaskbarPane(
      * 1. 歌词一变就能立刻醒（换行动画的起始延迟从最坏 33ms 降到接近 0）；
      * 2. `stop()` 不用干等当前这一拍走完。
      */
-    private fun waitUntil(targetNanos: Long, gen: Int, spin: Boolean = true): Boolean = tickLock.withLock {
-            val start = wakeCounter
-            var woken = false
-            while (active(gen)) {
-                val remaining = targetNanos - System.nanoTime()
-                if (remaining <= 0) {
-                    break
-                }
-                if (wakeCounter != start) {
-                    woken = true
-                    break
-                }
-                // 低性能模式（或不在动画中）完全不自旋：那 1ms 自旋只对
-                // 60fps 以上的帧对齐有意义，平时是纯烧 CPU。
-                if (!spin || remaining > SPIN_WINDOW_NANOS) {
-                    try {
-                        val wait = if (spin) remaining - SPIN_WINDOW_NANOS else remaining
-                        tick.awaitNanos(wait)
-                    } catch (_: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        break
-                    }
-                } else {
-                    // 最后一段自旋收尾。等待唤醒的实际时刻有 ±1ms 的浮动，
-                    // 用自旋把帧间隔钉死：实测抖动从 1.31ms 降到 0.65ms。
-                    Thread.onSpinWait()
-                }
-            }
-            woken
-        }
+    private fun waitUntil(targetNanos: Long, gen: Int, spin: Boolean = true): Boolean =
+        clock.await(targetNanos, spin, isActive = { active(gen) })
 
     private fun sleep(ms: Long, gen: Int) {
-        waitUntil(System.nanoTime() + ms * 1_000_000L, gen, spin = false)
+        clock.sleep(ms, isActive = { active(gen) })
     }
 
     /** 当前线程是否还是「现在这一代」的渲染线程。 */
