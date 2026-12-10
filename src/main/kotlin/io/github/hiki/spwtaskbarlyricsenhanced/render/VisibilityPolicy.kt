@@ -1,5 +1,7 @@
 package io.github.hiki.spwtaskbarlyricsenhanced.render
 
+import kotlin.math.roundToInt
+
 /**
  * 帧循环里的「这一拍画什么」决策（纯函数）。
  *
@@ -34,7 +36,7 @@ internal object VisibilityPolicy {
 
     /** 整体透明度（0..255）。 */
     fun windowAlpha(level: Double): Int =
-        (level * 255.0).toInt().coerceIn(0, 255)
+        (level * 255.0).roundToInt().coerceIn(0, 255)
 
     /** 这一拍是否已经完全不可见。 */
     fun fullyHidden(surfaceHidden: Boolean, windowAlpha: Int): Boolean =
