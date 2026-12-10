@@ -79,7 +79,7 @@ internal class PushRenderer {
         if (k <= 0.0) return
         val amp = when (style) {
             SwipeAnimation.SLIDE -> canvas.width * NUDGE_RATIO
-            SwipeAnimation.SLIDE_UP -> canvas.height * 0.06
+            SwipeAnimation.SLIDE_UP -> canvas.height * NUDGE_VERTICAL_RATIO
             else -> 0.0
         }
         val (dx, dy) = swipeFeedbackOffset(style, dir, amp, k)
@@ -233,5 +233,8 @@ internal class PushRenderer {
 
         /** 推屏甩动幅度：画布宽度的 5%。 */
         const val NUDGE_RATIO = 0.05
+
+        /** 上推甩动幅度：画布高度的 6%。 */
+        const val NUDGE_VERTICAL_RATIO = 0.06
     }
 }

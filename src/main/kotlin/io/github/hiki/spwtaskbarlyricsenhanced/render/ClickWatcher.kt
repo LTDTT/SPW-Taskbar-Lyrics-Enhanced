@@ -122,28 +122,31 @@ internal class ClickWatcher(
                     }
 
                     is PointerEvent.Swipe -> {
-                        val action = if (event.direction > 0) s.swipeRight else s.swipeLeft
-                        Diag.mark(
-                            "swipe",
-                            (if (event.direction > 0) "right:" else "left:") + action.name
-                        )
-                        requestPush(
-                            slideDirectionFor(action), LyricsStore.song?.key, null
-                        )
-                        ClickActions.dispatch(action)
+                        val resolved = GestureActionResolver.horizontal(event.direction, s)
+                        if (resolved == null) {
+                            // 该方向设置为「不响应」：不动画、不派发
+                            requestPush(0, null, null)
+                        } else {
+                            Diag.mark(
+                                "swipe",
+                                (if (event.direction > 0) "right:" else "left:") +
+                                    resolved.action.name
+                            )
+                            requestPush(resolved.pushDir, LyricsStore.song?.key, resolved.style)
+                            ClickActions.dispatch(resolved.action)
+                        }
                     }
 
                     is PointerEvent.VerticalSwipe -> {
                         val up = event.direction < 0
-                        val action = if (up) s.swipeUp else s.swipeDown
-                        Diag.mark("swipe", (if (up) "up:" else "down:") + action.name)
-                        // 垂直拖动固定用上推动画
-                        requestPush(
-                            slideDirectionFor(action),
-                            LyricsStore.song?.key,
-                            SwipeAnimation.SLIDE_UP
-                        )
-                        ClickActions.dispatch(action)
+                        val resolved = GestureActionResolver.vertical(up, s)
+                        if (resolved == null) {
+                            requestPush(0, null, null)
+                        } else {
+                            Diag.mark("swipe", (if (up) "up:" else "down:") + resolved.action.name)
+                            requestPush(resolved.pushDir, LyricsStore.song?.key, resolved.style)
+                            ClickActions.dispatch(resolved.action)
+                        }
                     }
 
                     null -> Unit
@@ -155,11 +158,5 @@ internal class ClickWatcher(
         thread.isDaemon = true
         thread.name = if (isSecondaryPane) "spw-click-watch-2" else "spw-click-watch"
         thread.start()
-    }
-
-    private fun slideDirectionFor(action: ClickAction): Int = when (action) {
-        ClickAction.NEXT -> -1
-        ClickAction.PREVIOUS -> 1
-        else -> 0
     }
 }

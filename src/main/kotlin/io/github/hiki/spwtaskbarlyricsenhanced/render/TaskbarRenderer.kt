@@ -1295,7 +1295,6 @@ private class TaskbarPane(
             taskbars.filter { it.secondary }.getOrNull(slotIndex - 1)
         }
 
-    /** 动作 → 推屏方向（-1 内容左移 = 下一首；+1 内容右移 = 上一首；0 不动画）。 */
     /** 按目标尺寸复用离屏图，避免每次推屏都新建。 */
     private fun reuseImage(reference: BufferedImage, current: BufferedImage?): BufferedImage =
         if (current != null && current.width == reference.width && current.height == reference.height) {
