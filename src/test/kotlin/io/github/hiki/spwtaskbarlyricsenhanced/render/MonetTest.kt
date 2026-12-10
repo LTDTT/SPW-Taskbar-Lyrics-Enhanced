@@ -33,6 +33,24 @@ class MonetTest {
     }
 
     @Test
+    fun grayCoverYieldsMonochromeTones() {
+        val tones = Monet.monochromeTones(solid(Color(128, 128, 128)))
+        assertNotNull(tones, "灰度封面应有单色莫奈兜底")
+        assertEquals(0f, tones.hue, 1e-6f)
+        assertEquals(tones.lyric.red, tones.lyric.green, "单色莫奈应为中性灰")
+        assertEquals(tones.lyric.green, tones.lyric.blue, "单色莫奈应为中性灰")
+        assertTrue(tones.gradient.size >= 3, "单色也应有多档灰阶")
+        assertTrue(tones.lyric.red > tones.gradient.last().red, "亮字色应比深色阶亮")
+    }
+
+    @Test
+    fun grayCoverGradientPairIsMonochrome() {
+        val pair = Monet.gradientPair(solid(Color(200, 200, 200)))
+        assertNotNull(pair, "灰度封面的渐变端点应走单色莫奈")
+        assertTrue(pair[0] != pair[1], "单色渐变两端仍应有明暗差")
+    }
+
+    @Test
     fun gradientPairSpansTones() {
         val pair = Monet.gradientPair(solid(Color(40, 120, 200)))
         assertNotNull(pair)

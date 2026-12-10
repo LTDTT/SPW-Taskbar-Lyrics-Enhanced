@@ -102,9 +102,57 @@ object Monet {
         return Tones(hue, accent, lyric, deep, gradient)
     }
 
-    /** 渐变端点（两端色），无取色时返回 null。 */
+    /**
+     * 灰度/无彩色封面的兜底配色（单色莫奈）。
+     *
+     * 纯黑、纯白、灰度封面的 [tones] 会返回 null；这时不再让调用方沿用上一首的
+     * 彩色，而是用封面平均亮度派生一组中性灰阶，保证"黑白封面也有层次、
+     * 又不会残留上一首的颜色"。
+     */
+    @Synchronized
+    fun monochromeTones(cover: BufferedImage?): Tones? {
+        if (cover == null) return null
+        if (monoValid && cover === monoCover) return monoCache
+        var sum = 0.0
+        var count = 0
+        val hsb = FloatArray(3)
+        for (y in 0 until cover.height) {
+            for (x in 0 until cover.width) {
+                val argb = cover.getRGB(x, y)
+                if ((argb ushr 24) < 128) continue
+                Color.RGBtoHSB((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, hsb)
+                sum += hsb[2]
+                count++
+            }
+        }
+        val lum = if (count == 0) 0.5 else (sum / count).coerceIn(0.0, 1.0)
+        // 亮度只用来微调灰阶起点，不反转明暗（文字仍要适配任务栏底色）
+        val light = (0.90 + lum * 0.06).coerceAtMost(0.99).toFloat()
+        val result = Tones(
+            hue = 0f,
+            accent = Color.getHSBColor(0f, 0f, (light - 0.10f).coerceAtLeast(0.3f)),
+            lyric = Color.getHSBColor(0f, 0f, light),
+            deep = Color.getHSBColor(0f, 0f, 0.12f),
+            gradient = listOf(
+                Color.getHSBColor(0f, 0f, light),
+                Color.getHSBColor(0f, 0f, (light - 0.16f).coerceAtLeast(0.25f)),
+                Color.getHSBColor(0f, 0f, (light - 0.32f).coerceAtLeast(0.18f)),
+                Color.getHSBColor(0f, 0f, (light - 0.48f).coerceAtLeast(0.12f))
+            )
+        )
+        monoCover = cover
+        monoCache = result
+        monoValid = true
+        return result
+    }
+
+    private var monoCover: BufferedImage? = null
+    private var monoCache: Tones? = null
+    private var monoValid = false
+
+    /** 渐变端点（两端色）。灰度封面用单色莫奈，不会返回 null。 */
     fun gradientPair(cover: BufferedImage?): IntArray? {
-        val t = tones(cover) ?: return null
+        val t = tones(cover) ?: monochromeTones(cover) ?: return null
         return intArrayOf(t.gradient.first().rgb, t.gradient.last().rgb)
     }
 }

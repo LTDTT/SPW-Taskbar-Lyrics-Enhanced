@@ -293,8 +293,14 @@ class LyricsPainter {
      * 而不是"啪"一下换成新歌的主色。
      */
     private fun animatedAccent(cover: BufferedImage?, nowNanos: Long, s: RenderSettings): Color? {
-        // 换歌瞬间封面可能还没解码：保留上一首的取色继续用，等新封面到了再过渡
-        val target = coverAccent(cover) ?: return currentAccent(nowNanos)
+        // 换歌瞬间封面还没解码：保留上一首的取色；封面已就绪但无彩色（黑白/灰度）
+        // 则过渡到单色莫奈，避免频谱残留上一首的颜色
+        val target = coverAccent(cover)
+            ?: if (cover != null) {
+                Monet.monochromeTones(cover)?.accent ?: return currentAccent(nowNanos)
+            } else {
+                return currentAccent(nowNanos)
+            }
         if (s.lowPerformance) {
             accentFrom = target
             accentTweenTarget = target
@@ -2264,7 +2270,10 @@ class LyricsPainter {
             ForegroundMode.SYSTEM ->
                 if (Win32.isSystemLightTheme()) DARK_FOREGROUND else LIGHT_FOREGROUND
             ForegroundMode.MONET, ForegroundMode.MONET_GRADIENT -> {
-                val target = Monet.tones(frameCover)?.lyric?.rgb
+                // 封面已就绪但没有可提取颜色（黑白/灰度）：用单色莫奈兜底，
+            // 不能像"封面还没解码"那样沿用上一首的彩色
+            val target = (Monet.tones(frameCover) ?: Monet.monochromeTones(frameCover))
+                ?.lyric?.rgb
                 if (target != null && target != fgTo) {
                     fgFrom = currentForeground(nowNanos)
                     fgTo = target
