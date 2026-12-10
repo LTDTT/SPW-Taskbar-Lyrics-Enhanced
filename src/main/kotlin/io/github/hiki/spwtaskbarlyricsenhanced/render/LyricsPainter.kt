@@ -623,16 +623,19 @@ class LyricsPainter {
             val contentScale = LyricsLayout.contentScaleForPitch(
                 rowPitchForScale, s.fontSize * layout
             )
-            val mainFont = font(s.fontFamily, s.fontSize * layout * contentScale, s.bold)
+            // 内置 MiSans VF 不含韩文等字形：整段文本缺字时退回逻辑字体 SansSerif，
+            // 由系统按脚本选择实际字体，否则缺字会渲染成空白（看起来像"歌词不显示"）
+            val family = effectiveFamily(s, frame)
+            val mainFont = font(family, s.fontSize * layout * contentScale, s.bold)
             val secondFont = font(
-                s.fontFamily, s.fontSize * layout * contentScale * SECOND_FONT_RATIO, s.bold
+                family, s.fontSize * layout * contentScale * SECOND_FONT_RATIO, s.bold
             )
             val gamma = (s.textGammaPercent / 100.0).coerceIn(0.5, 3.0)
             val lightOnDark = luma(fg) > 128
 
             val rows = buildRows(
                 g, h, boxTop, boxH, frame, s, layout, textLeft, textRight, mainFont, secondFont,
-                transition, nowNanos
+                transition, nowNanos, family
             )
 
             // ── 文字与阴影 ────────────────────────────────────────────────
@@ -716,7 +719,8 @@ class LyricsPainter {
         mainFont: Font,
         secondFont: Font,
         transition: LineTransition?,
-        nowNanos: Long
+        nowNanos: Long,
+        family: String = s.fontFamily
     ): List<Row> {
         val (rowTop, rowSecond) = LyricsLayout.rowCentersScaled(h, layout, s.bgHeightPercent)
         val mid = (rowTop + rowSecond) / 2.0
@@ -826,7 +830,7 @@ class LyricsPainter {
         // 不会再出现罗马音和原文压在一起的情况。
         var mainFontUsed = mainFont
         var secondFontUsed = secondFont
-        var romajiFont = font(s.fontFamily, mainFont.size * romajiFontRatio, s.bold)
+        var romajiFont = font(family, mainFont.size * romajiFontRatio, s.bold)
         var mainRestY = rowTop
         var romajiRestY = rowTop
         var mainTextRight = textRight
@@ -838,8 +842,8 @@ class LyricsPainter {
         run {
             var k = 1.0
             while (true) {
-                val mf = font(s.fontFamily, mainFont.size * k, s.bold)
-                val rf = font(s.fontFamily, mainFont.size * k * romajiFontRatio, s.bold)
+                val mf = font(family, mainFont.size * k, s.bold)
+                val rf = font(family, mainFont.size * k * romajiFontRatio, s.bold)
                 g.font = rf
                 rH = g.fontMetrics.height * 1.02
                 g.font = mf
@@ -847,7 +851,7 @@ class LyricsPainter {
                 if (rH + mH <= boxH || k <= 0.7) {
                     mainFontUsed = mf
                     romajiFont = rf
-                    secondFontUsed = font(s.fontFamily, secondFont.size * k, s.bold)
+                    secondFontUsed = font(family, secondFont.size * k, s.bold)
                     val top = boxTop + ((boxH - (rH + mH)) / 2.0).coerceAtLeast(0.0)
                     romajiRestY = top + rH / 2.0
                     mainRestY = top + rH + mH / 2.0
@@ -2232,6 +2236,19 @@ class LyricsPainter {
         } catch (_: Throwable) {
             fallback
         }
+    }
+
+    private fun effectiveFamily(
+        s: RenderSettings,
+        frame: LyricsFrame
+    ): String {
+        if (!EmbeddedFont.isEmbedded(s.fontFamily)) return s.fontFamily
+        val sample = buildString {
+            append(frame.mainText)
+            frame.secondText?.let { append(it) }
+            frame.romajiText?.let { append(it) }
+        }
+        return if (EmbeddedFont.canDisplay(sample)) s.fontFamily else Font.SANS_SERIF
     }
 
     private fun resolveForeground(s: RenderSettings, nowNanos: Long): Int =

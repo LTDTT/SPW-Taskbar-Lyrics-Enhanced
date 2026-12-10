@@ -66,6 +66,13 @@ object EmbeddedFont {
         }
     }
 
+    /** 内置字体是否能显示整段文本（false = 需要系统字体兜底，例如韩文）。 */
+    fun canDisplay(text: String): Boolean {
+        if (text.isEmpty()) return true
+        val f = load() ?: return false
+        return f.canDisplayUpTo(text) == -1
+    }
+
     /** 供测试/诊断：字体是否成功加载。 */
     val loaded: Boolean
         get() = load() != null
