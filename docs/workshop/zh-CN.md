@@ -4,7 +4,7 @@
 [hr][/hr]
 
 [b]维护状态[/b]
-本模组 v1.25.0 为最终版，已停止后续维护，不再跟进 Salt Player / Workshop API 更新。源码与历史版本保持可获取。兼容 Salt Player for Windows 1.20.x。
+本模组 v1.25.0 为最终版，功能和稳定性已相对完善，已停止后续维护，不再跟进 Salt Player / Workshop API 更新。源码与历史版本保持可获取。兼容 Salt Player for Windows 1.20.x。
 
 [hr][/hr]
 
@@ -93,7 +93,7 @@
 Windows 10 / 11，需要 Salt Player for Windows 1.20.x。
 
 [b]还会更新吗？[/b]
-不会。v1.25.0 是最终版，项目已归档，不再跟进宿主更新。
+不会。v1.25.0 是最终版，项目已归档，不再跟进宿主更新。有需要的可以自行fork维护。
 
 [hr][/hr]
 

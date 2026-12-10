@@ -4,7 +4,7 @@ Salt Player's lyrics on your Windows taskbar: word-by-word highlighting, a live 
 [hr][/hr]
 
 [b]Maintenance status[/b]
-v1.25.0 is the final release. This project is no longer maintained and will not be updated for future Salt Player / Workshop API changes. Source code and historical releases remain available. Compatible with Salt Player for Windows 1.20.x.
+v1.25.0 is the final release. Features and stability are considered complete; the project is no longer maintained and will not be updated for future Salt Player / Workshop API changes. Source code and historical releases remain available. Compatible with Salt Player for Windows 1.20.x.
 
 [hr][/hr]
 
@@ -93,7 +93,7 @@ No, they conflict - enable only one.
 Windows 10 / 11 with Salt Player for Windows 1.20.x.
 
 [b]Will it be updated?[/b]
-No. v1.25.0 is the final release; the project is archived and will not follow future host updates.
+No. v1.25.0 is the final release; the project is archived and will not follow future host updates. Feel free to fork it if you need to keep maintaining it.
 
 [hr][/hr]
 

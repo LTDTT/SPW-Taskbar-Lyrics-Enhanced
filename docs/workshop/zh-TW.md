@@ -4,7 +4,7 @@
 [hr][/hr]
 
 [b]維護狀態[/b]
-本模組 v1.25.0 為最終版，已停止後續維護，不再跟進 Salt Player / Workshop API 更新。原始碼與歷史版本仍可取得。相容 Salt Player for Windows 1.20.x。
+本模組 v1.25.0 為最終版，功能與穩定性已相對完善，已停止後續維護，不再跟進 Salt Player / Workshop API 更新。原始碼與歷史版本仍可取得。相容 Salt Player for Windows 1.20.x。
 
 [hr][/hr]
 
@@ -93,7 +93,7 @@
 Windows 10 / 11，需要 Salt Player for Windows 1.20.x。
 
 [b]還會更新嗎？[/b]
-不會。v1.25.0 是最終版，專案已封存，不再跟進宿主更新。
+不會。v1.25.0 是最終版，專案已封存，不再跟進宿主更新。有需要的可以自行 fork 維護。
 
 [hr][/hr]
 
