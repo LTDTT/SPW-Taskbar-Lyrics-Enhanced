@@ -1364,7 +1364,14 @@ private class TaskbarPane(
 
     private fun describeState(
         taskbar: Win32.Taskbar, g: Geometry, s: RenderSettings
-    ): String = PaneText.describeState(taskbar, g, s)
+    ): String = PaneText.describeState(
+        embed = s.embed,
+        slotStart = g.slot.start,
+        slotWidth = g.slot.width,
+        paneWidth = g.width,
+        paneHeight = g.height,
+        dpi = taskbar.dpi
+    )
 
     /**
      * 等到 [targetNanos]；返回 true 表示是被 [wake] 提前叫醒的。
