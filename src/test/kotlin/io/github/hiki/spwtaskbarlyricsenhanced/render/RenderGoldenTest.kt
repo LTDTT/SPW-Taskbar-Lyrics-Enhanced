@@ -8,7 +8,6 @@ import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import org.junit.Assume.assumeTrue
 
 /**
  * 渲染像素基线（golden）。
@@ -25,8 +24,8 @@ import org.junit.Assume.assumeTrue
  * .\gradlew.bat test --tests "*RenderGoldenTest*" -Dgolden.update=true
  * ```
  *
- * ⚠️ 基线依赖字体：本机没有「思源黑体」时整条测试**跳过**（CI 上通常没有），
- * 这是有意的——换字体渲染出的字形不同，比对没有意义。
+ * 基线使用插件内置的 MiSans VF（随包分发、JDK 26 渲染确定性高），
+ * 所以 CI 默认执行；只有显式改渲染行为时才用 `-Pgolden.update=true` 更新基线。
  */
 class RenderGoldenTest {
 
@@ -204,17 +203,10 @@ class RenderGoldenTest {
 
     @Test
     fun `renderer output matches committed golden baselines`() {
-        // 像素基线跟**具体字体**绑定（同一段字，换字体就是另一批像素），
-        // 所以不能无条件跑：CI 上字体与作者机器不同，必然全红。
-        // 用显式开关控制，改渲染时本地跑一次：
-        //   1) 生成/更新基线：.\gradlew.bat test --tests "*RenderGoldenTest*" -Pgolden.update=true
-        //   2) 只校验：        .\gradlew.bat test --tests "*RenderGoldenTest*"
-        // 想让它进 CI，得先把字体随测试资源打包（思源黑体 OFL，可直接分发）。
-        assumeTrue(
-            "像素基线只在显式开启时运行（GOLDEN=1 或 -Pgolden.update=true），它不是跨机器的断言",
-            System.getenv("GOLDEN") == "1" ||
-                System.getProperty("golden.update") == "true"
-        )
+        // 基线使用插件**内置的 MiSans VF**（测试与运行共用同一份字体资源），
+        // 不依赖本机装了哪种字体，因此可以在 CI 上直接跑。
+        // 渲染行为是有意改动时更新基线：
+        //   .\gradlew.bat test --tests "*RenderGoldenTest*" -Pgolden.update=true
 
         val dir = File("src/test/resources/golden")
         dir.mkdirs()

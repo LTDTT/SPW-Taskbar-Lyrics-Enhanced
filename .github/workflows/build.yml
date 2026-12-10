@@ -37,7 +37,7 @@ jobs:
 
       # 这一步包含全部三层可自动化的验证（见 docs/TESTING.md）：
       #   单元测试 / 渲染结构不变量（与字体无关）/ 配置契约 / 文档一致性
-      # 像素基线 RenderGoldenTest 默认跳过：它逐像素比对，依赖本机字体，
+      # 像素基线 RenderGoldenTest 使用内置 MiSans VF，CI 默认执行；
       # 在 CI 上必然误报。要跑它需要先把字体随测试资源打包（尚未做）。
       - name: Tests (unit + invariants + contract + docs)
         run: .\gradlew.bat test --no-daemon
