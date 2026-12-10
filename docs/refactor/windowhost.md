@@ -1,4 +1,4 @@
-# 重构计划：WindowHost 抽取（第 1 轮）
+# 重构计划：WindowHost 抽取（第 1 轮，已完成）
 
 - 基线版本：v1.22.0（`main` = `39d4bcc`）
 - 目标：把 `TaskbarPane`（`TaskbarRenderer.kt`）里的窗口生命周期与任务栏扫描抽成 `WindowHost`
@@ -113,3 +113,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\verify-spmod
 
 真机手测：窗口重建（切换嵌入/浮动、重启 Explorer）、副屏热插拔、不同 DPI 缩放、
 拖动图标使空闲区变化（应 Move/Resize 而非重建）、侧边任务栏、动画与手势回归。
+
+## 当前进度（2026-12-10）
+
+- ✅ 第 1 轮：`WindowHost` 已抽取（v1.22.1），`TaskbarPane` 只留帧内容与节拍；
+- ✅ 铺垫：`FrameClock`（帧时钟）、`RepaintPolicy`/`AnimationPolicy`/`FramePacing`（帧决策）、
+  `FrameStats`、`PushPolicy`/`PushRenderer`、`GestureActionResolver`、`DirtyRegion` 均已独立；
+- ⬜ 第 2 轮（未开始）：`FrameLoop` 抽取——把 `TaskbarPane.loop()` 的帧构建与绘制编排整体迁出。
+  注意：`loop()` 与剩余状态（surfaceFade、lastContent、push 状态、frameStats、宿主回调）
+  高度耦合，迁移需要同时搬状态，属于高风险批次，建议独立会话完成并跑像素基线。

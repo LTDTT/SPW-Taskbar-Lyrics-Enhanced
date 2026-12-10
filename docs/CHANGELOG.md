@@ -1,5 +1,12 @@
 # 更新记录
 
+## v1.22.5（2026-12-10）
+
+**可维护性：第 1 轮收尾**
+- 清理 FrameClock 迁移后遗留的未用 import / 常量
+- `docs/ARCHITECTURE.md` 同步 WindowHost、FrameClock、帧决策组件
+- `docs/refactor/windowhost.md` 标记第 1 轮完成，并记录第 2 轮（FrameLoop）的耦合风险
+**测试** 472 全绿
 ## v1.22.4（2026-12-10）
 
 **可维护性：渲染帧时钟抽成 FrameClock**

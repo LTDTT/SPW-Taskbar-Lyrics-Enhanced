@@ -10,9 +10,6 @@ import io.github.hiki.spwtaskbarlyricsenhanced.actions.ClickActions
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
 import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.SongOffsets
 import java.awt.image.BufferedImage
-import java.util.concurrent.locks.Condition
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 import kotlin.math.roundToInt
 
 /** `buildFrame` 的结果：这一帧的内容 + 它的身份（用来判断要不要起过渡）。 */
@@ -1184,8 +1181,7 @@ private class TaskbarPane(
          */
     
         /** 帧末尾的自旋窗口，1ms。见 [waitUntil]。 */
-        const val SPIN_WINDOW_NANOS = 1_000_000L
-
+    
         /**
          * 启动时主动让给宿主的时间，毫秒。
          *
