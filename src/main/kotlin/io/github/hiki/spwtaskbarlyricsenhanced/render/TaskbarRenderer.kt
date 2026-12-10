@@ -521,7 +521,7 @@ private class TaskbarPane(
                     }
                     val level = surfaceFade.level(nowNanos)
                     val surfaceAnimating = surfaceFade.animating(nowNanos)
-                    val windowAlpha = (level * 255.0).roundToInt().coerceIn(0, 255)
+                    val windowAlpha = VisibilityPolicy.windowAlpha(level)
                     val layoutScale = LyricsLayout.scale(host.dpiScale, current)
                     val fadeDy = if (level >= 1.0) 0.0 else SurfaceFade.offsetPx(level, layoutScale)
 
@@ -621,7 +621,7 @@ private class TaskbarPane(
                     // 这一拍既不必重画也不必再调 UpdateLayeredWindow。
                     // 暂停 / 播放结束之后这是常态：以前每 33ms 仍会把整块画布重画一遍
                     // 再推一次图（两层 235KB 的拷贝 + 一次系统调用），纯浪费。
-                    val fullyHidden = surfaceFade.hidden(nowNanos) && windowAlpha == 0
+                    val fullyHidden = VisibilityPolicy.fullyHidden(surfaceFade.hidden(nowNanos), windowAlpha)
                     // 完全不可见时放宽配置文件的 stat 轮询（宿主变更通知仍是即时的）
                     io.github.hiki.spwtaskbarlyricsenhanced.PluginRuntime.setIdlePolling(fullyHidden)
                     // ── 静止帧跳过 ────────────────────────────────────────
@@ -643,7 +643,9 @@ private class TaskbarPane(
                     )
                     if (canSkip) {
                         frameStats.recordSkip()
-                    } else if (!(fullyHidden && hiddenPushed)) {
+                    } else if (VisibilityPolicy.paintMode(frame != null, fullyHidden, hiddenPushed) !=
+                        VisibilityPolicy.PaintMode.SKIP
+                    ) {
                         val paintStartedAt = System.nanoTime()
                         val paintFrame = frame
                             ?: if (pushPhase == PushPhase.PUSH) pushNewFrame else null
