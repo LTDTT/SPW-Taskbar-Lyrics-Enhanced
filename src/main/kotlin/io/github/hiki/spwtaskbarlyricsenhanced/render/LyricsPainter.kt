@@ -391,7 +391,7 @@ class LyricsPainter {
      */
     internal fun paintDirty(
         image: BufferedImage,
-        frame: LyricsFrame,
+        rawFrame: LyricsFrame,
         s: RenderSettings,
         dpiScale: Double,
         transition: LineTransition? = null,
@@ -399,6 +399,9 @@ class LyricsPainter {
         nowNanos: Long = System.nanoTime(),
         dirty: HitRect? = null
     ) {
+        // 显示层规范化：把 MiSans 缺字形的日文标点 / 半角假名换成等价字符，
+        // 避免整行被回退到系统字体（详见 DisplayText）。
+        val frame = DisplayText.normalizeFrame(rawFrame)
         pendingAnimation = false
         val w = image.width
         val h = image.height
@@ -769,7 +772,7 @@ class LyricsPainter {
             }
 
             val st = transition.state()
-            val prev = transition.previous
+            val prev = DisplayText.normalizeFrame(transition.previous)
             val prevSecond = prev.secondText?.takeIf { it.isNotBlank() }
             val pitch = rowSecond - mainRestY
             if (transition.mode == TransitionMode.TRANSLATION_PAIR) {
@@ -905,7 +908,7 @@ class LyricsPainter {
         // 换句滚动距离 = 一组「罗马音 + 原文」的总高
         val pitch = rH + mH
         val st = transition?.state()
-        val prev = transition?.previous
+        val prev = transition?.previous?.let { DisplayText.normalizeFrame(it) }
 
         fun emitPair(f: LyricsFrame, dy: AffineTransform?, opacity: Double, leaving: Boolean) {
             val blockRight = boundsFor(f).first
