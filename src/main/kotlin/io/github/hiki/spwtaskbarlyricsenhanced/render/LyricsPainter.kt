@@ -845,9 +845,6 @@ class LyricsPainter {
         var romajiFont = font(romajiFamily, mainFont.size * romajiFontRatio, s.bold)
         var mainRestY = rowTop
         var romajiRestY = rowTop
-        var mainTextRight = textRight
-        var sideTranslationLeft = 0.0
-        var sideTranslation = false
         var rH = 0.0
         var mH = 0.0
 
@@ -871,31 +868,37 @@ class LyricsPainter {
                 }
                 k = (k * boxH / (rH + mH) * 0.99).coerceAtLeast(0.7)
             }
-            if (secondLine != null) {
-                val avail = textRight - textLeft
-                // 间距按主行字号百分比给（设置项）。译文紧跟在原文块右侧，
-                // 中间只隔这个间距——不再是「固定 34% 栏宽 + 居中」，
-                // 那样短译文会被推到很右边，看起来间距特别大。
-                val gap = mainFontUsed.size * (s.translationGapPercent / 100.0)
+        }
+
+        // 每一行（当前行 / 换句过渡里的旧行）都按**自己的**宽度规划列宽。
+        // 不能用当前行的块宽去排旧行：居中/右对齐时旧行会被重新对齐到当前行的块里，
+        // 宽度不同就会整组相对下一行「缩进」（切行时最明显）。
+        fun boundsFor(f: LyricsFrame): Pair<Double, Double?> {
+            val avail = textRight - textLeft
+            // 译文区宽度按主行字号百分比给（设置项）。译文紧跟在原文块右侧，
+            // 中间只隔这个间距——不再是「固定 34% 栏宽 + 居中」，
+            // 那样短译文会被推到很右边，看起来间距特别大。
+            val secText = if (hasRoom) f.secondText?.takeIf { it.isNotBlank() } else null
+            val tw = if (secText != null) {
                 g.font = secondFontUsed
-                val tw = g.fontMetrics.stringWidth(secondLine).toDouble()
-                g.font = mainFontUsed
-                val mainW = g.fontMetrics.stringWidth(frame.mainText).toDouble()
-                // 没有字级单元（纯 LRC）时罗马音整行绘制，左侧块要按「原文/罗马音」较宽者算，
-                // 否则罗马音会被主行宽度截断
-                val romajiRowW = if (frame.romajiCells.isEmpty()) {
-                    g.font = romajiFont
-                    g.fontMetrics.stringWidth(romajiText).toDouble()
-                } else {
-                    0.0
-                }
-                val plan = RomajiColumns.plan(avail, gap, mainW, romajiRowW, tw)
-                mainTextRight = textLeft + plan.mainBlockWidth
-                plan.translationLeft?.let {
-                    sideTranslationLeft = textLeft + it
-                    sideTranslation = true
-                }
+                g.fontMetrics.stringWidth(secText).toDouble()
+            } else {
+                null
             }
+            g.font = mainFontUsed
+            val mainW = g.fontMetrics.stringWidth(f.mainText).toDouble()
+            // 没有字级单元（纯 LRC）时罗马音整行绘制，左侧块要按「原文/罗马音」较宽者算，
+            // 否则罗马音会被主行宽度截断
+            val romajiRowW = if (f.romajiCells.isEmpty()) {
+                g.font = romajiFont
+                g.fontMetrics.stringWidth(f.romajiText ?: "").toDouble()
+            } else {
+                0.0
+            }
+            val gap = mainFontUsed.size * (s.translationGapPercent / 100.0)
+            val plan = RomajiColumns.plan(avail, gap, mainW, romajiRowW, tw)
+            return (textLeft + plan.mainBlockWidth) to
+                (plan.translationLeft?.let { textLeft + it })
         }
 
         val rows = ArrayList<Row>(8)
@@ -905,25 +908,27 @@ class LyricsPainter {
         val prev = transition?.previous
 
         fun emitPair(f: LyricsFrame, dy: AffineTransform?, opacity: Double, leaving: Boolean) {
+            val blockRight = boundsFor(f).first
             val mgeo =
-                rowGeo(g, f.mainText, mainFontUsed, textLeft, mainTextRight, s.textAlign, mainRestY)
+                rowGeo(g, f.mainText, mainFontUsed, textLeft, blockRight, s.textAlign, mainRestY)
             val scan = if (leaving) leavingFraction(s, f) else scanFraction(s, f, nowNanos)
             rows += mainRow(
                 g, f, s, layout, mainFontUsed, mgeo,
                 LINE_ELEMENT_OPACITY * opacity, dy, 1.0, scan
             )
             rows += rubyRows(
-                g, f, s, mainFontUsed, romajiFont, mgeo, textLeft, mainTextRight,
+                g, f, s, mainFontUsed, romajiFont, mgeo, textLeft, blockRight,
                 romajiRestY, dy, opacity
             )
             rows += ellipsisRows(g, f, mgeo, mainFontUsed, s, dy, opacity)
         }
 
         fun emitTranslation(f: LyricsFrame, dy: AffineTransform?, opacity: Double) {
-            val text = f.secondText?.takeIf { it.isNotBlank() } ?: return
-            if (!sideTranslation) return
+            val text = if (hasRoom) f.secondText?.takeIf { it.isNotBlank() } else null
+            if (text == null) return
+            val tLeft = boundsFor(f).second ?: return
             val tgeo =
-                rowGeo(g, text, secondFontUsed, sideTranslationLeft, textRight, s.textAlign, boxMid)
+                rowGeo(g, text, secondFontUsed, tLeft, textRight, s.textAlign, boxMid)
             rows += Row(
                 tgeo.text, secondFontUsed, tgeo.left, tgeo.baseline, tgeo.width,
                 secondLineAlpha(f.secondKind) * opacity, null, 0.0, 0.0, dy, 1.0

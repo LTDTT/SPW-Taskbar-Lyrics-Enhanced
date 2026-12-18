@@ -30,6 +30,62 @@ class RomajiAlignmentTest {
     }
 
     @Test
+    fun `previous line keeps its own alignment during a centered transition`() {
+        // 居中 + 有译文时：每行的主行块宽 = 该行原文宽度 → 主行从 textLeft 开始。
+        // 换句过渡里若把旧行塞进「当前行」的块宽重新居中，旧行就会整组向右缩进，
+        // 与下一行对不上。
+        val s = RenderSettings(
+            fontSize = 20f,
+            bold = false,
+            textAlign = TextAlign.CENTER,
+            romajiMode = RomajiMode.ON,
+            showCover = false,
+            showBackground = false,
+            showTextShadow = false,
+            vizEnabled = false,
+            bgShrink = false,
+            wordScanning = false,
+            translationGapPercent = 100
+        )
+        val prevMain = "WW"
+        val curMain = "WWWWWWWW"
+        val (prevMc, prevRc) = cells(prevMain, "ww")
+        val (curMc, curRc) = cells(curMain, "wwwwwwww")
+        val prevFrame = LyricsFrame(
+            mainText = prevMain, secondText = "旧译文", cover = null, cells = prevMc,
+            positionMs = 1500L, lineStartMs = 1000L, lineEndMs = 2000L,
+            secondKind = SecondLineKind.TRANSLATION,
+            romajiText = "ww", romajiCells = prevRc
+        )
+        val curFrame = LyricsFrame(
+            mainText = curMain, secondText = "新译文", cover = null, cells = curMc,
+            positionMs = 2000L, lineStartMs = 2000L, lineEndMs = 4000L,
+            secondKind = SecondLineKind.TRANSLATION,
+            romajiText = "wwwwwwww", romajiCells = curRc
+        )
+        val transition = object : LineTransition(TransitionMode.SINGLE, prevFrame, 0L) {
+            override fun state(nowNanos: Long): TransitionState = at(0.5)
+            override fun finished(nowNanos: Long): Boolean = false
+        }
+        val g = BufferedImage(400, 60, BufferedImage.TYPE_INT_ARGB_PRE).createGraphics()
+        val rows = LyricsPainter().buildRows(
+            g = g, h = 60, boxTop = 2.0, boxH = 56.0, frame = curFrame, s = s, layout = 1.0,
+            textLeft = textLeft, textRight = textRight,
+            mainFont = Font(Font.SANS_SERIF, Font.PLAIN, 20),
+            secondFont = Font(Font.SANS_SERIF, Font.PLAIN, 18),
+            transition = transition, nowNanos = 12_000_000L,
+            mainFamily = Font.SANS_SERIF, secondFamily = Font.SANS_SERIF, romajiFamily = Font.SANS_SERIF
+        )
+        g.dispose()
+
+        val prevRow = rows.firstOrNull { it.text == prevMain }
+        val curRow = rows.firstOrNull { it.text == curMain }
+        assertTrue(prevRow != null, "应画出旧行主行")
+        assertTrue(curRow != null, "应画出新行主行")
+        assertEquals(curRow!!.left, prevRow!!.left, "旧行与新行应对齐到同一起点，而不是旧行向右缩进")
+    }
+
+    @Test
     fun `ruby labels stay above their characters when centered`() {
         val s = RenderSettings(
             fontSize = 20f,
