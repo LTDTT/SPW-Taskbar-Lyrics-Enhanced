@@ -876,18 +876,25 @@ class LyricsPainter {
                 // 间距按主行字号百分比给（设置项）。译文紧跟在原文块右侧，
                 // 中间只隔这个间距——不再是「固定 34% 栏宽 + 居中」，
                 // 那样短译文会被推到很右边，看起来间距特别大。
-                val gap = (mainFontUsed.size * (s.translationGapPercent / 100.0))
-                    .coerceIn(0.0, avail * 0.3)
+                val gap = mainFontUsed.size * (s.translationGapPercent / 100.0)
                 g.font = secondFontUsed
                 val tw = g.fontMetrics.stringWidth(secondLine).toDouble()
-                val sideW = (tw + 2.0).coerceAtMost(avail * 0.5).coerceAtLeast(24.0)
                 g.font = mainFontUsed
                 val mainW = g.fontMetrics.stringWidth(frame.mainText).toDouble()
-                val maxBlock = (avail - sideW - gap).coerceAtLeast(24.0)
-                val blockW = mainW.coerceAtMost(maxBlock).coerceAtLeast(24.0)
-                mainTextRight = textLeft + blockW
-                sideTranslationLeft = mainTextRight + gap
-                sideTranslation = true
+                // 没有字级单元（纯 LRC）时罗马音整行绘制，左侧块要按「原文/罗马音」较宽者算，
+                // 否则罗马音会被主行宽度截断
+                val romajiRowW = if (frame.romajiCells.isEmpty()) {
+                    g.font = romajiFont
+                    g.fontMetrics.stringWidth(romajiText).toDouble()
+                } else {
+                    0.0
+                }
+                val plan = RomajiColumns.plan(avail, gap, mainW, romajiRowW, tw)
+                mainTextRight = textLeft + plan.mainBlockWidth
+                plan.translationLeft?.let {
+                    sideTranslationLeft = textLeft + it
+                    sideTranslation = true
+                }
             }
         }
 
@@ -960,7 +967,9 @@ class LyricsPainter {
     ): RowGeo {
         g.font = font
         val fm = g.fontMetrics
-        val maxText = (textRight - textLeft).toInt()
+        // 容差处理见 RowFit：主行右边界是 textLeft + mainW 时，浮点相减可能少 1px，
+        // 直接 toInt() 会把刚好放得下的整行判成溢出、多出一个省略号
+        val maxText = RowFit.maxTextWidth(textLeft, textRight)
         var out = text
         var ellipsized = false
         if (fm.stringWidth(out) > maxText) {
