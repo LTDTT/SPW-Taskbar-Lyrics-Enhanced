@@ -3,3 +3,6 @@ contact_links:
   - name: 创意工坊页面 / Steam Workshop
     url: https://steamcommunity.com/sharedfiles/filedetails/?id=3816965315
     about: 安装说明与常见问题也可以在这里看
+  - name: 项目已归档（v1.25.0 最终版，停止维护）
+    url: https://github.com/LTDTT/SPW-Taskbar-Lyrics-Enhanced/blob/main/README.md
+    about: 兼容性边界、自行构建、已知限制与维护状态见 README「维护与归档」

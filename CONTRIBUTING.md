@@ -1,12 +1,16 @@
 # 参与开发
 
+> **项目已归档（v1.25.0 最终版）**：不再接受新功能或持续维护。本文档保留给需要自行构建、
+> 排查或 Fork 的读者；维护状态、兼容性边界与自行构建说明见
+> [README「维护与归档」](README.md#-维护与归档)。
+
 这是一个 Salt Player for Windows 的插件，Kotlin + 少量 Java（Win32/JNA 那一层）。
 下面是最少要知道的内容；渲染相关的细节在 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 环境
 
 - Windows 10 / 11
-- JDK 25+（字节码目标是 25）
+- JDK 25+（字节码目标是 25；CI 与像素基线固定用 JDK 26）
 - Gradle 用仓库自带的 wrapper，不需要单独装
 
 ## 构建与测试
@@ -16,11 +20,14 @@
 .\gradlew.bat plugin   # 打包，产物在 build\libs\*.spmod
 ```
 
-改渲染的话，本地还可以跑像素基线（依赖本机字体，CI 上会跳过）：
+改渲染时，像素基线（12 张，内置 MiSans VF）也会在 CI 跑；确认观感改动符合预期后更新基线：
 
 ```powershell
 .\gradlew.bat test --tests "*RenderGoldenTest*" -Pgolden.update=true
 ```
+
+像素基线由 **JDK 26** 的光栅化结果决定（CI 与作者机器一致，字节码目标 25）；
+升级 CI 的 JDK 需要重新生成并提交基线。详见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 提交前
 
@@ -32,6 +39,8 @@
   `DocsConsistencyTest` 自动核对。
 
 ## 发版
+
+> 项目已归档，以下流程仅在 Fork 后自行维护时参考。
 
 **日常改动不要打 tag。** 改版本号 + 写 CHANGELOG + 提交推送就结束了；
 tag 只在**正式发布**时创建，这样仓库的 tag 列表就等于"已发布的版本"。

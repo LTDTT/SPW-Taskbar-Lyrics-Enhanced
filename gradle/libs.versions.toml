@@ -1,7 +1,8 @@
 [versions]
 # 官方 dev25 / JDK 25；宿主 SPW 1.20.x（实测 1.20.0）。
 # 插件使用 onLyricsLinesUpdated / getCurrentMediaItem，并声明 LIBRARY_READ。
-# dev25 新增 Playback.isPlaying()，插件通过反射调用以兼容旧宿主。
+# Playback.isPlaying() 由 dev24 引入（@SinceApi 1.20.0）；dev25 只是构建/依赖升级。
+# 插件通过反射调用 isPlaying()，旧宿主没有该方法时自动回退。
 spw-workshop-api = "0.1.0-dev25"
 kotlin = "2.4.20"
 

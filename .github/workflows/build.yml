@@ -36,9 +36,8 @@ jobs:
           Write-Host "preference_config.json OK"
 
       # 这一步包含全部三层可自动化的验证（见 docs/TESTING.md）：
-      #   单元测试 / 渲染结构不变量（与字体无关）/ 配置契约 / 文档一致性
-      # 像素基线 RenderGoldenTest 使用内置 MiSans VF，CI 默认执行；
-      # 在 CI 上必然误报。要跑它需要先把字体随测试资源打包（尚未做）。
+      #   单元测试 / 渲染结构不变量 / 配置契约 / 文档一致性 / 像素基线（内置 MiSans VF）
+      # 像素基线由 JDK 26 的光栅化结果决定：不要单独升级 CI 的 JDK，否则需要重新生成 golden 基线。
       - name: Tests (unit + invariants + contract + docs)
         run: .\gradlew.bat test --no-daemon
 
@@ -60,12 +59,12 @@ jobs:
           if (-not $spmod) { throw "没有生成 .spmod" }
           .\.github/scripts/verify-spmod.ps1 -SpmodPath $spmod.FullName -ExpectedVersion $declared
 
-      - name: Report skipped pixel goldens
+      - name: Report skipped tests
         shell: pwsh
         run: |
           $skipped = Select-String -Path "build/test-results/test/*.xml" -Pattern 'skipped="[1-9]' -ErrorAction SilentlyContinue
           if ($skipped) {
-            Write-Host "以下测试被跳过（预期：像素基线依赖本机字体）："
+            Write-Host "以下测试被跳过："
             $skipped | ForEach-Object { Write-Host ("  " + $_.Line.Trim()) }
           } else {
             Write-Host "没有跳过的测试"

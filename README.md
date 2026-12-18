@@ -196,7 +196,7 @@
 | `display.widthPercent` | 窗口占任务栏空闲区的宽度百分比 | 100 |
 | `display.secondLine` | 第二行：`none` / `next` / `translation` / `auto` | auto |
 | `display.frameRate` | 动画帧率：auto / 30 / 60 / 120 | auto |
-| `typography.fontSize` | 字号（96 DPI 基准的逻辑像素） | 19 |
+| `typography.fontSize` | 字号（96 DPI 基准的逻辑像素） | 14 |
 | `typography.wordScanning` | 逐字扫描动画 | 开 |
 | `appearance.foregroundMode` | 配色：system / light / dark / custom / monet / monet-gradient | system |
 | `cover.size` | 封面大小（背景高度百分比） | 80 |
@@ -311,6 +311,8 @@ docs/                           # CHANGELOG、测试说明、架构、重构记�
 | 文档一致性 | 测试数量、设置数量与 README 声明一致 | CI 必跑 |
 
 更新像素基线：`.\gradlew.bat test --tests "*RenderGoldenTest*" -Pgolden.update=true`。
+
+> 像素基线固定在 **JDK 26** 的光栅化结果上（CI 与作者机器一致；字节码目标 25）。单独升级 CI 的 JDK 会造成抗锯齿差异，需要重新生成并提交基线。
 
 ---
 

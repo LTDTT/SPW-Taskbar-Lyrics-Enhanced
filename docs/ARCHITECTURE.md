@@ -9,7 +9,9 @@
 | `TaskbarLyricsPlugin` | 插件入口：启动顺序（配置迁移 → 字体预加载 → attach）、宿主回调转 LyricsStore | 启动顺序回归 |
 | `PluginRuntime` | 生命周期、每屏渲染器、配置快照与轮询、诊断出口 | 配置契约测试 |
 | `LyricsStore` | 播放状态、位置时钟、歌词来源与解析结果、换曲状态机 | 位置时钟/暂停/换曲测试 |
-| `TaskbarPane`（`TaskbarRenderer` 内的窗格） | 每屏渲染循环：帧调度、换句/推屏/显隐动画、脏区、vblank、组件编排 | 渲染结构不变量 |
+| `FrameLoop`（`FrameLoop.kt`） | 每屏帧循环：帧构建、换句/推屏/显隐时间线、帧节拍、状态文本 | 渲染结构不变量/像素基线 |
+| `FrameClock` | 帧等待/提前唤醒/停止广播（代际失效立即退出、最后 1ms 自旋） | 并发测试 |
+| `RepaintPolicy` / `AnimationPolicy` / `FramePacing` / `VisibilityPolicy` | 静止帧跳过、是否动画中、下一帧预算与 vblank、透明度/绘制分支决策（纯函数） | 有 |
 | `WindowHost` | 每个窗格的窗口生命周期：任务栏认领与扫描、几何计算（`Geometry`）、建窗/重建/拆除、画布与推帧、消息泵、点击监听线程启停 | 无（需要 Win32，靠真机回归） |
 | `ClickWatcher` | 指针轮询、全屏/窗口守卫、点击与水平/垂直手势识别 | 指针守卫/手势测试 |
 | `GestureActionResolver` | 手势方向 → 动作 + 推屏方向 + 动画样式（纯函数） | 有 |
@@ -20,7 +22,8 @@
 | `VizSource` / `SpectrumCapture` | 频谱采集（WASAPI 回环）与柱状绘制 | 频谱样式测试 |
 | `config/*` | 配置读取、版本迁移、改名映射、主题预设、备份 | 契约/迁移/主题测试 |
 
-窗口与几何的边界、迁移前后对照与时序见 [refactor/windowhost.md](refactor/windowhost.md)。
+窗口与几何的边界、迁移前后对照与时序见 [refactor/windowhost.md](refactor/windowhost.md)；
+帧循环拆分、当前组件清单与后续可选项见 [refactor/state.md](refactor/state.md)。
 
 ## 一帧的数据流
 
@@ -28,7 +31,7 @@
 宿主回调 ──► LyricsStore（播放状态/位置/歌词）
                  │ contentSnapshot()
                  ▼
-TaskbarPane.buildFrame ──► LyricsFrame + key
+FrameLoop.buildFrame ──► LyricsFrame + key
                  │
                  ├─ advance() 决定是否起换句过渡（LineTransition）
                  ├─ PushPolicy 决定推屏状态（NUDGE → PUSH）
@@ -73,5 +76,5 @@ PUSH ──(进度到 1.0)──► IDLE（记录 nextPushOldKey，供排队推�
 
 1. **纯逻辑单测**：手势、推屏策略、位置时钟、配置迁移、主题；
 2. **渲染结构不变量**：与字体无关的几何/层级断言，CI 必跑；
-3. **像素基线**：`RenderGoldenTest` 依赖本机字体，默认跳过；
+3. **像素基线**：`RenderGoldenTest` 使用内置 MiSans VF，CI 必跑（JDK 26 光栅化）；
 4. **文档一致性**：测试数量、设置数量必须与代码一致。

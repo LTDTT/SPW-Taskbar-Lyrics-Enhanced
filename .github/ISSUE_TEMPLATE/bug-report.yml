@@ -5,7 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        提之前请先点 **设置 → 通用 → 「复制诊断信息」**，把剪贴板里的内容粘到最后一栏。
+        **项目已归档（v1.25.0 最终版）**，不再跟进更新，Issue 可能不会被处理；需要时请自行 Fork。
+
+        提之前请先点 **设置 → 工具与备份 → 「复制诊断信息」**，把剪贴板里的内容粘到最后一栏。
 
         它包含最近几十条事件（切歌、解析耗时、显隐状态、接棒冻结），只读内存，
         **不落盘、不上传**。没有它，时序类问题基本只能靠猜。
@@ -42,7 +44,7 @@ body:
     id: diagnostics
     attributes:
       label: 诊断信息
-      description: 设置 → 通用 → 「复制诊断信息」，粘贴到这里
+      description: 设置 → 工具与备份 → 「复制诊断信息」，粘贴到这里
       render: text
     validations:
       required: true
