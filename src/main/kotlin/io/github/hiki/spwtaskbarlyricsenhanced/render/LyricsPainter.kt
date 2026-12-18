@@ -75,7 +75,7 @@ private data class RowGeo(
  * `left/baseline`——这样同一行在整个过渡期间只栅格化一次，后面每帧只是换个
  * 变换把缓存好的掩膜贴上去。
  */
-private class Row(
+internal class Row(
     val text: String,
     val font: Font,
     val left: Int,
@@ -716,7 +716,7 @@ class LyricsPainter {
      * 旧的一对整体上移 2 行、新的一对从下方滚入，**全程不做透明度动画**
      * （原版 `startTranslationPairTransition` 不加 `leaving` / `promoting`）。
      */
-    private fun buildRows(
+    internal fun buildRows(
         g: Graphics2D,
         h: Int,
         boxTop: Double,
@@ -1171,6 +1171,10 @@ class LyricsPainter {
         // 用**实际排出来的原文**（可能末尾被省略号截断）来算单元位置：
         // 被截掉的单元在文本里找不到，自然就不会再标罗马音——否则截断的罗马音会画到译文上面。
         val ranges = cellXRanges(g, mainGeo.text, mainFont, frame.cells)
+        // 单元的 x 区间是相对「原文起点」算的；原文居中对齐、或换句过渡里新旧行宽度不同时，
+        // 原文实际起点是 mainGeo.left 而不是 textLeft——必须加上这个偏移，否则罗马音会
+        // 相对歌词左移（居中时最明显，切行时新旧行宽度不同也会错位）。
+        val anchor = mainGeo.left.toDouble()
         val rows = ArrayList<Row>(cells.size)
         for (i in cells.indices) {
             val text = cells[i].text
@@ -1179,7 +1183,7 @@ class LyricsPainter {
             if (range.second - range.first < 2.0) continue
             val geo = rowGeo(
                 g, text, romajiFont,
-                textLeft + range.first, textLeft + range.second,
+                anchor + range.first, anchor + range.second,
                 TextAlign.CENTER, centerY
             )
             val progress = cellProgress(cells[i], frame.positionMs)
@@ -1197,7 +1201,7 @@ class LyricsPainter {
                 .mapNotNull { ranges.getOrNull(it) }
                 .maxOfOrNull { it.second } ?: 0.0
             val ell = rowGeo(
-                g, "…", romajiFont, textLeft + lastEnd + 1.0, textRight, TextAlign.LEFT, centerY
+                g, "…", romajiFont, anchor + lastEnd + 1.0, textRight, TextAlign.LEFT, centerY
             )
             rows += Row(
                 ell.text, romajiFont, ell.left, ell.baseline, ell.width,

@@ -4,7 +4,7 @@ Salt Player's lyrics on your Windows taskbar: word-by-word highlighting, a live 
 [hr][/hr]
 
 [b]Maintenance status[/b]
-v1.25.1 is the final release. Features and stability are considered complete; the project is no longer maintained and will not be updated for future Salt Player / Workshop API changes. Source code and historical releases remain available. Compatible with Salt Player for Windows 1.20.x.
+v1.25.2 is the final release. Features and stability are considered complete; the project is no longer maintained and will not be updated for future Salt Player / Workshop API changes. Source code and historical releases remain available. Compatible with Salt Player for Windows 1.20.x.
 
 [hr][/hr]
 
@@ -93,16 +93,16 @@ No, they conflict - enable only one.
 Windows 10 / 11 with Salt Player for Windows 1.20.x.
 
 [b]Will it be updated?[/b]
-No. v1.25.1 is the final release; the project is archived and will not follow future host updates. Feel free to fork it if you need to keep maintaining it.
+No. v1.25.2 is the final release; the project is archived and will not follow future host updates. Feel free to fork it if you need to keep maintaining it.
 
 [hr][/hr]
 
-[b]Recent changes (1.25.1, final)[/b]
+[b]Recent changes (1.25.2, final)[/b]
 [list]
+[*] Fix: with "Japanese romaji" enabled, the main line and romaji could be misaligned with center/right alignment or during line transitions
 [*] Fix: with "Japanese romaji" enabled, the main lyric could show an ellipsis even with space to spare
 [*] Multilingual: Korean / Cyrillic / Thai lyrics fall back to system fonts per line
-[*] Grayscale covers use monochrome Monet instead of keeping the previous song's colors
-[*] Internal refactor and pixel-regression tests; 489 tests passing
+[*] Grayscale covers use monochrome Monet; internal refactor and pixel-regression tests (490 tests passing)
 [*] This project is no longer maintained; this is the final release
 [/list]
 
