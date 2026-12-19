@@ -5,8 +5,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 行宽适配 + 罗马音三排列宽规划（「明明还有空间却被省略」的回归测试）。 */
+/** 行宽适配 + 罗马音三排列宽/对齐规划（纯函数回归测试）。 */
 class RowLayoutTest {
+
+    private fun layout(
+        avail: Double,
+        mainW: Double,
+        tw: Double?,
+        gap: Double = 24.0,
+        romajiW: Double = 0.0,
+        align: TextAlign = TextAlign.LEFT
+    ) = RomajiColumns.layout(0.0, avail, gap, mainW, romajiW, tw, align)
 
     @Test
     fun `exact-fit main row is not ellipsized by floating point noise`() {
@@ -28,65 +37,86 @@ class RowLayoutTest {
     @Test
     fun `wide romaji row widens the left block`() {
         // 无字级单元（纯 LRC）时罗马音整行排版：罗马音比原文宽，左侧块必须按较宽者算
-        val plan = RomajiColumns.plan(
-            avail = 800.0, gap = 24.0, mainWidth = 40.0, romajiRowWidth = 105.0,
-            translationWidth = 60.0
-        )
-        assertEquals(105.0, plan.mainBlockWidth)
-        assertEquals(129.0, plan.translationLeft)
-        assertTrue(plan.translationLeft!! + 60.0 <= 800.0, "译文应完整放下")
+        val b = layout(avail = 800.0, mainW = 40.0, tw = 60.0, romajiW = 105.0)
+        assertEquals(0.0, b.mainLeft)
+        assertEquals(105.0, b.mainRight)
+        assertEquals(129.0, b.translationLeft)
+        assertEquals(189.0, b.translationRight)
     }
 
     @Test
     fun `with cells the left block follows the main line only`() {
-        val plan = RomajiColumns.plan(
-            avail = 800.0, gap = 24.0, mainWidth = 40.0, romajiRowWidth = 0.0,
-            translationWidth = 60.0
-        )
-        assertEquals(40.0, plan.mainBlockWidth)
-        assertEquals(64.0, plan.translationLeft)
+        val b = layout(avail = 800.0, mainW = 40.0, tw = 60.0)
+        assertEquals(0.0, b.mainLeft)
+        assertEquals(40.0, b.mainRight)
+        assertEquals(64.0, b.translationLeft)
+        assertEquals(124.0, b.translationRight)
     }
 
     @Test
     fun `translation longer than half still fits when the main block is short`() {
         // 译文超过可用宽度的一半，但原文很短：不应被 50% 上限白白截断
-        val plan = RomajiColumns.plan(
-            avail = 1000.0, gap = 24.0, mainWidth = 200.0, romajiRowWidth = 220.0,
-            translationWidth = 600.0
-        )
-        assertEquals(220.0, plan.mainBlockWidth)
-        val availableForTranslation = 1000.0 - plan.translationLeft!!
-        assertTrue(availableForTranslation >= 600.0, "译文应有完整 600px 空间，实际 $availableForTranslation")
+        val b = layout(avail = 1000.0, mainW = 200.0, tw = 600.0, romajiW = 220.0)
+        assertEquals(220.0, b.mainRight)
+        assertEquals(244.0, b.translationLeft)
+        assertEquals(844.0, b.translationRight)
+        assertTrue(b.translationRight!! <= 1000.0)
     }
 
     @Test
     fun `realistic wide window keeps both main and translation intact`() {
-        val plan = RomajiColumns.plan(
-            avail = 1344.7093615, gap = 25.92, mainWidth = 380.0,
-            romajiRowWidth = 150.0, translationWidth = 543.0
-        )
-        assertEquals(380.0, plan.mainBlockWidth)
-        val availableForTranslation = 1344.7093615 - plan.translationLeft!!
-        assertTrue(availableForTranslation >= 543.0, "译文空间 $availableForTranslation 应 >= 543")
+        val b = layout(avail = 1344.7093615, mainW = 380.0, tw = 543.0, gap = 25.92, romajiW = 150.0)
+        assertEquals(380.0, b.mainRight)
+        assertEquals(405.92, b.translationLeft!!, 1e-6)
+        assertTrue(b.translationRight!! <= 1344.7093615)
+        assertTrue(b.translationRight!! - b.translationLeft!! >= 543.0)
     }
 
     @Test
     fun `overlong line truncates the translation, keeping main block whole`() {
-        val plan = RomajiColumns.plan(
-            avail = 1344.7093615, gap = 25.92, mainWidth = 608.0,
-            romajiRowWidth = 0.0, translationWidth = 900.0
-        )
-        assertEquals(608.0, plan.mainBlockWidth)
-        assertTrue(1344.7093615 - plan.translationLeft!! < 900.0, "此时译文放不下，应省略")
+        val b = layout(avail = 1344.7093615, mainW = 608.0, tw = 900.0, gap = 25.92)
+        assertEquals(0.0, b.mainLeft)
+        assertEquals(608.0, b.mainRight)
+        assertEquals(633.92, b.translationLeft!!, 1e-6)
+        assertEquals(1344.7093615, b.translationRight!!, 1e-6)
+        assertTrue(b.translationRight!! - b.translationLeft!! < 900.0, "此时译文放不下，应省略")
     }
 
     @Test
-    fun `no translation keeps the full line width`() {
-        val plan = RomajiColumns.plan(
-            avail = 800.0, gap = 24.0, mainWidth = 40.0, romajiRowWidth = 105.0,
-            translationWidth = null
-        )
-        assertEquals(800.0, plan.mainBlockWidth)
-        assertNull(plan.translationLeft)
+    fun `center alignment centers the whole composition in the text area`() {
+        val b = layout(avail = 1000.0, mainW = 200.0, tw = 300.0, gap = 20.0, align = TextAlign.CENTER)
+        assertEquals(240.0, b.mainLeft)
+        assertEquals(440.0, b.mainRight)
+        assertEquals(460.0, b.translationLeft)
+        assertEquals(760.0, b.translationRight)
+        assertEquals(500.0, (b.mainLeft + b.translationRight!!) / 2.0, 1e-6, "整组应以文字区中心居中")
+    }
+
+    @Test
+    fun `right alignment puts the translation right edge at the text area edge`() {
+        val b = layout(avail = 1000.0, mainW = 200.0, tw = 300.0, gap = 20.0, align = TextAlign.RIGHT)
+        assertEquals(480.0, b.mainLeft)
+        assertEquals(680.0, b.mainRight)
+        assertEquals(700.0, b.translationLeft)
+        assertEquals(1000.0, b.translationRight)
+    }
+
+    @Test
+    fun `left alignment keeps the main line at the left edge`() {
+        val b = layout(avail = 1000.0, mainW = 200.0, tw = 300.0, gap = 20.0, align = TextAlign.LEFT)
+        assertEquals(0.0, b.mainLeft)
+        assertEquals(200.0, b.mainRight)
+        assertEquals(220.0, b.translationLeft)
+    }
+
+    @Test
+    fun `without translation the main line is aligned by itself`() {
+        val c = layout(avail = 1000.0, mainW = 200.0, tw = null, align = TextAlign.CENTER)
+        assertEquals(400.0, c.mainLeft)
+        assertEquals(600.0, c.mainRight)
+        assertNull(c.translationLeft)
+        val r = layout(avail = 1000.0, mainW = 200.0, tw = null, align = TextAlign.RIGHT)
+        assertEquals(800.0, r.mainLeft)
+        assertEquals(1000.0, r.mainRight)
     }
 }

@@ -14,7 +14,7 @@
 
 Language: [简体中文](../../README.md) · **English** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-[Introduction](#-introduction) · [v1.25.4 Summary](#-v1254-final-release-summary) · [Features](#-feature-highlights) · [Installation](#-installation--usage) · [Configuration](#-configuration) · [Architecture](#-architecture) · [Development](#-development--build) · [Troubleshooting](#-troubleshooting) · [Maintenance](#-maintenance--archive) · [FAQ](#-faq)
+[Introduction](#-introduction) · [v1.25.5 Summary](#-v1255-final-release-summary) · [Features](#-feature-highlights) · [Installation](#-installation--usage) · [Configuration](#-configuration) · [Architecture](#-architecture) · [Development](#-development--build) · [Troubleshooting](#-troubleshooting) · [Maintenance](#-maintenance--archive) · [FAQ](#-faq)
 
 </div>
 
@@ -23,7 +23,7 @@ Language: [简体中文](../../README.md) · **English** · [繁體中文](READM
 > [!IMPORTANT]
 > **Final version / maintenance stopped**
 >
-> **v1.25.4 is the last planned release of this project.** The feature set is fairly complete and all 496 tests pass;
+> **v1.25.5 is the last planned release of this project.** The feature set is fairly complete and all 500 tests pass;
 > the project is **no longer maintained** — it will not track Salt Player or Workshop API updates, and no new features will be added.
 > The source code, historical releases and documentation remain available; "Maintenance & Archive" below covers the compatibility boundary and how to build it yourself.
 
@@ -51,23 +51,24 @@ a spectrum that moves with the actual sound, every visual adjustable, and everyt
 
 ---
 
-## 🆕 v1.25.4 (Final) Release Summary
+## 🆕 v1.25.5 (Final) Release Summary
 
 | Area | Change |
 |---|---|
 | Multilingual | Korean / Cyrillic / Thai etc. **fall back per line** to a system font; Chinese, Japanese and English still use the built-in MiSans VF |
 | Color | Black-and-white / grayscale covers switch to **monochrome Monet** (a neutral grayscale derived from cover brightness) and no longer retain the previous track's color |
 | Architecture | The renderer was split into `FrameLoop` / `WindowHost` / `FrameClock` plus a set of pure policy functions, with no behavior change |
-| Quality | Pixel-level visual regression (12 golden baselines) now runs in CI; tests went from 466 → 496, all green |
+| Quality | Pixel-level visual regression (12 golden baselines) now runs in CI; tests went from 466 → 500, all green |
 | Fix | With "Japanese romaji" enabled, the main lyric could be ellipsized even with space to spare (float truncation); full-line romaji (LRC without word cells) was not counted in the left block width |
 | Fix (1.25.2) | Per-character romaji is now anchored to the main line's actual left edge, so it no longer drifts from the lyrics with center/right alignment or during line transitions |
 | Fix (1.25.3) | During line transitions the previous line was laid out inside the current line's block width, so with center/right alignment it appeared indented; each line now uses its own width |
 | Fix (1.25.4) | A single MiSans-missing character (`・`, `〜`, halfwidth katakana) sent the whole Japanese line to a system font; display-layer normalization now maps them to supported equivalents (`・`→`•`, `〜`→`～`, halfwidth→fullwidth) |
+| Fix (1.25.5) | With "Japanese romaji" and a translation present, text alignment only moved the translation and left the original lyric anchored left; the whole group (romaji / main lyric / translation) now aligns together |
 | Status | **Final version, no further maintenance** |
 
-**496 tests** all pass (including pixel baselines, config contracts and documentation consistency).
+**500 tests** all pass (including pixel baselines, config contracts and documentation consistency).
 
-> For the full version-by-version history see [CHANGELOG.md](../CHANGELOG.md); the release notes for this version are in [docs/release/1.25.0.md](../release/1.25.4.md).
+> For the full version-by-version history see [CHANGELOG.md](../CHANGELOG.md); the release notes for this version are in [docs/release/1.25.0.md](../release/1.25.5.md).
 
 ---
 
@@ -298,7 +299,7 @@ src/main/kotlin/io/github/hiki/spwtaskbarlyricsenhanced/
 └── ui/                         # Settings search window, theme preset window
 src/main/java/.../render/       # Win32 / TaskbarLayerWindow (JNA)
 src/main/resources/             # preference_config.json, fonts, GBK tables
-src/test/                       # 496 tests + golden baselines
+src/test/                       # 500 tests + golden baselines
 docs/                           # CHANGELOG, testing notes, architecture, refactor records, release notes
 ```
 
