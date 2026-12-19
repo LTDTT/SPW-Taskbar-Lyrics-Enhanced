@@ -14,7 +14,7 @@
 
 Language: [简体中文](../../README.md) · **English** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-[Introduction](#-introduction) · [v1.25.6 Summary](#-v1256-final-release-summary) · [Features](#-feature-highlights) · [Installation](#-installation--usage) · [Configuration](#-configuration) · [Architecture](#-architecture) · [Development](#-development--build) · [Troubleshooting](#-troubleshooting) · [Maintenance](#-maintenance--archive) · [FAQ](#-faq)
+[Introduction](#-introduction) · [v1.25.7 Summary](#-v1257-final-release-summary) · [Features](#-feature-highlights) · [Installation](#-installation--usage) · [Configuration](#-configuration) · [Architecture](#-architecture) · [Development](#-development--build) · [Troubleshooting](#-troubleshooting) · [Maintenance](#-maintenance--archive) · [FAQ](#-faq)
 
 </div>
 
@@ -23,7 +23,7 @@ Language: [简体中文](../../README.md) · **English** · [繁體中文](READM
 > [!IMPORTANT]
 > **Final version / maintenance stopped**
 >
-> **v1.25.6 is the last planned release of this project.** The feature set is fairly complete and all 502 tests pass;
+> **v1.25.7 is the last planned release of this project.** The feature set is fairly complete and all 511 tests pass;
 > the project is **no longer maintained** — it will not track Salt Player or Workshop API updates, and no new features will be added.
 > The source code, historical releases and documentation remain available; "Maintenance & Archive" below covers the compatibility boundary and how to build it yourself.
 
@@ -46,30 +46,31 @@ a spectrum that moves with the actual sound, every visual adjustable, and everyt
 | Multilingual | Built-in MiSans VF for Chinese, Japanese and English; Korean / Cyrillic / Thai etc. **fall back per line** to a system font |
 | Interaction | Click the cover / lyrics / spectrum to control playback; swipe left/right or up/down to change tracks; four track-change animation styles |
 | Multi-display | Independent lyrics on secondary taskbars (beta), hot-plug aware |
-| Configuration | 13 groups / 66 settings / 102 controls; config-version migration, theme presets, import and export |
+| Configuration | 13 groups / 68 settings / 105 controls; config-version migration, theme presets, import and export |
 | Privacy | Fully local, zero network requests (see [Security & Permissions](#-security--permissions)) |
 
 ---
 
-## 🆕 v1.25.6 (Final) Release Summary
+## 🆕 v1.25.7 (Final) Release Summary
 
 | Area | Change |
 |---|---|
 | Multilingual | Korean / Cyrillic / Thai etc. **fall back per line** to a system font; Chinese, Japanese and English still use the built-in MiSans VF |
 | Color | Black-and-white / grayscale covers switch to **monochrome Monet** (a neutral grayscale derived from cover brightness) and no longer retain the previous track's color |
 | Architecture | The renderer was split into `FrameLoop` / `WindowHost` / `FrameClock` plus a set of pure policy functions, with no behavior change |
-| Quality | Pixel-level visual regression (12 golden baselines) now runs in CI; tests went from 466 → 502, all green |
+| Quality | Pixel-level visual regression (12 golden baselines) now runs in CI; tests went from 466 → 511, all green |
 | Fix | With "Japanese romaji" enabled, the main lyric could be ellipsized even with space to spare (float truncation); full-line romaji (LRC without word cells) was not counted in the left block width |
 | Fix (1.25.2) | Per-character romaji is now anchored to the main line's actual left edge, so it no longer drifts from the lyrics with center/right alignment or during line transitions |
 | Fix (1.25.3) | During line transitions the previous line was laid out inside the current line's block width, so with center/right alignment it appeared indented; each line now uses its own width |
 | Fix (1.25.4) | A single MiSans-missing character (`・`, `〜`, halfwidth katakana) sent the whole Japanese line to a system font; display-layer normalization now maps them to supported equivalents (`・`→`•`, `〜`→`～`, halfwidth→fullwidth) |
 | Fix (1.25.5) | With "Japanese romaji" and a translation present, text alignment only moved the translation and left the original lyric anchored left; the whole group (romaji / main lyric / translation) now aligns together |
 | Fix (1.25.6) | Fallback font cache was keyed by script only, so different missing glyphs (♪ vs emoji) could share a wrong font; custom fonts no longer go through display normalization |
+| Fix (1.25.7) | Word scan no longer restarts its 60ms catch-up every frame (~43ms lag removed); truncated lines 70ms→20ms; new \"Line-change animation\" mode and \"Word lead\" offset |
 | Status | **Final version, no further maintenance** |
 
-**502 tests** all pass (including pixel baselines, config contracts and documentation consistency).
+**511 tests** all pass (including pixel baselines, config contracts and documentation consistency).
 
-> For the full version-by-version history see [CHANGELOG.md](../CHANGELOG.md); the release notes for this version are in [docs/release/1.25.0.md](../release/1.25.6.md).
+> For the full version-by-version history see [CHANGELOG.md](../CHANGELOG.md); the release notes for this version are in [docs/release/1.25.0.md](../release/1.25.7.md).
 
 ---
 
@@ -205,8 +206,10 @@ a spectrum that moves with the actual sound, every visual adjustable, and everyt
 | `cover.size` | Cover size (percentage of background height) | 80 |
 | `viz.style` | Spectrum style: bars / pills / dots / wave | bars |
 | `general.swipeAnimation` | Track-change animation for horizontal swipes: slide / fade / zoom | slide |
+| `display.lineChangeAnimation` | Line-change animation: normal / quick / off | normal |
+| `typography.wordLeadMs` | Word-highlight lead in ms (positive = earlier) | 0 |
 
-> The full **66 settings** (13 groups / 102 controls) are in the settings UI; the built-in **Settings search** takes you straight to any of them by keyword.
+> The full **68 settings** (13 groups / 105 controls) are in the settings UI; the built-in **Settings search** takes you straight to any of them by keyword.
 
 ---
 
@@ -300,7 +303,7 @@ src/main/kotlin/io/github/hiki/spwtaskbarlyricsenhanced/
 └── ui/                         # Settings search window, theme preset window
 src/main/java/.../render/       # Win32 / TaskbarLayerWindow (JNA)
 src/main/resources/             # preference_config.json, fonts, GBK tables
-src/test/                       # 502 tests + golden baselines
+src/test/                       # 511 tests + golden baselines
 docs/                           # CHANGELOG, testing notes, architecture, refactor records, release notes
 ```
 

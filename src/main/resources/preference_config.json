@@ -684,6 +684,22 @@
           "default_value": "0"
         },
         {
+          "type": "seekbar",
+          "key": "typography.wordLeadMs",
+          "title": "逐字提前量（毫秒）",
+          "default_value": 0,
+          "min": -300,
+          "max": 300,
+          "summary": "只影响逐字 / 扫描高亮的提前或延后（正值=提前亮）；不改换句与歌词时间轴"
+        },
+        {
+          "type": "edittext",
+          "key": "typography.wordLeadMs",
+          "title": "逐字提前量（毫秒）：手动输入数值",
+          "summary": "只影响逐字 / 扫描高亮；正值=提前亮，负值=延后",
+          "default_value": "0"
+        },
+        {
           "type": "list",
           "key": "typography.romaji",
           "title": "风味日语罗马音",
@@ -758,6 +774,23 @@
             "30",
             "60",
             "120"
+          ]
+        },
+        {
+          "type": "list",
+          "key": "display.lineChangeAnimation",
+          "title": "换句动画",
+          "summary": "换句时的滚动过渡：标准（原版 560/760ms）／快速（约一半时长）／关闭（瞬间切换）。系统关闭「显示动画」时始终瞬切",
+          "default_value": "normal",
+          "entries": [
+            "标准",
+            "快速",
+            "关闭"
+          ],
+          "entry_values": [
+            "normal",
+            "quick",
+            "off"
           ]
         },
         {

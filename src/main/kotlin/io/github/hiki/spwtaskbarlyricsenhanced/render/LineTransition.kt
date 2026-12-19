@@ -62,7 +62,9 @@ data class TransitionState(
 open class LineTransition(
     val mode: TransitionMode,
     val previous: LyricsFrame,
-    private val startNanos: Long = System.nanoTime()
+    private val startNanos: Long = System.nanoTime(),
+    /** 时长倍率：1.0 = 原版；0.5 = 快速；0 = 瞬切（调用方通常直接不建 transition）。 */
+    private val durationScale: Double = 1.0
 ) {
 
     // open：探针要靠覆盖这两个方法把动画进度钉在某个固定值上。
@@ -85,7 +87,8 @@ open class LineTransition(
     open fun finished(nowNanos: Long = System.nanoTime()): Boolean = rawProgress(nowNanos) >= 1.0
 
     private fun rawProgress(nowNanos: Long): Double =
-        ((nowNanos - startNanos) / 1_000_000.0 / mode.durationMs).coerceIn(0.0, 1.0)
+        ((nowNanos - startNanos) / 1_000_000.0 /
+            (mode.durationMs * durationScale).coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
 
     companion object {
 

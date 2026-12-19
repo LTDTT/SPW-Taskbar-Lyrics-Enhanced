@@ -1045,7 +1045,9 @@ internal class FrameLoop(
                 diagHeldAt = 0L
             }
             Diag.mark("frame.new", "key=$key")
-            transition = if (!s.animateLineChange) {
+            transition = if (!s.animateLineChange ||
+                s.lineChangeAnimation == LineChangeAnimation.OFF
+            ) {
                 null
             } else {
                 val mode = when (frame.secondKind) {
@@ -1057,7 +1059,10 @@ internal class FrameLoop(
                 }
                 // 没有上一帧时给个空帧：等于「只滚入、不滚出」，效果和原版从
                 // SEARCHING 场景滚进歌词一致
-                LineTransition(mode, previous ?: LineTransition.emptyFrame())
+                LineTransition(
+                    mode, previous ?: LineTransition.emptyFrame(),
+                    durationScale = s.lineChangeAnimation.durationScale
+                )
             }
         }
         displayedFrame = frame

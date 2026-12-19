@@ -11,6 +11,7 @@ import io.github.hiki.spwtaskbarlyricsenhanced.lyrics.LyricsStore
 import io.github.hiki.spwtaskbarlyricsenhanced.render.AnimationFrameRate
 import io.github.hiki.spwtaskbarlyricsenhanced.render.CoverSide
 import io.github.hiki.spwtaskbarlyricsenhanced.render.ForegroundMode
+import io.github.hiki.spwtaskbarlyricsenhanced.render.LineChangeAnimation
 import io.github.hiki.spwtaskbarlyricsenhanced.render.RenderSettings
 import io.github.hiki.spwtaskbarlyricsenhanced.render.SwipeAnimation
 import io.github.hiki.spwtaskbarlyricsenhanced.render.ClickAction
@@ -346,6 +347,12 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         // 无障碍：系统里关掉「在 Windows 中显示动画」时，淡入淡出与换行滚动一律瞬切
         animateAutoHide = !WindowsA11y.reduceMotion(),
         animateLineChange = !WindowsA11y.reduceMotion(),
+        // 换句动画档位（标准 / 快速 / 关闭）；系统「减少动效」始终优先（瞬切）
+        lineChangeAnimation = if (WindowsA11y.reduceMotion()) {
+            LineChangeAnimation.OFF
+        } else {
+            LineChangeAnimation.of(display.get(KEY_LINE_CHANGE_ANIM, "normal"))
+        },
 
         fontFamily = typography.get(KEY_FONT_FAMILY, RenderSettings.DEFAULT_FONT_FAMILY)
             .takeIf { it.isNotBlank() } ?: RenderSettings.DEFAULT_FONT_FAMILY,
@@ -359,6 +366,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         adaptiveWordTiming = typography.get(KEY_ADAPTIVE_WORD_TIMING, true)
             .also { if (LyricsStore.adaptiveWordTiming != it) LyricsStore.adaptiveWordTiming = it },
         lyricOffsetMs = int(typography, KEY_LYRIC_OFFSET, 0, MIN_LYRIC_OFFSET..MAX_LYRIC_OFFSET),
+        wordLeadMs = int(typography, KEY_WORD_LEAD, 0, MIN_WORD_LEAD..MAX_WORD_LEAD),
         romajiMode = enumOf(typography.get(KEY_ROMAJI, "off"), RomajiMode.OFF),
         translationGapPercent = int(
             typography, KEY_TRANSLATION_GAP, 40,
@@ -849,6 +857,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             KEY_SECOND_LINE to d.secondLine.name.lowercase(),
             KEY_FRAME_RATE to AnimationFrameRate.configValue(d.animationFrameRate),
             KEY_LOW_PERF to d.lowPerformance,
+            KEY_LINE_CHANGE_ANIM to LineChangeAnimation.configValue(d.lineChangeAnimation),
             KEY_FONT_FAMILY to d.fontFamily,
             KEY_FONT_SIZE to d.fontSize,
             KEY_BOLD to d.bold,
@@ -856,6 +865,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             KEY_ALIGN to d.textAlign.name.lowercase(),
             KEY_WORD_SCAN to d.wordScanning,
             KEY_LYRIC_OFFSET to d.lyricOffsetMs,
+            KEY_WORD_LEAD to d.wordLeadMs,
             KEY_ROMAJI to "off",
             KEY_TRANSLATION_GAP to 40,
             // 键是 typography.adaptiveWordTiming，以前被放进了 general 组，
@@ -966,6 +976,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
             KEY_FONT_SIZE to (MIN_FONT_SIZE..MAX_FONT_SIZE),
             KEY_TEXT_GAMMA to (MIN_TEXT_GAMMA..MAX_TEXT_GAMMA),
             KEY_LYRIC_OFFSET to (MIN_LYRIC_OFFSET..MAX_LYRIC_OFFSET),
+            KEY_WORD_LEAD to (MIN_WORD_LEAD..MAX_WORD_LEAD),
             KEY_TRANSLATION_GAP to (MIN_TRANSLATION_GAP..MAX_TRANSLATION_GAP),
             KEY_BG_OPACITY to (0..100),
             KEY_CORNER to (0..MAX_CORNER),
@@ -1011,6 +1022,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_SECOND_LINE = "display.secondLine"
         private const val KEY_FRAME_RATE = "display.frameRate"
         private const val KEY_LOW_PERF = "display.lowPerformance"
+        private const val KEY_LINE_CHANGE_ANIM = "display.lineChangeAnimation"
 
         private const val KEY_FONT_FAMILY = "typography.fontFamily"
         private const val KEY_FONT_SIZE = "typography.fontSize"
@@ -1019,6 +1031,7 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val KEY_ALIGN = "typography.textAlign"
         private const val KEY_WORD_SCAN = "typography.wordScanning"
         private const val KEY_LYRIC_OFFSET = "typography.lyricOffsetMs"
+        private const val KEY_WORD_LEAD = "typography.wordLeadMs"
         private const val KEY_ROMAJI = "typography.romaji"
         private const val KEY_TRANSLATION_GAP = "typography.translationGap"
         private const val KEY_ADAPTIVE_WORD_TIMING = "typography.adaptiveWordTiming"
@@ -1091,6 +1104,8 @@ class PluginSettings private constructor(private val manager: ConfigManager) {
         private const val MAX_TEXT_GAMMA = 260
         private const val MIN_LYRIC_OFFSET = -5000
         private const val MAX_LYRIC_OFFSET = 5000
+        private const val MIN_WORD_LEAD = -300
+        private const val MAX_WORD_LEAD = 300
         private const val MIN_TRANSLATION_GAP = 0
         private const val MAX_TRANSLATION_GAP = 300
         private const val MAX_CORNER = 60

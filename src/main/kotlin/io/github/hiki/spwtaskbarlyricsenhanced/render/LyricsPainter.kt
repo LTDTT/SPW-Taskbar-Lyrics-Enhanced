@@ -1034,7 +1034,7 @@ class LyricsPainter {
         val ellipsisW = if (geo.ellipsized) ellipsisMetrics(g, font) else 0
         val drawnWidth = (geo.width - ellipsisW).coerceAtLeast(1)
         val fraction = if (geo.ellipsized) {
-            val base = ellipsisScanBase(scanFraction, proportionalFraction(frame))
+            val base = ellipsisScanBase(scanFraction, proportionalFraction(frame, s.wordLeadMs))
             base?.let {
                 val raw = ellipsisAdjustedFraction(it, frame.mainText.length, geo.text.length)
                 // 数据源切换可能让值往回跳：按行单调化，只前进不后退
@@ -1049,8 +1049,9 @@ class LyricsPainter {
                 scanClampState[key] = clamped
                 // 进入长音单元后，强调层开始亮起；此时扫描填充必须已经追上目标位置，
                 // 否则上一个字的扫描（70ms 平滑追赶）还在动，和长音强调叠在一起很割裂。
+                val scanPositionMs = frame.positionMs + s.wordLeadMs
                 val inLongNote = frame.cells.any {
-                    frame.positionMs >= it.startMs && frame.positionMs < it.endMs &&
+                    scanPositionMs >= it.startMs && scanPositionMs < it.endMs &&
                         it.endMs - it.startMs >= LONG_NOTE_MS
                 }
                 if (inLongNote) {
@@ -1326,12 +1327,12 @@ class LyricsPainter {
     }
 
     /** 尾部进度：可见部分唱完记 0，这句结束记 1；整行可见时返回 null。 */
-    private fun ellipsisTailPhase(frame: LyricsFrame, geo: RowGeo): Double? {
+    private fun ellipsisTailPhase(frame: LyricsFrame, geo: RowGeo, leadMs: Int = 0): Double? {
         if (!geo.ellipsized) return null
         val fullLen = frame.mainText.length.coerceAtLeast(1)
         val visible = (geo.text.length - 1).coerceAtLeast(1)
         if (visible >= fullLen) return null
-        val time = proportionalFraction(frame) ?: return null
+        val time = proportionalFraction(frame, leadMs) ?: return null
         val share = visible.toDouble() / fullLen
         return ((time - share) / (1.0 - share)).coerceIn(0.0, 1.0)
     }
@@ -1442,7 +1443,7 @@ class LyricsPainter {
         val ellipsisW = ellipsisFullW
         val dotW = ellipsisDotW
         val left = geo.left + geo.width - ellipsisW
-        val rawPhase = ellipsisTailPhase(frame, geo)
+        val rawPhase = ellipsisTailPhase(frame, geo, s.wordLeadMs)
         val phase = rawPhase?.let { raw ->
             // 拖回进度（位置明显倒退）时重置，否则会卡在已亮状态
             if (frame.positionMs < lastPhasePositionMs - 80L) ellipsisPhaseState.clear()
@@ -2108,7 +2109,9 @@ class LyricsPainter {
             smoother.reset()
             return null
         }
-        val raw = WordScan.progress(cells, displayText, positionMs, lineStartMs)
+        // 逐字提前量只作用于扫描/高亮，不改换句和歌词时间轴
+        val timedPosition = positionMs + s.wordLeadMs
+        val raw = WordScan.progress(cells, displayText, timedPosition, lineStartMs)
         if (raw == null) {
             // 没有字级数据：退回按行内时间匀速推进。
             //
@@ -2120,11 +2123,11 @@ class LyricsPainter {
             smoother.reset()
             val span = lineEndMs - lineStartMs
             if (span <= 0) return 1.0
-            return ((positionMs - lineStartMs).toDouble() / span).coerceIn(0.0, 1.0)
+            return ((timedPosition - lineStartMs).toDouble() / span).coerceIn(0.0, 1.0)
         }
         // 当前播放位置是否落在长音单元里（强调层会同时亮起）
         val longStart = cells.firstOrNull {
-            positionMs >= it.startMs && positionMs < it.endMs &&
+            timedPosition >= it.startMs && timedPosition < it.endMs &&
                 it.endMs - it.startMs >= LONG_NOTE_MS
         }?.startMs
         smoother.retarget(raw, nowNanos, longStart)
@@ -2142,7 +2145,9 @@ class LyricsPainter {
         if (!s.wordScanning) {
             return null
         }
-        return WordScan.progress(frame, frame.mainText) ?: proportionalFraction(frame)
+        return WordScan.progress(
+            frame.cells, frame.mainText, frame.positionMs + s.wordLeadMs, frame.lineStartMs
+        ) ?: proportionalFraction(frame, s.wordLeadMs)
     }
 
     /** 没有字级数据时的退路：按行内时间比例匀速推进。 */
@@ -2153,8 +2158,13 @@ class LyricsPainter {
     /** 文字取色过渡时长（毫秒）。 */
     private val FG_TWEEN_MS = 320.0
 
-    /** 截断行高亮的时间平滑常数（毫秒）。 */
-    private val SCAN_EASE_TAU_MS = 70.0
+    /**
+     * 截断行高亮的时间平滑常数（毫秒）。
+     *
+     * 从 70ms 降到 20ms：目标到 1 时仍会平滑追过去（不会瞬移），但持续滞后从 ~62ms
+     * 压到 ~15ms。正常行的连续推进已由 ScanSmoother 直接跟随，不再叠加追赶延迟。
+     */
+    private val SCAN_EASE_TAU_MS = 20.0
 
 
     /** 封面取色过渡时长（毫秒）。 */
@@ -2168,10 +2178,10 @@ class LyricsPainter {
     /** 罗马音的独立平滑器：不能和主行共用，否则两行的追赶会互相拉扯。 */
     private val romajiScanSmoother = ScanSmoother()
 
-    private fun proportionalFraction(frame: LyricsFrame): Double? {
+    private fun proportionalFraction(frame: LyricsFrame, leadMs: Int = 0): Double? {
         val span = frame.lineEndMs - frame.lineStartMs
         if (span <= 0) return 1.0
-        return ((frame.positionMs - frame.lineStartMs).toDouble() / span).coerceIn(0.0, 1.0)
+        return ((frame.positionMs + leadMs - frame.lineStartMs).toDouble() / span).coerceIn(0.0, 1.0)
     }
 
     // ── 字体 ────────────────────────────────────────────────────────────

@@ -4,7 +4,7 @@ Salt Player's lyrics on your Windows taskbar: word-by-word highlighting, a live 
 [hr][/hr]
 
 [b]Maintenance status[/b]
-v1.25.6 is the final release. Features and stability are considered complete; the project is no longer maintained and will not be updated for future Salt Player / Workshop API changes. Source code and historical releases remain available. Compatible with Salt Player for Windows 1.20.x.
+v1.25.7 is the final release. Features and stability are considered complete; the project is no longer maintained and will not be updated for future Salt Player / Workshop API changes. Source code and historical releases remain available. Compatible with Salt Player for Windows 1.20.x.
 
 [hr][/hr]
 
@@ -67,7 +67,7 @@ Settings: Salt Player -> Settings -> Workshop -> "Taskbar Lyrics · Enhanced" (s
 
 [b]Settings highlights[/b]
 [list]
-[*] 13 groups / 66 settings / 102 controls, with search and precise numeric input
+[*] 13 groups / 68 settings / 105 controls, with search and precise numeric input
 [*] Theme presets: save layout, font, background, cover and spectrum as named themes and share them
 [*] Full settings export/import as a plain-text backup
 [*] Config files carry a version number; removed-feature keys are cleaned up on upgrade without touching user data
@@ -93,16 +93,15 @@ No, they conflict - enable only one.
 Windows 10 / 11 with Salt Player for Windows 1.20.x.
 
 [b]Will it be updated?[/b]
-No. v1.25.6 is the final release; the project is archived and will not follow future host updates. Feel free to fork it if you need to keep maintaining it.
+No. v1.25.7 is the final release; the project is archived and will not follow future host updates. Feel free to fork it if you need to keep maintaining it.
 
 [hr][/hr]
 
-[b]Recent changes (1.25.6, final)[/b]
+[b]Recent changes (1.25.7, final)[/b]
 [list]
-[*] Fix: fallback font cache was keyed by script only, so different missing glyphs (♪ vs emoji) could share a wrong font; custom fonts are no longer normalized
-[*] Fix: with "Japanese romaji" and a translation, text alignment now moves the whole group (romaji / main lyric / translation)
-[*] Fix: a single `・` / `〜` / halfwidth katakana no longer sends the whole line to a system font; romaji ellipsis/alignment/transition issues
-[*] Multilingual: Korean / Cyrillic / Thai lyrics fall back to system fonts per line; grayscale covers use monochrome Monet; internal refactor and pixel-regression tests (502 tests passing)
+[*] Improved: word highlight no longer lags behind the host — removed the 60ms catch-up restarted every frame; truncated lines 70→20ms; new "Line-change animation" mode and "Word lead" offset
+[*] Fixes: fallback font cache keyed by missing glyphs; custom fonts are no longer normalized; text alignment now moves the whole romaji group; romaji ellipsis/alignment/transition fixes
+[*] Multilingual: Korean / Cyrillic / Thai lyrics fall back to system fonts per line; grayscale covers use monochrome Monet; internal refactor and pixel-regression tests (511 tests passing)
 [*] This project is no longer maintained; this is the final release
 [/list]
 

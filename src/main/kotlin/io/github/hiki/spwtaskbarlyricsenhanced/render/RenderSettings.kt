@@ -86,10 +86,12 @@ data class RenderSettings(
      * 时长与曲线是写死的，跟原版一致：单行 560ms、翻译对 760ms、
      * `cubic-bezier(0.22, 0.72, 0.24, 1)`（见 [LineTransition]）。
      * 关掉就是原版的 `reducedMotion` 分支——直接换文本，不做动画。
-     *
-     * 界面上不再暴露开关，恒为 `true`。
+     * 它是系统「减少动效」的总开关；用户档位见 [lineChangeAnimation]。
      */
     val animateLineChange: Boolean = true,
+
+    /** 换句动画档位：标准（560/760ms）/ 快速（约一半时长）/ 关闭（瞬切）。 */
+    val lineChangeAnimation: LineChangeAnimation = LineChangeAnimation.NORMAL,
 
     /**
      * 行切换动画的帧率。
@@ -177,6 +179,12 @@ data class RenderSettings(
     /** 歌词时间偏移，毫秒。负=提前，正=延后。 */
     /** 歌词偏移（逐字节奏自适应开启时不生效，见 [effectiveLyricOffsetMs]）。 */
     val lyricOffsetMs: Int = 0,
+
+    /**
+     * 逐字提前量（毫秒）：只作用于逐字/扫描高亮的进度，不改换句、不改歌词时间轴。
+     * 正值 = 提前亮，负值 = 延后；默认 0。
+     */
+    val wordLeadMs: Int = 0,
 
     /**
      * 歌词来源优先级（内嵌标签 / 同名 .lrc 谁先）。
@@ -518,6 +526,39 @@ enum class AnimationFrameRate {
             AnimationFrameRate.FPS_30 -> "30"
             AnimationFrameRate.FPS_60 -> "60"
             AnimationFrameRate.FPS_120 -> "120"
+        }
+    }
+}
+
+/** 换句/切句的滚动过渡档位。 */
+enum class LineChangeAnimation {
+    /** 原版时长：单行 560ms、翻译对 760ms。 */
+    NORMAL,
+
+    /** 快速：原版时长的一半。 */
+    QUICK,
+
+    /** 关闭：立即切换，不播滚动过渡（系统「减少动效」开启时始终按此处理）。 */
+    OFF;
+
+    val durationScale: Double
+        get() = when (this) {
+            NORMAL -> 1.0
+            QUICK -> 0.5
+            OFF -> 0.0
+        }
+
+    companion object {
+        fun of(value: String?): LineChangeAnimation = when (value?.trim()?.lowercase()) {
+            "quick" -> QUICK
+            "off" -> OFF
+            else -> NORMAL
+        }
+
+        fun configValue(v: LineChangeAnimation): String = when (v) {
+            NORMAL -> "normal"
+            QUICK -> "quick"
+            OFF -> "off"
         }
     }
 }
