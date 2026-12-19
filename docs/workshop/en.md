@@ -4,7 +4,7 @@ Salt Player's lyrics on your Windows taskbar: word-by-word highlighting, a live 
 [hr][/hr]
 
 [b]Maintenance status[/b]
-v1.25.7 is the final release. Features and stability are considered complete; the project is no longer maintained and will not be updated for future Salt Player / Workshop API changes. Source code and historical releases remain available. Compatible with Salt Player for Windows 1.20.x.
+v1.25.8 is the final release. Features and stability are considered complete; the project is no longer maintained and will not be updated for future Salt Player / Workshop API changes. Source code and historical releases remain available. Compatible with Salt Player for Windows 1.20.x.
 
 [hr][/hr]
 
@@ -93,15 +93,16 @@ No, they conflict - enable only one.
 Windows 10 / 11 with Salt Player for Windows 1.20.x.
 
 [b]Will it be updated?[/b]
-No. v1.25.7 is the final release; the project is archived and will not follow future host updates. Feel free to fork it if you need to keep maintaining it.
+No. v1.25.8 is the final release; the project is archived and will not follow future host updates. Feel free to fork it if you need to keep maintaining it.
 
 [hr][/hr]
 
-[b]Recent changes (1.25.7, final)[/b]
+[b]Recent changes (1.25.8, final)[/b]
 [list]
-[*] Improved: word highlight no longer lags behind the host — removed the 60ms catch-up restarted every frame; truncated lines 70→20ms; new "Line-change animation" mode and "Word lead" offset
-[*] Fixes: fallback font cache keyed by missing glyphs; custom fonts are no longer normalized; text alignment now moves the whole romaji group; romaji ellipsis/alignment/transition fixes
-[*] Multilingual: Korean / Cyrillic / Thai lyrics fall back to system fonts per line; grayscale covers use monochrome Monet; internal refactor and pixel-regression tests (511 tests passing)
+[*] Improved: word highlight regains soft transitions (low-pass + velocity feedforward) while keeping zero steady lag; jumps/backwards/long-note boundaries still smoothed or snapped
+[*] Fixes: fallback font cache keyed by missing glyphs; custom fonts not normalized; text alignment affects the whole romaji group; romaji ellipsis/alignment/transition; Japanese punctuation/halfwidth kana no longer fall back the whole line
+[*] Settings: line-change animation (normal/quick/off), word lead (-300..300ms); 68 settings / 13 groups / 105 controls
+[*] Multilingual: Korean / Cyrillic / Thai lyrics fall back per line; grayscale covers use monochrome Monet; internal refactor and pixel-regression tests (513 tests passing)
 [*] This project is no longer maintained; this is the final release
 [/list]
 

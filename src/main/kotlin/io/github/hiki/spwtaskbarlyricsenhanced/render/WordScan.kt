@@ -141,32 +141,46 @@ object WordScan {
  */
 class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
 
-    /** -1 表示还没有任何目标，第一次必然是硬切。 */
+    /**
+     * 无滞后平滑参数。
+     *
+     * 连续推进时不再用「每帧重起 60ms 追赶」（那会恒定滞后约 43ms），而是：
+     * 一阶低通滤波（时间常数 [TAU_MS]）+ 速度前馈（滞后 = velocity × TAU，正好抵消）。
+     * 稳态下输出 ≈ 原始目标（无系统滞后）；速度变化时被平滑成一小段过渡（约 50–150ms），
+     * 既保留逐字滚动的柔和感，又不会持续落后。
+     */
+    private val tauMs = 50.0
+    private val velocityTauMs = 80.0
+
+    /** -1 表示还没有任何目标，第一次必然硬切。 */
     private var target = -1.0
 
-    /**
-     * 正在追赶一次跳变（宿主位置校正/回退）。
-     *
-     * 连续推进时 [catchingUp] = false，[level] 直接返回目标（无滞后）；
-     * 跳变时用 `target − smoothingError × (1 − t)` 在 [durationMs] 内把偏移衰减到 0，
-     * 同时目标仍可继续随播放前进——这样跳变被平滑，但不会重新引入每帧追赶的稳态滞后。
-     */
+    /** 低通滤波后的位置与平滑速度（进度/毫秒）。 */
+    private var value = 0.0
+    private var velocity = 0.0
+
+    /** 上一次 retarget 时算出的输出与时刻；[level] 在两次 retarget 之间按速度外推。 */
+    private var lastOutput = 0.0
+    private var lastNanos = 0L
+
+    /** 跳变（宿主校正 / 回退）用固定 [durationMs] 的线性追赶，而不是滤波器。 */
     private var catchingUp = false
     private var smoothingStartNanos = 0L
     private var smoothingError = 0.0
-
-    /** 最近一次 retarget 的时刻（用于估算目标变化速率，判断是不是跳变）。 */
-    private var lastRetargetNanos = 0L
 
     /** 最近一次「进入长音单元」的单元起始时间；变化时直接硬切。 */
     private var lastLongStartMs = Long.MIN_VALUE
 
     /** 当前应当画出来的进度。 */
     fun level(nowNanos: Long = System.nanoTime()): Double {
-        if (!catchingUp) return target
-        val t = ((nowNanos - smoothingStartNanos) / 1_000_000.0 /
-            durationMs.toDouble()).coerceIn(0.0, 1.0)
-        return target - smoothingError * (1.0 - t)
+        if (catchingUp) {
+            val t = ((nowNanos - smoothingStartNanos) / 1_000_000.0 /
+                durationMs.toDouble()).coerceIn(0.0, 1.0)
+            return (target - smoothingError * (1.0 - t)).coerceIn(0.0, 1.0)
+        }
+        // 注意：这里不能拿 velocity 继续外推——暂停 / 目标不变时 retarget 会提前 return，
+        // 若按时间外推，高亮会在暂停期间自己一直往前走。输出只由 retarget 时的滤波结果决定。
+        return lastOutput
     }
 
     /**
@@ -182,7 +196,7 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
         // 进入长音单元：强调层开始发光，此时扫描必须已经在单元边界上。
         if (longNoteStartMs != null && longNoteStartMs != lastLongStartMs) {
             lastLongStartMs = longNoteStartMs
-            hardSet(to, nowNanos)
+            hardInit(to, nowNanos)
             return
         }
         if (longNoteStartMs == null) {
@@ -192,11 +206,10 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
         if (previous >= 0 && kotlin.math.abs(to - previous) < 1e-9) {
             return
         }
-        val dtMs = if (lastRetargetNanos == 0L) 0.0 else (nowNanos - lastRetargetNanos) / 1_000_000.0
-        lastRetargetNanos = nowNanos
+        val dtMs = if (lastNanos == 0L) 0.0 else (nowNanos - lastNanos) / 1_000_000.0
         val current = level(nowNanos)
         val backward = previous >= 0 && to < previous
-        // 正常播放的推进速率很慢（一帧只走百分之几），不应被平滑；超过这个速率的是跳变
+        // 正常播放的推进速率很慢（2 秒一句 ≈ 0.0005/ms；约 170ms 以上的句子都低于它）
         val forwardJump = !backward &&
             (dtMs <= 0.0 || (to - previous) / dtMs > WordScan.MAX_SMOOTH_RATE)
         val continuous = previous >= 0 &&
@@ -206,26 +219,37 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
         if (catchingUp) {
             val deadline = smoothingStartNanos + durationMs * 1_000_000L
             if (nowNanos >= deadline || to <= 0.0 || to >= 1.0 || !continuous) {
-                // 追赶时间到 / 到了首尾 / 数据源断开：直接对齐
-                hardSet(to, nowNanos)
+                hardInit(to, nowNanos)
                 return
             }
             if (backward || forwardJump) {
-                // 追赶期间又出现新的跳变：从当前输出重新起算
                 startCatch(to, current, nowNanos)
                 return
             }
-            // 正常推进：目标前移，保持原来的衰减时间线（不重置，否则永远追不完）
             target = to
+            lastNanos = nowNanos
+            lastOutput = current
             return
         }
 
-        val smooth = continuous && to > 0.0 && to < 1.0 && (backward || forwardJump)
-        if (smooth) {
-            startCatch(to, current, nowNanos)
-        } else {
-            hardSet(to, nowNanos)
+        if (to <= 0.0 || to >= 1.0 || !continuous || backward || forwardJump) {
+            if (continuous && to > 0.0 && to < 1.0 && (backward || forwardJump)) {
+                startCatch(to, current, nowNanos)
+            } else {
+                hardInit(to, nowNanos)
+            }
+            return
         }
+
+        // 连续正常推进：一阶低通 + 速度前馈（稳态零滞后，速度变化时有柔和的加速度过渡）
+        val alpha = 1.0 - kotlin.math.exp(-dtMs / tauMs)
+        value += (to - value) * alpha
+        val instVel = if (dtMs > 0.0) (to - previous) / dtMs else 0.0
+        val beta = 1.0 - kotlin.math.exp(-dtMs / velocityTauMs)
+        velocity += (instVel - velocity) * beta
+        target = to
+        lastNanos = nowNanos
+        lastOutput = (value + velocity * tauMs).coerceIn(0.0, 1.0)
     }
 
     private fun startCatch(to: Double, current: Double, nowNanos: Long) {
@@ -233,10 +257,16 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
         smoothingError = to - current
         smoothingStartNanos = nowNanos
         catchingUp = true
+        lastNanos = nowNanos
+        lastOutput = current
     }
 
-    private fun hardSet(to: Double, nowNanos: Long) {
+    private fun hardInit(to: Double, nowNanos: Long) {
         target = to
+        value = to
+        velocity = 0.0
+        lastOutput = to
+        lastNanos = nowNanos
         catchingUp = false
         smoothingError = 0.0
         smoothingStartNanos = nowNanos
@@ -245,10 +275,13 @@ class ScanSmoother(private val durationMs: Long = WordScan.SMOOTH_MS) {
     /** 这一行不做扫描：清掉状态，下次从头硬切。 */
     fun reset() {
         target = -1.0
+        value = 0.0
+        velocity = 0.0
+        lastOutput = 0.0
+        lastNanos = 0L
         catchingUp = false
         smoothingError = 0.0
         smoothingStartNanos = 0L
-        lastRetargetNanos = 0L
         lastLongStartMs = Long.MIN_VALUE
     }
 }
