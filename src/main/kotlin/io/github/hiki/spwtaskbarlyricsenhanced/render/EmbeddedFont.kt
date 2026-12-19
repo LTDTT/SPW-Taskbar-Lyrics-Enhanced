@@ -95,20 +95,48 @@ object EmbeddedFont {
         }.getOrDefault(emptyList())
     }
     private val fileFaces = HashMap<java.nio.file.Path, List<java.awt.Font>>()
-    /** 采样文本所属脚本块（用于按脚本缓存回退字体/扫描结果）。 */
+    /** 采样文本所属脚本块（用于缩小回退字体缓存键的范围）。 */
     private fun scriptKey(text: String): String = when {
+        text.any { it.code in 0x3040..0x30FF } -> "japanese"
         text.any { it.code in 0xAC00..0xD7A3 || it.code in 0x1100..0x11FF } -> "hangul"
         text.any { it.code in 0x0400..0x04FF } -> "cyrillic"
         text.any { it.code in 0x0E00..0x0E7F } -> "thai"
         text.any { it.code in 0x0900..0x0DFF } -> "indic"
+        text.any { it.code in 0x3400..0x4DBF || it.code in 0x4E00..0x9FFF || it.code in 0xF900..0xFAFF } -> "cjk"
         else -> "other"
     }
 
-    /** 已扫描过字体目录、且没有可用字体的脚本：避免每行都重新扫盘。 */
+    /** 内置字体缺的字形（去重排序）；只有这些字形需要系统字体。 */
+    private fun missingChars(text: String): String =
+        text.asSequence().filter { !canDisplay(it.toString()) }.distinct().sorted().joinToString("")
+
+    /**
+     * 回退字体缓存键：脚本块 + 缺字集合。
+     *
+     * 不能只用脚本块：`other` 里既有 ♪/♡ 这类符号，也有 emoji 等；曾经用 "other"
+     * 缓存过 ♪ 的回退字体后，后面 emoji 行也复用同一字体 → 缺字（方框）。
+     * 也不能只用完整文本：歌词每行都不同，会每次都扫字体表。
+     */
+    internal fun fallbackCacheKey(text: String): String = scriptKey(text) + "|" + missingChars(text)
+
+    /** 已扫描过字体目录、且没有可用字体的「缓存键」：避免重复扫盘。 */
     private val fileScanDone = HashSet<String>()
 
-    /** 按脚本块缓存回退字体：歌词每行文本都不同，逐行扫描字体表太浪费。 */
-    private val scriptFallback = HashMap<String, String?>()
+    /** 按「脚本块 + 缺字集合」缓存回退字体（含负结果）。 */
+    private val keyFallback = HashMap<String, String?>()
+
+    /**
+     * 缓存的回退字体族是否真的覆盖当前整段文本（同键不同文本的兜底校验）。
+     *
+     * 优先用已经加载/注册的 face 来查（字体文件里加载、没注册进 AWT 的家族不能靠
+     * `Font(family, …)` 重新解析，否则会误判为不覆盖、每帧重扫字体目录）。
+     */
+    private fun familyCovers(family: String, text: String): Boolean {
+        val face = systemFaces.firstOrNull { it.family == family }
+            ?: fileFaces.values.asSequence().flatten().firstOrNull { it.family == family }
+            ?: return false
+        return face.canDisplayUpTo(text) == -1
+    }
 
     /** 能显示指定文本的物理字体族名（找不到返回 null）。 */
     fun fallbackFamilyFor(text: String): String? {
@@ -116,27 +144,32 @@ object EmbeddedFont {
         synchronized(fallbackCache) {
             if (fallbackCache.containsKey(text)) return fallbackCache[text]
         }
-        val script = scriptKey(text)
-        synchronized(scriptFallback) {
-            if (scriptFallback.containsKey(script)) {
-                return scriptFallback[script].also { synchronized(fallbackCache) { fallbackCache[text] = it } }
+        val key = fallbackCacheKey(text)
+        val (cached, hit) = synchronized(keyFallback) {
+            if (keyFallback.containsKey(key)) true to keyFallback[key] else false to null
+        }
+        if (cached) {
+            if (hit == null || familyCovers(hit, text)) {
+                synchronized(fallbackCache) { fallbackCache[text] = hit }
+                return hit
             }
+            // 同一个「脚本块 + 缺字集合」下另一段文字覆盖不到：重新找
         }
         // 1) AWT 已注册字体（多数系统字体）
         var family = systemFaces.firstOrNull { it.canDisplayUpTo(text) == -1 }?.family
         // 2) AWT 看不到的字体文件（GDI 家族/字体子集）：扫描字体目录
         if (family == null) {
-            family = scanFontFiles(text, script)
+            family = scanFontFiles(text, key)
         }
-        synchronized(scriptFallback) { scriptFallback[script] = family }
+        synchronized(keyFallback) { keyFallback[key] = family }
         synchronized(fallbackCache) { fallbackCache[text] = family }
         return family
     }
 
-    private fun scanFontFiles(text: String, script: String): String? {
+    private fun scanFontFiles(text: String, cacheKey: String): String? {
         synchronized(fileScanDone) {
-            // 同一脚本已经扫过且没找到：不再重复扫盘
-            if (script in fileScanDone) return null
+            // 同一个缓存键已经扫过且没找到：不再重复扫盘
+            if (cacheKey in fileScanDone) return null
         }
         val dirs = listOfNotNull(
             runCatching { java.nio.file.Path.of(System.getenv("WINDIR") ?: "C:\\Windows", "Fonts") }
@@ -170,7 +203,7 @@ object EmbeddedFont {
                 faces.firstOrNull { it.canDisplayUpTo(text) == -1 }?.let { return it.family }
             }
         }
-        synchronized(fileScanDone) { fileScanDone.add(script) }
+        synchronized(fileScanDone) { fileScanDone.add(cacheKey) }
         return null
     }
 

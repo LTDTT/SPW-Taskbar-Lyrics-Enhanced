@@ -50,6 +50,19 @@ class EmbeddedFontTest {
     }
 
     @Test
+    fun `fallback cache key separates different missing glyph sets`() {
+        EmbeddedFont.preload()
+        // 以前按脚本块缓存：♪ 与 😀 都落到 "other"，先出现的 ♪ 会污染后面 emoji 行的回退字体
+        val jpNote = EmbeddedFont.fallbackCacheKey("あ♪")
+        val emoji = EmbeddedFont.fallbackCacheKey("😀")
+        assertTrue(jpNote != emoji, "缺字集合不同不能共用回退缓存：$jpNote vs $emoji")
+        assertTrue(jpNote != EmbeddedFont.fallbackCacheKey("あ😀"), "同为日文但缺字不同应区分")
+        assertEquals(jpNote, EmbeddedFont.fallbackCacheKey("い♪"), "同脚本、同缺字集合应复用同一缓存键")
+        assertTrue(emoji != EmbeddedFont.fallbackCacheKey("😁"), "不同 emoji 不能共用缓存")
+        assertTrue(EmbeddedFont.fallbackCacheKey("あ").endsWith("|"), "无缺字时缺字部分为空")
+    }
+
+    @Test
     fun `default settings use the embedded font`() {
         assertEquals("MiSans VF", RenderSettings.DEFAULT_FONT_FAMILY)
         assertEquals(RenderSettings.DEFAULT_FONT_FAMILY, RenderSettings().fontFamily)

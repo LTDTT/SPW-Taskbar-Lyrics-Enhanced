@@ -401,7 +401,7 @@ class LyricsPainter {
     ) {
         // 显示层规范化：把 MiSans 缺字形的日文标点 / 半角假名换成等价字符，
         // 避免整行被回退到系统字体（详见 DisplayText）。
-        val frame = DisplayText.normalizeFrame(rawFrame)
+        val frame = DisplayText.frameForPaint(s, rawFrame)
         pendingAnimation = false
         val w = image.width
         val h = image.height
@@ -772,7 +772,7 @@ class LyricsPainter {
             }
 
             val st = transition.state()
-            val prev = DisplayText.normalizeFrame(transition.previous)
+            val prev = DisplayText.frameForPaint(s, transition.previous)
             val prevSecond = prev.secondText?.takeIf { it.isNotBlank() }
             val pitch = rowSecond - mainRestY
             if (transition.mode == TransitionMode.TRANSLATION_PAIR) {
@@ -877,7 +877,6 @@ class LyricsPainter {
         // 整组（罗马音/原文 + 间距 + 译文）按 textAlign 在文字区里对齐；
         // 旧行不能用当前行的块宽排，否则居中/右对齐时会被塞进当前行的块里而「缩进」。
         fun boundsFor(f: LyricsFrame): RomajiLineBounds {
-            val avail = textRight - textLeft
             // 译文区宽度按主行字号百分比给（设置项）。译文紧跟在原文块右侧，
             // 中间只隔这个间距——不再是「固定 34% 栏宽 + 居中」，
             // 那样短译文会被推到很右边，看起来间距特别大。
@@ -914,7 +913,7 @@ class LyricsPainter {
         // 换句滚动距离 = 一组「罗马音 + 原文」的总高
         val pitch = rH + mH
         val st = transition?.state()
-        val prev = transition?.previous?.let { DisplayText.normalizeFrame(it) }
+        val prev = transition?.previous?.let { DisplayText.frameForPaint(s, it) }
 
         fun emitPair(f: LyricsFrame, dy: AffineTransform?, opacity: Double, leaving: Boolean) {
             val b = boundsFor(f)

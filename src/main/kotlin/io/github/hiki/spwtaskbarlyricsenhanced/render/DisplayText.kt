@@ -39,6 +39,15 @@ internal object DisplayText {
         return if (t == cell.text) cell else cell.copy(text = t)
     }
 
+    /**
+     * 这一帧实际要用的文本：只有内置 MiSans 才做显示层规范化。
+     *
+     * 用户自定义的系统字体（如 Yu Gothic / 思源黑体）本来就有 `・` `〜` 和半角假名，
+     * 不能把用户的文字换掉；规范化只针对「内置字体缺字」这个场景。
+     */
+    fun frameForPaint(s: RenderSettings, f: LyricsFrame): LyricsFrame =
+        if (EmbeddedFont.isEmbedded(s.fontFamily)) normalizeFrame(f) else f
+
     /** 规范化一帧里所有用于显示的文本；未变化时返回原对象（避免每帧分配）。 */
     fun normalizeFrame(f: LyricsFrame): LyricsFrame {
         val main = normalize(f.mainText)

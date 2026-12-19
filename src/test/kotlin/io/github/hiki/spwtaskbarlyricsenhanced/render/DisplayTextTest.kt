@@ -58,6 +58,17 @@ class DisplayTextTest {
     }
 
     @Test
+    fun `custom fonts bypass display normalization`() {
+        val frame = LyricsFrame("き〜たい・", null, null, emptyList(), 0, 0, 1000)
+        // 自定义系统字体本来就有这些字形：不能让用户的文字被换掉
+        val custom = RenderSettings(fontFamily = "Microsoft YaHei")
+        assertSame(frame, DisplayText.frameForPaint(custom, frame))
+        // 内置 MiSans 才做等价规范化
+        val embedded = DisplayText.frameForPaint(RenderSettings(), frame)
+        assertEquals("き～たい•", embedded.mainText)
+    }
+
+    @Test
     fun `unchanged frame is returned as the same instance`() {
         val frame = LyricsFrame("あいう", null, null, emptyList(), 0, 0, 1000)
         assertSame(frame, DisplayText.normalizeFrame(frame))

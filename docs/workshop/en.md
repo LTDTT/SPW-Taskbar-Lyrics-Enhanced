@@ -4,7 +4,7 @@ Salt Player's lyrics on your Windows taskbar: word-by-word highlighting, a live 
 [hr][/hr]
 
 [b]Maintenance status[/b]
-v1.25.5 is the final release. Features and stability are considered complete; the project is no longer maintained and will not be updated for future Salt Player / Workshop API changes. Source code and historical releases remain available. Compatible with Salt Player for Windows 1.20.x.
+v1.25.6 is the final release. Features and stability are considered complete; the project is no longer maintained and will not be updated for future Salt Player / Workshop API changes. Source code and historical releases remain available. Compatible with Salt Player for Windows 1.20.x.
 
 [hr][/hr]
 
@@ -93,16 +93,16 @@ No, they conflict - enable only one.
 Windows 10 / 11 with Salt Player for Windows 1.20.x.
 
 [b]Will it be updated?[/b]
-No. v1.25.5 is the final release; the project is archived and will not follow future host updates. Feel free to fork it if you need to keep maintaining it.
+No. v1.25.6 is the final release; the project is archived and will not follow future host updates. Feel free to fork it if you need to keep maintaining it.
 
 [hr][/hr]
 
-[b]Recent changes (1.25.5, final)[/b]
+[b]Recent changes (1.25.6, final)[/b]
 [list]
-[*] Fix: with "Japanese romaji" and a translation, text alignment only moved the translation; now the whole group (romaji / main lyric / translation) aligns together
-[*] Fix: a single `・` / `〜` / halfwidth katakana made the whole Japanese line fall back to a system font; display-layer normalization now keeps it in the built-in MiSans
-[*] Fix: with "Japanese romaji" enabled, the previous line appeared indented during transitions; main line and romaji could be misaligned; the main lyric could be ellipsized with space to spare
-[*] Multilingual: Korean / Cyrillic / Thai lyrics fall back to system fonts per line; grayscale covers use monochrome Monet; internal refactor and pixel-regression tests (500 tests passing)
+[*] Fix: fallback font cache was keyed by script only, so different missing glyphs (♪ vs emoji) could share a wrong font; custom fonts are no longer normalized
+[*] Fix: with "Japanese romaji" and a translation, text alignment now moves the whole group (romaji / main lyric / translation)
+[*] Fix: a single `・` / `〜` / halfwidth katakana no longer sends the whole line to a system font; romaji ellipsis/alignment/transition issues
+[*] Multilingual: Korean / Cyrillic / Thai lyrics fall back to system fonts per line; grayscale covers use monochrome Monet; internal refactor and pixel-regression tests (502 tests passing)
 [*] This project is no longer maintained; this is the final release
 [/list]
 
